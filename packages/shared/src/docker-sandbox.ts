@@ -140,6 +140,7 @@ export interface SandboxExecCommandInput {
   shell: string;
   workingDir: string;
   env?: Record<string, string>;
+  stdin?: string;
   timeoutMs: number;
   maxOutputKb: number;
   abortSignal?: AbortSignal;
@@ -371,11 +372,15 @@ export class DockerSandboxHandle implements MachineHandle {
       env: input.env,
       tty: false,
       trackProcessGroup: true,
-      stdin: false
+      stdin: input.stdin !== undefined
     });
 
     attached.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     attached.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
+    if (input.stdin !== undefined && attached.stdin) {
+      attached.stdin.on("error", () => {});
+      attached.stdin.end(input.stdin, "utf8");
+    }
 
     const timeout = setTimeout(async () => {
       timedOut = true;
@@ -415,7 +420,11 @@ export class DockerSandboxHandle implements MachineHandle {
   async startAttachedProcess(input: StartAttachedProcessInput): Promise<SandboxAttachedProcess> {
     const pidFilePath = input.trackProcessGroup ? buildSandboxStateFilePath() : null;
     const finalCommand = withGroupWritableUmask(pidFilePath
-      ? buildWrappedCommand({ command: input.command.map((value) => toSandboxText(toSandboxPath(value))), pidFilePath })
+      ? buildWrappedCommand({
+          command: input.command.map((value) => toSandboxText(toSandboxPath(value))),
+          pidFilePath,
+          preserveStdin: input.stdin === true
+        })
       : input.command.map((value) => toSandboxText(toSandboxPath(value))));
 
     const exec = await this.container.exec({

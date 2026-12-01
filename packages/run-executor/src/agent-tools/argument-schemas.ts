@@ -40,6 +40,7 @@ export function createRunShellArgumentsSchema(maxTimeoutSeconds = RUN_SHELL_MAX_
   const normalizedMax = normalizeRunShellTimeoutMaxSeconds(maxTimeoutSeconds);
   return z.object({
     command: z.string().min(1).nullable().optional(),
+    stdin: z.string().nullable().optional(),
     timeout_seconds: z
       .number()
       .int()

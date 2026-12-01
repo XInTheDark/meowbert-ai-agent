@@ -10,6 +10,9 @@ import { SEARCH_TOOLS_TOOL_NAME } from "./search-tools-tool.js";
 const SCRIPT_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
 const SCRIPT_MAX_STACK_BYTES = 1024 * 1024;
 const MAX_LOG_CHARS = 1_000_000;
+const USER_SCRIPT_FILENAME = "exec.js";
+const USER_CODE_LINE_OFFSET = 1;
+const SNIPPET_MAX_LINE_CHARS = 160;
 export const MAX_PARALLEL_TOOL_CALLS = 8;
 
 export interface CodeModeScriptInput {
@@ -17,6 +20,8 @@ export interface CodeModeScriptInput {
   toolNames: string[];
   // Exposed to the script as a read-only `process.env`, matching what run_shell commands see.
   env: Record<string, string>;
+  // Raw UTF-8 payloads exposed as read-only `inputs.<name>` without JS parsing or escaping.
+  inputs?: Record<string, string>;
   // Runs one tool call and resolves to its JSON-serializable result. Up to
   // MAX_PARALLEL_TOOL_CALLS calls may run at once.
   callTool: (name: string, args: unknown) => Promise<unknown>;
@@ -40,9 +45,9 @@ function loadQuickJs(): Promise<QuickJSWASMModule> {
 }
 
 // The script sees `tools`, `console`, `process.env` and nothing else from the host. Values cross the boundary as
-// JSON so no handle outlives a call, and the script body runs inside an async function so it can
-// use top-level `await` and `return`.
-function buildScriptSource(code: string, toolNames: string[], env: Record<string, string>): string {
+// JSON so no handle outlives a call. The runtime globals are evaluated separately as `<runtime>` so every
+// `exec.js` frame in error stacks maps directly to the caller's code.
+function buildBootstrapSource(toolNames: string[], env: Record<string, string>): string {
   return `
 globalThis.process = Object.freeze({ env: Object.freeze(${JSON.stringify(env)}) });
 const __format = (value) => typeof value === "string" ? value : (() => {
@@ -65,18 +70,86 @@ globalThis.tools = new Proxy(__tools, {
       : "Look it up with ${SEARCH_TOOLS_TOOL_NAME}."));
   }
 });
-(async () => {
-${code}
-})().then((value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value) ?? "null"));
 `;
 }
 
-function describeError(context: QuickJSContext, handle: QuickJSHandle): string {
+// Wrapped in an async IIFE on line 1 so user code starts at line 2 (USER_CODE_LINE_OFFSET = 1) with column 1 intact.
+function buildUserScriptSource(code: string): string {
+  return `(async () => {\n${code}\n})().then((value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value) ?? "null"));`;
+}
+
+// Injects raw string payloads directly as QuickJS string handles so they never pass through JS syntax parsing.
+function installInputsGlobal(context: QuickJSContext, inputs: Record<string, string>): void {
+  const inputsHandle = context.newObject();
+  try {
+    for (const [key, value] of Object.entries(inputs)) {
+      context.newString(value).consume((valueHandle) => {
+        context.setProp(inputsHandle, key, valueHandle);
+      });
+    }
+    context.setProp(context.global, "inputs", inputsHandle);
+  } finally {
+    inputsHandle.dispose();
+  }
+  const freeze = context.evalCode("Object.freeze(globalThis.inputs);", "<runtime>");
+  if (freeze.error) freeze.error.dispose();
+  else freeze.value.dispose();
+}
+
+function adjustExecStack(stack: string): string {
+  return stack.replace(/\bexec\.js:(\d+)(?::(\d+))?/g, (_match, rawLine: string, rawCol?: string) => {
+    const adjustedLine = Math.max(1, Number(rawLine) - USER_CODE_LINE_OFFSET);
+    return rawCol ? `${USER_SCRIPT_FILENAME}:${adjustedLine}:${rawCol}` : `${USER_SCRIPT_FILENAME}:${adjustedLine}`;
+  });
+}
+
+function windowLine(line: string, focusCol?: number): { text: string; caretCol?: number } {
+  if (line.length <= SNIPPET_MAX_LINE_CHARS) {
+    return { text: line, caretCol: focusCol };
+  }
+  const half = Math.floor(SNIPPET_MAX_LINE_CHARS / 2);
+  const start = focusCol ? Math.max(0, Math.min(line.length - SNIPPET_MAX_LINE_CHARS, focusCol - 1 - half)) : 0;
+  const end = Math.min(line.length, start + SNIPPET_MAX_LINE_CHARS);
+  const prefix = start > 0 ? "…" : "";
+  const suffix = end < line.length ? "…" : "";
+  const caretCol = focusCol ? focusCol - start + prefix.length : undefined;
+  return { text: `${prefix}${line.slice(start, end)}${suffix}`, caretCol };
+}
+
+function formatCodeSnippet(userCode: string, lineNumber: number, columnNumber?: number): string | null {
+  const lines = userCode.split(/\r?\n/);
+  if (lines.length === 0) return null;
+  const focusLine = Math.min(Math.max(1, lineNumber), lines.length);
+  const start = Math.max(1, focusLine - 1);
+  const end = Math.min(lines.length, focusLine + 1);
+  const gutterWidth = String(end).length;
+  const out: string[] = [];
+  for (let current = start; current <= end; current += 1) {
+    const isTarget = current === focusLine;
+    const marker = isTarget ? ">" : " ";
+    const rawCol = isTarget && lineNumber === focusLine ? columnNumber : undefined;
+    const { text, caretCol } = windowLine(lines[current - 1] ?? "", rawCol);
+    out.push(`${marker} ${String(current).padStart(gutterWidth, " ")} | ${text}`);
+    if (caretCol && caretCol >= 1) {
+      out.push(`  ${" ".repeat(gutterWidth)} | ${" ".repeat(caretCol - 1)}^`);
+    }
+  }
+  return out.join("\n");
+}
+
+function describeError(context: QuickJSContext, handle: QuickJSHandle, userCode: string): string {
   const value = context.dump(handle) as unknown;
   if (value && typeof value === "object") {
     const record = value as { name?: unknown; message?: unknown; stack?: unknown };
     const head = `${typeof record.name === "string" ? record.name : "Error"}: ${String(record.message ?? "")}`;
-    return typeof record.stack === "string" && record.stack.trim() ? `${head}\n${record.stack.trim()}` : head;
+    const rawStack = typeof record.stack === "string" ? record.stack.trim() : "";
+    if (!rawStack) return head;
+    const adjustedStack = adjustExecStack(rawStack);
+    const location = adjustedStack.match(/\bexec\.js:(\d+)(?::(\d+))?/);
+    const snippet = location
+      ? formatCodeSnippet(userCode, Number(location[1]), location[2] ? Number(location[2]) : undefined)
+      : null;
+    return snippet ? `${head}\n${adjustedStack}\n\n${snippet}` : `${head}\n${adjustedStack}`;
   }
   return String(value);
 }
@@ -192,6 +265,7 @@ async function settleScript(
   runtime: QuickJSRuntime,
   context: QuickJSContext,
   promiseHandle: QuickJSHandle,
+  userCode: string,
   stop: Promise<"timeout" | "cancelled">
 ): Promise<{ result: unknown; error: string | null } | "timeout" | "cancelled"> {
   const resolved = context.resolvePromise(promiseHandle);
@@ -199,7 +273,7 @@ async function settleScript(
   runtime.executePendingJobs();
   const settled = resolved.then((outcome) => {
     if (outcome.error) {
-      const error = describeError(context, outcome.error);
+      const error = describeError(context, outcome.error, userCode);
       outcome.error.dispose();
       return { result: undefined, error };
     }
@@ -224,12 +298,20 @@ export async function runCodeModeScript(input: CodeModeScriptInput): Promise<Cod
   let outcome: { result: unknown; error: string | null } | "timeout" | "cancelled";
   try {
     host.install();
-    const evaluation = context.evalCode(buildScriptSource(input.code, input.toolNames, input.env), "exec.js");
-    if (evaluation.error) {
-      outcome = { result: undefined, error: describeError(context, evaluation.error) };
-      evaluation.error.dispose();
+    installInputsGlobal(context, input.inputs ?? {});
+    const bootstrap = context.evalCode(buildBootstrapSource(input.toolNames, input.env), "<runtime>");
+    if (bootstrap.error) {
+      outcome = { result: undefined, error: describeError(context, bootstrap.error, input.code) };
+      bootstrap.error.dispose();
     } else {
-      outcome = await evaluation.value.consume((promiseHandle) => settleScript(runtime, context, promiseHandle, stop.promise));
+      bootstrap.value.dispose();
+      const evaluation = context.evalCode(buildUserScriptSource(input.code), USER_SCRIPT_FILENAME);
+      if (evaluation.error) {
+        outcome = { result: undefined, error: describeError(context, evaluation.error, input.code) };
+        evaluation.error.dispose();
+      } else {
+        outcome = await evaluation.value.consume((promiseHandle) => settleScript(runtime, context, promiseHandle, input.code, stop.promise));
+      }
     }
   } finally {
     stop.clear();

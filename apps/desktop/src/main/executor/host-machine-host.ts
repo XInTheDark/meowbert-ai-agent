@@ -13,11 +13,20 @@ export function hostShellCommand(shell: string, command: string): string[] {
 
 export async function executeHostCommand(processes: HostProcesses, input: SandboxExecCommandInput): Promise<SandboxExecCommandResult> {
   input.abortSignal?.throwIfAborted();
-  const attached = await processes.start({ ...input, command: hostShellCommand(input.shell, input.command), tty: false });
+  const attached = await processes.start({
+    ...input,
+    command: hostShellCommand(input.shell, input.command),
+    tty: false,
+    stdin: input.stdin !== undefined
+  });
   const stdout = new BoundedOutputCapture(input.maxOutputKb * 1024); const stderr = new BoundedOutputCapture(input.maxOutputKb * 1024);
   let timedOut = false; let aborted = false;
   attached.stdout.on("data", (chunk) => stdout.push(chunk));
   attached.stderr?.on("data", (chunk) => stderr.push(chunk));
+  if (input.stdin !== undefined && attached.stdin) {
+    attached.stdin.on("error", () => {});
+    attached.stdin.end(input.stdin, "utf8");
+  }
   const abort = () => { aborted = true; void attached.close(); };
   const timer = setTimeout(() => { timedOut = true; void attached.close(); }, input.timeoutMs);
   input.abortSignal?.addEventListener("abort", abort, { once: true });

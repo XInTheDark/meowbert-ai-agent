@@ -15,7 +15,7 @@ export type SearchToolsArguments = z.infer<typeof searchToolsArgumentsSchema>;
 export const SEARCH_TOOLS_TOOL: FunctionTool = {
   type: "function",
   name: SEARCH_TOOLS_TOOL_NAME,
-  description: "Look up the tools you can call from exec. With everything null, lists the groups. A group lists its tools, a query searches by keyword (within the group if you give one), and names picks exact tools.",
+  description: "Look up tools you can call from exec. With everything null, lists groups and their tool names. Pass group or query (with full_docs: true to get full argument signatures in one call), or pass exact names.",
   strict: true,
   parameters: {
     type: "object",
@@ -31,7 +31,7 @@ export const SEARCH_TOOLS_TOOL: FunctionTool = {
       names: {
         type: ["array", "null"],
         items: { type: "string" },
-        description: "Exact tool names, as exec calls them."
+        description: "Exact tool names, as exec calls them (with or without a leading \"tools.\")."
       },
       full_docs: {
         type: ["boolean", "null"],

@@ -19,6 +19,9 @@ function isNullable(schema: JsonSchema): boolean {
 }
 
 function renderType(schema: JsonSchema, depth: number): string {
+  if ("const" in schema) {
+    return JSON.stringify(schema.const);
+  }
   if (Array.isArray(schema.enum)) {
     return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
   }
@@ -43,10 +46,13 @@ function renderObject(schema: JsonSchema, depth: number): string {
   if (properties.length === 0) return "object";
   if (depth >= MAX_INLINE_DEPTH) return "object";
 
+  const required = Array.isArray(schema.required)
+    ? new Set(schema.required.filter((entry): entry is string => typeof entry === "string"))
+    : null;
   const indent = "  ".repeat(depth + 1);
   const lines = properties.map(([name, value]) => {
     const property = value as JsonSchema;
-    const optional = isNullable(property) ? "?" : "";
+    const optional = isNullable(property) || (required !== null && !required.has(name)) ? "?" : "";
     const description = typeof property.description === "string" ? ` // ${property.description.replace(/\s+/g, " ").trim()}` : "";
     return `${indent}${name}${optional}: ${renderType(property, depth + 1)};${description}`;
   });

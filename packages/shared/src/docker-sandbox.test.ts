@@ -63,6 +63,19 @@ describe("docker sandbox shell wrappers", () => {
     expect(syntaxCheck.stderr).toBe("");
   });
 
+  it("preserves stdin for wrapped commands when requested", () => {
+    const command = dockerSandboxTestUtils.buildWrappedCommand({
+      command: ["/bin/bash", "-lc", "cat"],
+      pidFilePath: "/tmp/meowbert-test.pid",
+      preserveStdin: true
+    });
+
+    expect(command[2]).toContain("<&0 &");
+    const syntaxCheck = spawnSync(command[0], ["-n", "-c", command[2]], { encoding: "utf8" });
+    expect(syntaxCheck.status).toBe(0);
+    expect(syntaxCheck.stderr).toBe("");
+  });
+
   it("runs sandbox processes with a group-writable umask and their arguments intact", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "meowbert-umask-"));
     try {

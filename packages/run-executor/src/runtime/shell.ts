@@ -12,6 +12,7 @@ export interface ShellExecutionInput {
   taskDir: string;
   envRoot: string;
   envOverrides?: Record<string, string>;
+  stdin?: string;
   timeoutMs: number;
   maxOutputKb: number;
   abortSignal?: AbortSignal;
@@ -73,6 +74,7 @@ export function executeShellCommand(input: ShellExecutionInput): Promise<ShellEx
     command: input.command,
     workingDir: input.taskDir,
     env: buildShellEnvironment(input.taskDir, input.envRoot, input.envOverrides),
+    ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
     timeoutMs: input.timeoutMs,
     maxOutputKb: input.maxOutputKb,
     abortSignal: input.abortSignal

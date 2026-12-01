@@ -32,6 +32,24 @@ describe("runCodeModeScript", () => {
     expect(result.logs).toBe("checked a.txt.bak {\n  \"ok\": true\n}");
   });
 
+  it("exposes raw inputs as a frozen global without JS syntax parsing", async () => {
+    const { callTool } = echoTools();
+    const rawHtml = "<!doctype html><script>const x = `hello ${name}`;</script>";
+    const result = await runCodeModeScript({
+      code: `
+        try { inputs.html = "mutated"; } catch {}
+        return { html: inputs.html, frozen: Object.isFrozen(inputs) };
+      `,
+      toolNames: [],
+      env: {},
+      inputs: { html: rawHtml },
+      callTool,
+      timeoutMs: 5_000
+    });
+
+    expect(result).toMatchObject({ error: null, result: { html: rawHtml, frozen: true } });
+  });
+
   it("exposes the shell environment as a read-only process.env", async () => {
     const { callTool } = echoTools();
     const result = await runCodeModeScript({
@@ -115,6 +133,29 @@ describe("runCodeModeScript", () => {
 
     expect(result.logs).toBe("before");
     expect(result.error).toContain("ReferenceError");
+    expect(result.error).toContain("exec.js:1:");
+    expect(result.error).toContain("> 1 | console.log('before'); undefinedFunction();");
+  });
+
+  it("reports syntax errors with user-code line numbers and a source snippet", async () => {
+    const result = await runCodeModeScript({
+      code: [
+        "const a = 1;",
+        "const b = `hello` world;",
+        "return a + b;"
+      ].join("\n"),
+      toolNames: [],
+      env: {},
+      callTool: async () => ({}),
+      timeoutMs: 5_000
+    });
+
+    expect(result.error).toContain("SyntaxError");
+    expect(result.error).toContain("exec.js:2:");
+    expect(result.error).toContain("  1 | const a = 1;");
+    expect(result.error).toContain("> 2 | const b = `hello` world;");
+    expect(result.error).toContain("  3 | return a + b;");
+    expect(result.error).toContain("^");
   });
 
   it("does not expose host functions beyond tools, console and process.env", async () => {

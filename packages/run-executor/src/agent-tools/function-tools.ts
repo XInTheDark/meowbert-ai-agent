@@ -118,6 +118,11 @@ export function buildRunShellFunctionTool(maxTimeoutSeconds = RUN_SHELL_MAX_TIME
           description:
             "Shell command to execute. Use null only when no command is needed."
         },
+        stdin: {
+          type: ["string", "null"],
+          description:
+            "Optional UTF-8 text piped to the foreground command's stdin followed by EOF (e.g. `cat > \"$TASK_DIR/file\"` or `python3 -`), avoiding heredocs and shell escaping. Use null when no stdin is needed. Incompatible with session_id."
+        },
         timeout_seconds: {
           type: ["number", "null"],
           minimum: RUN_SHELL_MIN_TIMEOUT_SECONDS,
@@ -152,6 +157,7 @@ export function buildRunShellFunctionTool(maxTimeoutSeconds = RUN_SHELL_MAX_TIME
       },
       required: [
         "command",
+        "stdin",
         "timeout_seconds",
         "session_id",
         "force",

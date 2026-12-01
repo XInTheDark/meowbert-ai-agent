@@ -15,14 +15,19 @@ Each script shows up as one step in the task's Activity card. Meowbert can descr
 
 Images and PDFs that Meowbert opens during a script are still shown to it once the script finishes, so it can look at screenshots, charts, and documents the same way as before.
 
+## Large files and error recovery
+
+When a script needs to write a large HTML page, document, or code file, Meowbert can pass raw text alongside the script as named inputs and pipe it directly into a shell command without JavaScript string escaping or heredocs.
+
+If a large script fails with a syntax or runtime error, Meowbert saves the failed script and its inputs in the task's scratch directory so it can patch the mistake and re-run the saved script instead of rewriting everything from scratch.
+
 ## What stays the same
 
 Some actions always happen on their own, outside any script:
 
 - Delivering the final response, waiting, and stopping a task.
-- Turning on skills.
-- Editing files with patches.
-- Managing the task's context.
+- Turning on skills and looking up tools.
+- Managing the task's context and notes.
 - Computer use.
 
 ## Turn code mode off

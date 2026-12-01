@@ -37,6 +37,7 @@ import { getErrorMessage, rethrowIfTaskCancelled } from "../utils.js";
 
 type RunShellArguments = {
   command?: string | null;
+  stdin?: string | null;
   timeout_seconds?: number | null;
   session_id?: string | null;
   force?: boolean | null;
@@ -117,6 +118,7 @@ async function runForegroundShellCommand(input: {
   ctx: ToolDispatchContext;
   execution: BuiltinExecution;
   command: string;
+  stdin?: string;
   timeoutMs: number;
 }): Promise<ForegroundShellCommandResult> {
   const commandAbortController = new AbortController();
@@ -153,6 +155,7 @@ async function runForegroundShellCommand(input: {
       taskDir: input.ctx.taskDir,
       envRoot: input.ctx.envRoot,
       envOverrides: input.ctx.shellEnvOverrides,
+      ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
       timeoutMs: input.timeoutMs,
       maxOutputKb: input.ctx.settings.maxCommandOutputKb,
       abortSignal: commandAbortController.signal
@@ -331,6 +334,7 @@ async function handleForegroundShell(
       ctx,
       execution,
       command: args.command,
+      ...(typeof args.stdin === "string" ? { stdin: args.stdin } : {}),
       timeoutMs
     });
   } catch (error) {
@@ -383,6 +387,9 @@ export async function handleRunShell(
 
   if (parsed.value.session_id) {
     if (parsed.value.memory_write) return toolErrorResult("memory_write requires a foreground command without session_id.");
+    if (typeof parsed.value.stdin === "string") {
+      return toolErrorResult("stdin is only supported for foreground run_shell calls without session_id; use shell_session action \"input\" for persistent sessions.");
+    }
     if (typeof parsed.value.command !== "string") {
       return toolErrorResult("command is required when session_id is provided.");
     }

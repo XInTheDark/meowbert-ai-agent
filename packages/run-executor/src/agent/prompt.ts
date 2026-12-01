@@ -94,7 +94,7 @@ export interface SystemPromptRuntimeOptions {
 // Each tool's own schema already describes what it does; these notes only add cross-tool guidance.
 function buildToolUsageNotes(options: SystemPromptRuntimeOptions): string {
   const notes: string[] = [
-    "- `run_shell` without `session_id` starts a fresh shell in `$TASK_DIR`: files persist, but `cd`, exports, variables, aliases, and functions do not. Installed runtime tools are listed in `/app/build-meta/runtime-tools.md`; read it when tool availability matters."
+    "- `run_shell` without `session_id` starts a fresh shell in `$TASK_DIR`: files persist, but `cd`, exports, variables, aliases, and functions do not. Pass `stdin` on foreground `run_shell` calls to pipe raw text into commands such as `cat > path` or `python3 -` without heredocs or shell escaping. Installed runtime tools are listed in `/app/build-meta/runtime-tools.md`; read it when tool availability matters."
   ];
 
   if (options.persistentRuntimeEnabled) {

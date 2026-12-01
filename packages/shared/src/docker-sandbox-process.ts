@@ -45,16 +45,18 @@ export function withGroupWritableUmask(command: string[]): string[] {
 export function buildWrappedCommand(input: {
   command: string[];
   pidFilePath: string;
+  preserveStdin?: boolean;
 }): string[] {
   const [executable, ...args] = input.command;
   const commandParts = [quoteShellLiteral(executable), ...args.map((arg) => quoteShellLiteral(arg))].join(" ");
+  const launchCommand = input.preserveStdin ? `setsid ${commandParts} <&0 &` : `setsid ${commandParts} &`;
   const script = joinShellScriptLines([
     "set -euo pipefail",
     `pid_file=${quoteShellLiteral(input.pidFilePath)}`,
     'mkdir -p "$(dirname "$pid_file")"',
     'cleanup() { rm -f "$pid_file"; }',
     "trap cleanup EXIT",
-    `setsid ${commandParts} &`,
+    launchCommand,
     'child_pid="$!"',
     'echo "$child_pid" > "$pid_file"',
     'wait "$child_pid"'

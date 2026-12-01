@@ -22,6 +22,16 @@ it("runs native commands and refuses new work after fencing", async () => {
   const result = await machine.sandbox.executeShellCommand({ command: windows ? "[Console]::Write('native')" : "printf native",
     shell: windows ? "powershell.exe" : "/bin/sh", workingDir: spec.taskDir, timeoutMs: 10_000, maxOutputKb: 4 });
   expect(result).toMatchObject({ stdout: "native", exitCode: 0 });
+  const payload = "line 1 `backticks` ${var}\nline 2";
+  const piped = await machine.sandbox.executeShellCommand({
+    command: windows ? "$input | Out-String -NoNewline" : "cat",
+    shell: windows ? "powershell.exe" : "/bin/sh",
+    workingDir: spec.taskDir,
+    stdin: payload,
+    timeoutMs: 10_000,
+    maxOutputKb: 4
+  });
+  expect(piped).toMatchObject({ stdout: payload, exitCode: 0 });
   await machine.stop();
   await expect(machine.sandbox.startAttachedProcess({ command: [process.execPath, "-e", "process.exit(0)"], workingDir: spec.taskDir, tty: false })).rejects.toThrow("fenced");
 }, 20_000);

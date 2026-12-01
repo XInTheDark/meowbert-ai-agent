@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -221,5 +221,92 @@ describe("exec", () => {
     expect(JSON.parse(output?.output ?? "{}")).toMatchObject({
       error: "Call run_shell inside exec via tools.run_shell(...), not directly."
     });
+  });
+
+  it("passes exec inputs into the script and pipes them to run_shell stdin without JS escaping", async () => {
+    vi.clearAllMocks();
+    const state: ToolDispatchState = { conversationItems: [], runPersistedItems: [], commandStep: 0 };
+    const html = "<!doctype html><script>const s = `hi ${user}`;</script>";
+
+    await dispatchResponseOutput([{
+      id: "fc_exec",
+      type: "function_call",
+      name: "exec",
+      call_id: "call_exec",
+      arguments: JSON.stringify({
+        code: `return await tools.run_shell({ command: 'cat > "$TASK_DIR/index.html"', stdin: inputs.html });`,
+        script_path: null,
+        inputs: [{ name: "html", value: html }],
+        timeout_seconds: null,
+        summary: null
+      }),
+      status: "completed"
+    }], createContext(), state);
+
+    expect(execOutput(state)).not.toHaveProperty("error");
+    expect(executeShellCommand).toHaveBeenCalledWith(expect.objectContaining({
+      command: 'cat > "$TASK_DIR/index.html"',
+      stdin: html
+    }));
+  });
+
+  it("saves large failed exec scripts and inputs to scratch and runs a patched script via script_path", async () => {
+    vi.clearAllMocks();
+    const root = await mkdtemp(path.join(os.tmpdir(), "exec-failed-save-"));
+    const taskDir = path.join(root, "task");
+    const scratchDir = path.join(root, "scratch");
+    try {
+      const state: ToolDispatchState = { conversationItems: [], runPersistedItems: [], commandStep: 0 };
+      const ctx = { ...createContext(), taskDir, taskScratchDir: scratchDir, envRoot: root, workspaceRoot: root };
+      const largeBody = `// ${"x".repeat(600)}\nconst broken = \`unterminated\`;\nundefinedHelper();`;
+
+      await dispatchResponseOutput([{
+        id: "fc_exec",
+        type: "function_call",
+        name: "exec",
+        call_id: "call_exec",
+        arguments: JSON.stringify({
+          code: largeBody,
+          script_path: null,
+          inputs: [{ name: "page", value: "<html>hello</html>" }],
+          timeout_seconds: null,
+          summary: null
+        }),
+        status: "completed"
+      }], ctx, state);
+
+      const failed = execOutput(state);
+      expect(failed.error).toContain("Saved failed script to $TASK_SCRATCH_DIR/failed-exec/");
+      expect(failed.error).toContain("Saved failed inputs: page -> $TASK_SCRATCH_DIR/failed-exec/");
+      const savedScriptVarPath = failed.saved_script_path as string;
+      const savedInputPaths = failed.saved_input_paths as Record<string, string>;
+      expect(savedScriptVarPath).toMatch(/^\$TASK_SCRATCH_DIR\/failed-exec\/.*\.js$/);
+      const savedScriptRealPath = savedScriptVarPath.replace("$TASK_SCRATCH_DIR", scratchDir);
+      const savedInputRealPath = savedInputPaths.page!.replace("$TASK_SCRATCH_DIR", scratchDir);
+      expect(await readFile(savedScriptRealPath, "utf8")).toBe(largeBody);
+      expect(await readFile(savedInputRealPath, "utf8")).toBe("<html>hello</html>");
+
+      // Patch the saved script on disk and re-run it via script_path.
+      await writeFile(savedScriptRealPath, "return { recovered: inputs.page };", "utf8");
+      const retryState: ToolDispatchState = { conversationItems: [], runPersistedItems: [], commandStep: 0 };
+      await dispatchResponseOutput([{
+        id: "fc_exec_retry",
+        type: "function_call",
+        name: "exec",
+        call_id: "call_exec",
+        arguments: JSON.stringify({
+          code: null,
+          script_path: savedScriptVarPath,
+          inputs: [{ name: "page", value: "<html>patched</html>" }],
+          timeout_seconds: null,
+          summary: null
+        }),
+        status: "completed"
+      }], ctx, retryState);
+
+      expect(execOutput(retryState)).toMatchObject({ result: { recovered: "<html>patched</html>" }, tool_calls: 0 });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

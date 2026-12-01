@@ -3,7 +3,10 @@ import { parseSkillToolName, providerSafeSkillToolId } from "../agent/mcp-client
 import {
   CONTEXT_REPLACE_CALLS_TOOL_NAME,
   CREATE_PROJECT_CANVAS_TOOL_NAME,
+  HISTORY_READ_ITEM_TOOL_NAME,
   HISTORY_SEARCH_TOOL_NAME,
+  HOST_SHELL_TOOL_NAME,
+  LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
   NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME,
   NOTES_READ_FILE_TOOL_NAME,
   NOTES_SEARCH_CONTENTS_TOOL_NAME,
@@ -30,16 +33,20 @@ import {
   VIEW_TASK_HISTORY_TOOL_NAME,
   isToolGroupTool
 } from "../agent-tools/index.js";
+import { READ_TASK_EVIDENCE_TOOL_NAME } from "../agent-tools/memory-evidence.js";
+import { PROJECT_MAP_TOOL_NAMES } from "../agent-tools/project-map.js";
+import { PROJECT_MASTER_TOOL_NAMES } from "../agent-tools/project-master.js";
 import { SUBAGENT_TOOL_NAMES } from "../agent-tools/subagents.js";
 import { LIST_LANES_TOOL_NAME } from "../agent-tools/swarm.js";
 
 // How exec presents the tools it can call. Warm tools, which most tasks reach for, are documented in
-// full in exec's description. Every other tool is cold and documented on demand by search_tools,
+// full in the system prompt. Every other tool is cold and documented on demand by search_tools,
 // grouped by feature for built-ins and by skill for skill tools. Cold tools that are always there are
 // also listed by name in exec's description; tools loaded mid-task are announced by enable_skill.
 
 const WARM_TOOL_NAMES = new Set<string>([
   RUN_SHELL_TOOL_NAME,
+  HOST_SHELL_TOOL_NAME,
   SHELL_SESSION_TOOL_NAME,
   SEARCH_WEB_TOOL_NAME,
   MEMORY_SEARCH_TOOL_NAME,
@@ -53,14 +60,24 @@ const WARM_TOOL_NAMES = new Set<string>([
 
 const BUILT_IN_GROUPS: Record<string, readonly string[]> = {
   subagents: SUBAGENT_TOOL_NAMES,
-  task_history: [QUERY_TASKS_TOOL_NAME, VIEW_TASK_HISTORY_TOOL_NAME],
-  live_sync: [LIST_LIVE_SYNC_FILES_TOOL_NAME, GET_LIVE_SYNC_STATUS_TOOL_NAME, PULL_LIVE_SYNC_FILE_TOOL_NAME, PUSH_LIVE_SYNC_FILE_TOOL_NAME, SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME],
+  task_history: [QUERY_TASKS_TOOL_NAME, VIEW_TASK_HISTORY_TOOL_NAME, READ_TASK_EVIDENCE_TOOL_NAME],
+  live_sync: [
+    LIST_LIVE_SYNC_FILES_TOOL_NAME,
+    GET_LIVE_SYNC_STATUS_TOOL_NAME,
+    PULL_LIVE_SYNC_FILE_TOOL_NAME,
+    PUSH_LIVE_SYNC_FILE_TOOL_NAME,
+    SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
+    LIVE_SYNC_FILE_VERSIONS_TOOL_NAME
+  ],
   scheduling: [SCHEDULE_TASK_TOOL_NAME, EDIT_CURRENT_TASK_SCHEDULE_TOOL_NAME, HARNESS_SETTINGS_TOOL_NAME],
   canvas: [SHOW_CANVAS_TOOL_NAME, CREATE_PROJECT_CANVAS_TOOL_NAME],
   github: [REFRESH_GH_TOKEN_TOOL_NAME],
+  project_master: PROJECT_MASTER_TOOL_NAMES,
+  project_map: PROJECT_MAP_TOOL_NAMES,
   context: [
     CONTEXT_REPLACE_CALLS_TOOL_NAME,
     HISTORY_SEARCH_TOOL_NAME,
+    HISTORY_READ_ITEM_TOOL_NAME,
     NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME,
     NOTES_READ_FILE_TOOL_NAME,
     NOTES_SEARCH_CONTENTS_TOOL_NAME

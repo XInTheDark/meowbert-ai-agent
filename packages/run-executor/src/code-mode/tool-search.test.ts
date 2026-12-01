@@ -23,9 +23,12 @@ const tools = [runShell, upload, driveSearch, liveSync];
 const none = { group: null, query: null, names: null, full_docs: null };
 
 describe("searchTools", () => {
-  it("lists the groups of cold tools when given nothing", () => {
+  it("lists the groups of cold tools with tool names when given nothing", () => {
     expect(searchTools(tools, none)).toEqual({
-      groups: [{ group: "google_workspace", tools: 2 }, { group: "live_sync", tools: 1 }],
+      groups: [
+        { group: "google_workspace", tools: 2, tool_names: ["google_workspace__upload_file", "google_workspace__search_files"] },
+        { group: "live_sync", tools: 1, tool_names: ["list_live_sync_files"] }
+      ],
       note: expect.stringContaining("enable_skill")
     });
   });
@@ -39,8 +42,8 @@ describe("searchTools", () => {
     });
   });
 
-  it("documents exact names in full by default and reports unknown ones", () => {
-    expect(searchTools(tools, { ...none, names: ["google_workspace__upload_file", "missing_tool"] })).toEqual({
+  it("documents exact names in full by default, strips tools. prefix, and suggests close matches for missing names", () => {
+    expect(searchTools(tools, { ...none, names: ["tools.google_workspace__upload_file", "upload_file"] })).toEqual({
       tools: [{
         name: "google_workspace__upload_file",
         documentation: [
@@ -52,7 +55,64 @@ describe("searchTools", () => {
           "}): Promise<any>"
         ].join("\n")
       }],
-      not_found: ["missing_tool"]
+      not_found: ["upload_file"],
+      suggestions: ["google_workspace__upload_file"],
+      note: expect.stringContaining("enable_skill")
+    });
+  });
+
+  it("matches inflected keywords, prefixes, and group names in queries", () => {
+    const canvas = tool("show_canvas", "Display an HTML canvas to the user.");
+    const queryTasks = tool("query_tasks", "List or filter tasks in this project.");
+    const expanded = [...tools, canvas, queryTasks];
+
+    expect(searchTools(expanded, { ...none, query: "canvases" })).toMatchObject({
+      tools: [{ name: "show_canvas" }]
+    });
+    expect(searchTools(expanded, { ...none, query: "uploading" })).toMatchObject({
+      tools: [{ name: "google_workspace__upload_file" }]
+    });
+    const historyResult = searchTools(expanded, { ...none, query: "task_history" });
+    expect("tools" in historyResult && historyResult.tools[0]?.name).toBe("query_tasks");
+  });
+
+  it("includes available groups and skill note when a query matches nothing", () => {
+    expect(searchTools(tools, { ...none, query: "nonexistentxyz" })).toEqual({
+      tools: [],
+      groups: ["google_workspace", "live_sync"],
+      note: expect.stringContaining("enable_skill")
+    });
+  });
+
+  it("marks non-required non-nullable parameters optional in rendered docs", () => {
+    const mcpTool: FunctionTool = {
+      type: "function",
+      name: "demo__list_items",
+      description: "List items.",
+      strict: false,
+      parameters: {
+        type: "object",
+        properties: {
+          folder: { type: "string" },
+          limit: { type: "integer" }
+        },
+        required: ["folder"],
+        additionalProperties: false
+      }
+    };
+
+    const result = searchTools([mcpTool], { ...none, names: ["demo__list_items"] });
+    expect(result).toEqual({
+      tools: [{
+        name: "demo__list_items",
+        documentation: [
+          "// List items.",
+          "tools.demo__list_items(args: {",
+          "  folder: string;",
+          "  limit?: number;",
+          "}): Promise<any>"
+        ].join("\n")
+      }]
     });
   });
 

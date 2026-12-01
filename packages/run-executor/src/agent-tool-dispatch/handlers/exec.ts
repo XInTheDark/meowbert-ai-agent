@@ -4,8 +4,10 @@ import {
   RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS
 } from "../../agent-tools/index.js";
 import { parseToolArguments } from "../../agent/utils.js";
-import { EXEC_TOOL_NAME, execArgumentsSchema } from "../../code-mode/exec-tool.js";
+import { EXEC_TOOL_NAME, execArgumentsSchema, type ExecArguments } from "../../code-mode/exec-tool.js";
+import { saveFailedExecPayload } from "../../code-mode/failed-exec-store.js";
 import { dispatchNestedToolCall, type NestedToolDispatcher } from "../../code-mode/nested-dispatch.js";
+import { readExecScriptFile } from "../../code-mode/script-file.js";
 import { runCodeModeScript } from "../../code-mode/script-runtime.js";
 import { buildShellEnvironment } from "../../runtime/shell.js";
 import { finishBuiltinToolFailure, finishBuiltinToolSuccess, startBuiltinToolExecution } from "../events.js";
@@ -46,6 +48,48 @@ function resolveTimeoutMs(timeoutSeconds: number | null | undefined, ctx: ToolDi
   return Math.max(1_000, Math.min(requestedMs, ctx.shellToolMaxTimeoutMs));
 }
 
+function buildInputsMap(entries: ExecArguments["inputs"]): Record<string, string> {
+  if (!entries || entries.length === 0) return {};
+  return Object.fromEntries(entries.map((entry) => [entry.name, entry.value]));
+}
+
+async function finishExecResult(input: {
+  ctx: ToolDispatchContext;
+  execution: Awaited<ReturnType<typeof startBuiltinToolExecution>>;
+  script: Awaited<ReturnType<typeof runCodeModeScript>>;
+  code: string;
+  isScriptPath: boolean;
+  inputsMap: Record<string, string>;
+  toolCallCount: number;
+  shownFiles: string[];
+  shownItems: ResponseInputItem[];
+  summaryPayload: { summary?: string };
+}): Promise<ToolCallResult> {
+  const savedFailure = input.script.error
+    ? await saveFailedExecPayload({
+        taskScratchDir: input.ctx.taskScratchDir,
+        step: input.execution.step,
+        inlineCode: input.isScriptPath ? null : input.code,
+        inputs: input.inputsMap
+      })
+    : null;
+  const errorText = input.script.error
+    ? (savedFailure ? `${input.script.error}\n\n${savedFailure.note}` : input.script.error)
+    : null;
+  const output = {
+    ...(input.script.logs ? { logs: limitText(input.script.logs) } : {}),
+    ...(input.script.result !== undefined ? { result: limitResult(input.script.result) } : {}),
+    tool_calls: input.toolCallCount,
+    ...(input.shownFiles.length > 0 ? { shown_files: input.shownFiles } : {}),
+    ...(savedFailure?.scriptPath ? { saved_script_path: savedFailure.scriptPath } : {}),
+    ...(savedFailure && Object.keys(savedFailure.inputPaths).length > 0 ? { saved_input_paths: savedFailure.inputPaths } : {})
+  };
+  const finished = errorText
+    ? await finishBuiltinToolFailure(input.ctx, input.execution, errorText, { output, messagePayload: input.summaryPayload })
+    : await finishBuiltinToolSuccess(input.ctx, input.execution, output, { messagePayload: input.summaryPayload });
+  return { ...finished, shownItems: input.shownItems };
+}
+
 export async function handleExec(
   outputItem: ResponseFunctionToolCall,
   ctx: ToolDispatchContext,
@@ -53,27 +97,41 @@ export async function handleExec(
   dispatch: NestedToolDispatcher
 ): Promise<ToolCallResult> {
   const parsed = parseToolArguments(EXEC_TOOL_NAME, outputItem.arguments, execArgumentsSchema);
-  if (!parsed.ok) {
-    return toolErrorResult(parsed.error);
-  }
+  if (!parsed.ok) return toolErrorResult(parsed.error);
 
   const tools = new Map((ctx.codeModeTools ?? []).map((tool) => [tool.name, tool]));
   const summary = normalizeSummary(parsed.value.summary);
   const summaryPayload = summary ? { summary } : {};
+  const isScriptPath = typeof parsed.value.script_path === "string" && parsed.value.script_path.trim().length > 0;
   const execution = await startBuiltinToolExecution(ctx, state, outputItem, {
-    inputLabel: "Code",
-    inputText: parsed.value.code,
+    inputLabel: isScriptPath ? "Script" : "Code",
+    inputText: isScriptPath ? parsed.value.script_path!.trim() : parsed.value.code!,
     extraEventPayload: summaryPayload
   });
+
+  const shellEnv = buildShellEnvironment(ctx.taskDir, ctx.envRoot, ctx.shellEnvOverrides);
+  const inputsMap = buildInputsMap(parsed.value.inputs);
+  let code = parsed.value.code ?? "";
+  if (isScriptPath) {
+    try {
+      code = (await readExecScriptFile({ scriptPath: parsed.value.script_path!, ctx, env: shellEnv })).code;
+    } catch (error) {
+      return finishBuiltinToolFailure(ctx, execution, `Failed to read script_path: ${getErrorMessage(error)}`, {
+        output: { tool_calls: 0 },
+        messagePayload: summaryPayload
+      });
+    }
+  }
+
   let toolCallCount = 0;
   let cancelledByTask = false;
-  // Images and PDFs the script loads are shown to the model after exec's own output.
   const shownItems: ResponseInputItem[] = [];
   const shownFiles: string[] = [];
   const script = await runCodeModeScript({
-    code: parsed.value.code,
+    code,
     toolNames: [...tools.keys()],
-    env: buildShellEnvironment(ctx.taskDir, ctx.envRoot, ctx.shellEnvOverrides),
+    env: shellEnv,
+    inputs: inputsMap,
     timeoutMs: resolveTimeoutMs(parsed.value.timeout_seconds, ctx),
     signal: ctx.cancellationSignal,
     callTool: async (name, args) => {
@@ -100,14 +158,5 @@ export async function handleExec(
   }
   await ctx.assertNotCancelled();
 
-  const output = {
-    ...(script.logs ? { logs: limitText(script.logs) } : {}),
-    ...(script.result !== undefined ? { result: limitResult(script.result) } : {}),
-    tool_calls: toolCallCount,
-    ...(shownFiles.length > 0 ? { shown_files: shownFiles } : {})
-  };
-  const finished = script.error
-    ? await finishBuiltinToolFailure(ctx, execution, script.error, { output, messagePayload: summaryPayload })
-    : await finishBuiltinToolSuccess(ctx, execution, output, { messagePayload: summaryPayload });
-  return { ...finished, shownItems };
+  return finishExecResult({ ctx, execution, script, code, isScriptPath, inputsMap, toolCallCount, shownFiles, shownItems, summaryPayload });
 }
