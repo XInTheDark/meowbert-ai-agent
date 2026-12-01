@@ -1,24 +1,12 @@
 // Memory records: settled points kept as rows, one current version per key and scope. Pinned
 // records are loaded into every run; the rest are found with memory_query. Documents (overviews,
-// how things work, specs) stay as Markdown files in .memory.
+// how things work, specs) stay as Markdown files in .memory. In an Agent Swarm, swarm records are
+// the board the leader and its lanes share.
 
-export const MEMORY_RECORD_TYPES = [
-  "decision",
-  "instruction",
-  "constraint",
-  "resource",
-  "fact",
-  "procedure",
-  "ruled_out",
-  "open_question"
-] as const;
-export type MemoryRecordType = (typeof MEMORY_RECORD_TYPES)[number];
-
-export const MEMORY_RECORD_SCOPES = ["workspace", "project", "task"] as const;
+// workspace: every project. project: one project. task: one task (a swarm lane's own records).
+// swarm: one Agent Swarm, shared by its leader and every lane.
+export const MEMORY_RECORD_SCOPES = ["workspace", "project", "task", "swarm"] as const;
 export type MemoryRecordScope = (typeof MEMORY_RECORD_SCOPES)[number];
-
-export const MEMORY_RECORD_SOURCES = ["user", "task", "check"] as const;
-export type MemoryRecordSource = (typeof MEMORY_RECORD_SOURCES)[number];
 
 export const MEMORY_RECORD_STATUSES = ["active", "superseded", "retired"] as const;
 export type MemoryRecordStatus = (typeof MEMORY_RECORD_STATUSES)[number];
@@ -38,36 +26,17 @@ export class MemoryRecordError extends Error {
   }
 }
 
-export const MEMORY_RECORD_TYPE_LABELS: Record<MemoryRecordType, string> = {
-  decision: "Decisions",
-  instruction: "Instructions and preferences",
-  constraint: "Constraints and targets",
-  resource: "Resources",
-  fact: "Facts",
-  procedure: "Procedures",
-  ruled_out: "Ruled out",
-  open_question: "Open questions"
-};
-
-// What a new record is when the writer doesn't say: the points an agent must never miss are pinned.
-const PINNED_BY_DEFAULT: ReadonlySet<MemoryRecordType> = new Set(["decision", "instruction", "constraint", "resource", "ruled_out"]);
-
-export function isPinnedByDefault(type: MemoryRecordType): boolean {
-  return PINNED_BY_DEFAULT.has(type);
-}
-
 export interface MemoryRecord {
   id: string;
   key: string;
   scope: MemoryRecordScope;
-  type: MemoryRecordType;
   value: string;
   pinned: boolean;
-  source: MemoryRecordSource;
-  sourceDetail: string | null;
-  sourceTaskId: string | null;
-  sourceUserId: string | null;
+  // Who or what the point came from, such as the user, a task's work or a check that was run.
+  source: string;
   link: string | null;
+  // Swarm records: the lane (or the leader) responsible for it.
+  ownerTaskId: string | null;
   status: MemoryRecordStatus;
   version: number;
   retiredReason: string | null;
@@ -90,7 +59,7 @@ export function normalizeMemoryRecordValue(raw: string): string {
   const value = raw.trim();
   if (value.length === 0) throw new MemoryRecordError("A record needs a value.");
   if (value.length > MEMORY_RECORD_VALUE_MAX_CHARS) {
-    throw new MemoryRecordError(`A record value is at most ${MEMORY_RECORD_VALUE_MAX_CHARS} characters; put longer detail in a topic file and link it.`);
+    throw new MemoryRecordError(`A record value is at most ${MEMORY_RECORD_VALUE_MAX_CHARS} characters; put longer detail in a file and link it.`);
   }
   return value;
 }
@@ -105,7 +74,6 @@ export interface MemoryRecordQueryInput {
   // Matched by meaning and by words; null lists records by key.
   query: string | null;
   scope: MemoryRecordScope | "all";
-  types: MemoryRecordType[] | null;
   keys: string[] | null;
   // Superseded and retired versions too, for a key's history.
   includeInactive: boolean;
@@ -122,12 +90,12 @@ export interface MemoryRecordQueryOutput {
 export interface MemoryRecordSetInput {
   key: string;
   scope: MemoryRecordScope;
-  type: MemoryRecordType | null;
   value: string | null;
   pinned: boolean | null;
-  source: MemoryRecordSource;
-  sourceDetail: string | null;
+  source: string;
   link: string | null;
+  // Swarm records only: a lane_id, "me" or "none"; null keeps the current owner.
+  owner: string | null;
 }
 
 export interface MemoryRecordSetOutput {

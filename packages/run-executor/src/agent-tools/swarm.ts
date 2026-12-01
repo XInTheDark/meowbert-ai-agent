@@ -2,12 +2,6 @@ import { z } from "zod";
 import type { FunctionTool } from "openai/resources/responses/responses";
 import { CHOSEN_MODEL_ROUTE_EFFORTS, REVIEW_EFFORT_LEVELS, REVIEW_PRIORITIES, reviewEffortSchema, reviewFindingSchema, type PlatformModelRouter } from "@meowbert/shared";
 import { SHARE_SCOPES } from "../agent-swarm/lane-types.js";
-import {
-  BOARD_ITEM_STATUSES,
-  BOARD_MAX_ITEMS,
-  BOARD_TEXT_MAX_CHARS,
-  BOARD_TITLE_MAX_CHARS
-} from "../agent-swarm/board-types.js";
 
 // Every forked swarm agent, leader and lanes alike, is offered the same swarm tools so a fork's tools
 // array matches its parent's; who may call what is checked when the call is dispatched. Check lanes
@@ -21,7 +15,6 @@ export const RESUME_TOOL_NAME = "resume";
 export const LIST_LANES_TOOL_NAME = "list_lanes";
 export const SHARE_TOOL_NAME = "share";
 export const SUBMIT_TOOL_NAME = "submit";
-export const BOARD_TOOL_NAME = "board";
 export const SWARM_TOOL_NAMES = [
   SPLIT_TOOL_NAME,
   DIVERGE_TOOL_NAME,
@@ -31,8 +24,7 @@ export const SWARM_TOOL_NAMES = [
   RESUME_TOOL_NAME,
   LIST_LANES_TOOL_NAME,
   SHARE_TOOL_NAME,
-  SUBMIT_TOOL_NAME,
-  BOARD_TOOL_NAME
+  SUBMIT_TOOL_NAME
 ] as const;
 
 // Which swarm tools a run is offered: forked agents get all of them, Check lanes only submit.
@@ -55,7 +47,7 @@ export const splitArgumentsSchema = z.object({
     title: laneTitle,
     direction: z.string().trim().min(1).max(4_000).nullable(),
     weight: z.number().positive().nullable(),
-    board_items: z.array(z.number().int().positive()).max(20).nullable().optional(),
+    board_keys: z.array(z.string().trim().min(1)).max(20).nullable().optional(),
     ...laneModel
   })).min(1),
   spine_path: z.string().trim().min(1).nullable(),
@@ -100,18 +92,6 @@ export const resumeArgumentsSchema = z.object({
 });
 
 export const listLanesArgumentsSchema = z.object({});
-
-const nullableBoardText = z.string().trim().min(1).max(BOARD_TEXT_MAX_CHARS).nullable();
-export const boardArgumentsSchema = z.object({
-  changes: z.array(z.object({
-    item: z.number().int().positive().nullable(),
-    title: z.string().trim().min(1).max(BOARD_TITLE_MAX_CHARS).nullable(),
-    status: z.enum(BOARD_ITEM_STATUSES).nullable(),
-    owner: z.string().trim().min(1).nullable(),
-    detail: nullableBoardText,
-    outputs: nullableBoardText
-  })).max(BOARD_MAX_ITEMS)
-});
 
 export const shareArgumentsSchema = z.object({
   text: z.string().trim().min(1).max(2_000),
@@ -175,7 +155,7 @@ function buildSplitTool(router: PlatformModelRouter | null): FunctionTool {
         title: { type: "string", description: "The part this lane owns, in a few words." },
         direction: { type: ["string", "null"], description: "What the lane should do and deliver, beyond what the title says." },
         weight: { type: ["number", "null"], description: "Relative share of the budget when budgets are on; null for an equal share." },
-        board_items: { type: ["array", "null"], items: { type: "integer" }, description: "Numbers of the board items this lane takes on; they are assigned to it and marked doing. Null for none." },
+        board_keys: { type: ["array", "null"], items: { type: "string" }, description: "Keys of swarm records (the board) this lane takes on; the lane becomes their owner. Null for none." },
         ...modelChoiceProperties(router)
       })
     },
@@ -235,20 +215,6 @@ const RESUME_TOOL = tool(RESUME_TOOL_NAME, "Continue one of your dormant lanes w
   wait: { type: ["boolean", "null"], description: "Set true to end your turn now and resume once this lane finishes; must then be your last tool call. Null or false keeps you working; its result arrives between your steps, or call wait with its lane_id to pause for it later." }
 });
 
-const BOARD_TOOL = tool(BOARD_TOOL_NAME, "Read or change the swarm board: the one list of work items shared by the leader and every lane, shown to the user, and kept across context windows. Each item has a number, a title, a status, an owner, what it needs, and where its output is. Every call returns the whole board; pass an empty changes list to just read it.", {
-  changes: {
-    type: "array",
-    items: strictObject({
-      item: { type: ["integer", "null"], description: "Number of the item to change; null adds a new item." },
-      title: { type: ["string", "null"], description: "Short name of the work. Required for a new item; null keeps the current one." },
-      status: { type: ["string", "null"], enum: [...BOARD_ITEM_STATUSES, null], description: "todo, doing, blocked, done or dropped. Null keeps the current status; a new item starts as todo." },
-      owner: { type: ["string", "null"], description: "A lane_id, \"me\" for yourself, or \"none\" to unassign. Null keeps the current owner; a new item starts unassigned." },
-      detail: { type: ["string", "null"], description: "What the item needs and what done looks like, or why it is blocked or dropped. Null keeps the current text." },
-      outputs: { type: ["string", "null"], description: "Where the result is (paths, IDs) and how to check it. Null keeps the current text." }
-    })
-  }
-});
-
 const LIST_LANES_TOOL = tool(LIST_LANES_TOOL_NAME, "List every lane you started and their sub-lanes, including finished, stopped and expired ones: status, whether you can resume it, and what it submitted.", {});
 
 const SHARE_TOOL = tool(SHARE_TOOL_NAME, "Lanes only. Share a short note with your sibling lanes, your parent's inbox, or both: a finding, decision or warning that would change how they act. Recipients see it at their next step.", {
@@ -293,5 +259,5 @@ const SUBMIT_TOOL = tool(SUBMIT_TOOL_NAME, "Lanes only. Finish your part and rep
 
 export function buildSwarmFunctionTools(toolSet: SwarmToolSet, router: PlatformModelRouter | null = null): FunctionTool[] {
   if (toolSet === "check") return [SUBMIT_TOOL];
-  return [buildSplitTool(router), buildDivergeTool(router), buildCheckTool(router), STEER_TOOL, STOP_LANE_TOOL, RESUME_TOOL, LIST_LANES_TOOL, SHARE_TOOL, SUBMIT_TOOL, BOARD_TOOL];
+  return [buildSplitTool(router), buildDivergeTool(router), buildCheckTool(router), STEER_TOOL, STOP_LANE_TOOL, RESUME_TOOL, LIST_LANES_TOOL, SHARE_TOOL, SUBMIT_TOOL];
 }

@@ -40,18 +40,15 @@ export interface AgentSwarmView {
   board: AgentSwarmBoardItemView[];
 }
 
-export type AgentSwarmBoardStatus = "todo" | "doing" | "blocked" | "done" | "dropped";
-
-// One work item on the swarm board, which the leader and its lanes keep with the board tool.
+// One entry on the swarm board: an active swarm-scope Memory record, which the leader and its lanes
+// keep with the memory_* tools.
 export interface AgentSwarmBoardItemView {
-  number: number;
-  title: string;
-  status: AgentSwarmBoardStatus;
-  // The owning lane, which opens from the board; null for the leader or when unassigned.
+  key: string;
+  value: string;
+  pinned: boolean;
+  // The owning lane, which opens from the board; null for the leader or when unowned.
   ownerLaneId: string | null;
   ownerIsLeader: boolean;
-  detail: string | null;
-  outputs: string | null;
   updatedAt: string;
 }
 

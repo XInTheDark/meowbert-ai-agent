@@ -1,5 +1,4 @@
 import {
-  BOARD_TOOL_NAME,
   CHECK_TOOL_NAME,
   DIVERGE_TOOL_NAME,
   LIST_LANES_TOOL_NAME,
@@ -42,10 +41,6 @@ export function checkSwarmToolRole(toolName: string, swarm: SwarmRunContext | nu
       return null;
     case SUBMIT_TOOL_NAME:
       return lane ? null : "Only lanes can submit. Reply to the user with final_response.";
-    case BOARD_TOOL_NAME:
-      if (lane?.kind === "check") return "Check lanes do not use the board.";
-      if (swarm.withinDiverge) return "You are answering a diverge question alone, so you do not use the board.";
-      return null;
     default:
       return null;
   }

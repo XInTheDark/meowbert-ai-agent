@@ -742,9 +742,9 @@ export async function loadServerRunState(
       liveSyncFiles: tooling.liveSyncFiles,
       runtime: runtime.route,
       memoryEnabled,
-      memoryRecords: memoryEnabled
-        ? await loadRunPinnedMemoryRecords({ workspaceId: snapshot.task.workspace_id, projectId: snapshot.task.environment_id, taskId: job.taskId })
-        : null,
+      memoryRecords: await loadRunPinnedMemoryRecords({
+        workspaceId: snapshot.task.workspace_id, projectId: snapshot.task.environment_id, taskId: job.taskId, memoryEnabled
+      }),
       embeddingFeatures,
       thoughtPersistenceEnabled: memoryEnabled && snapshot.thought_persistence_enabled === true,
       github,

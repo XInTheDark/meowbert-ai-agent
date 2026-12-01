@@ -1,51 +1,30 @@
-import { MEMORY_RECORD_TYPE_LABELS, type MemoryRecord, type MemoryRecordType } from "@meowbert/shared";
+import type { MemoryRecord } from "@meowbert/shared";
 import type { RunMemoryRecords } from "./ports/run-bootstrap.js";
 
-// The pinned Memory records every run sees, grouped by type. When they outgrow the budget the
-// types at the end of TYPE_ORDER give way first, and the prompt says how many were left out.
+// The pinned Memory records every run sees, in one list. When they outgrow the budget the broadest
+// scopes give way first, and the prompt says how many were left out. Swarm records are not here:
+// they change as the work goes, so the leader sees them in its turn notes instead.
 export const PINNED_RECORDS_PROMPT_MAX_CHARS = 20_000;
 
-const TYPE_ORDER: MemoryRecordType[] = [
-  "instruction",
-  "constraint",
-  "decision",
-  "resource",
-  "ruled_out",
-  "procedure",
-  "fact",
-  "open_question"
-];
-const SCOPE_ORDER = { task: 0, project: 1, workspace: 2 } as const;
+const SCOPE_ORDER = { task: 0, swarm: 1, project: 2, workspace: 3 } as const;
 
-function recordLine(record: MemoryRecord): string {
+export function formatRecordLine(record: MemoryRecord): string {
   const origin = [record.source, record.updatedAt.slice(0, 10), ...(record.link ? [`see ${record.link}`] : [])].join(", ");
   return `- \`${record.scope}/${record.key}\`: ${record.value.replace(/\s*\n\s*/g, " ")} (${origin})`;
 }
 
-function orderRecords(records: MemoryRecord[]): MemoryRecord[] {
-  return [...records].sort((left, right) =>
-    TYPE_ORDER.indexOf(left.type) - TYPE_ORDER.indexOf(right.type)
-    || SCOPE_ORDER[left.scope] - SCOPE_ORDER[right.scope]
-    || left.key.localeCompare(right.key));
-}
-
 // Renders records until the budget runs out; returns the lines and how many records did not fit.
 export function renderPinnedRecords(records: MemoryRecord[], maxChars = PINNED_RECORDS_PROMPT_MAX_CHARS): { lines: string[]; omitted: number } {
+  const ordered = [...records].sort((left, right) => SCOPE_ORDER[left.scope] - SCOPE_ORDER[right.scope] || left.key.localeCompare(right.key));
   const lines: string[] = [];
   let used = 0;
-  let shown = 0;
-  let currentType: MemoryRecordType | null = null;
-  for (const record of orderRecords(records)) {
-    const heading = record.type === currentType ? [] : [`**${MEMORY_RECORD_TYPE_LABELS[record.type]}**`];
-    const entry = [...heading, recordLine(record)];
-    const size = entry.reduce((sum, line) => sum + line.length + 1, 0);
-    if (used + size > maxChars) break;
-    lines.push(...entry);
-    used += size;
-    shown += 1;
-    currentType = record.type;
+  for (const record of ordered) {
+    const line = formatRecordLine(record);
+    if (used + line.length + 1 > maxChars) break;
+    lines.push(line);
+    used += line.length + 1;
   }
-  return { lines, omitted: records.length - shown };
+  return { lines, omitted: records.length - lines.length };
 }
 
 // Stays the same while the pinned records do: other tasks adding unpinned records must not change

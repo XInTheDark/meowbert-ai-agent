@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MemoryRecord, MemoryRecordScope, MemoryRecordType } from "@meowbert/shared/memory-records";
+import type { MemoryRecord, MemoryRecordScope } from "@meowbert/shared/memory-records";
 import type { ApiClient } from "../../../lib/api";
 
 // Where a record lives, as the API takes it.
@@ -11,7 +11,6 @@ export interface MemoryRecordLocation {
 }
 
 export interface MemoryRecordFields {
-  type: MemoryRecordType | null;
   value: string | null;
   pinned: boolean | null;
   link: string | null;
@@ -63,7 +62,7 @@ export function useMemoryRecords(input: {
   const save = useCallback(async (location: MemoryRecordLocation, fields: MemoryRecordFields): Promise<boolean> => {
     if (!basePath) return false;
     try {
-      await api.put(basePath, { ...location, ...fields, sourceDetail: null });
+      await api.put(basePath, { ...location, ...fields });
       await load();
       return true;
     } catch (error) {

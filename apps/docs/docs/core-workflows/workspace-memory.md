@@ -60,19 +60,19 @@ The agent decides where something goes by who needs it next. The progress of the
 
 Records hold the settled points the work depends on, so they can't be lost in a long task or contradicted by the next one. Each record is one short point with a key that names it, for example:
 
-| Key | Type | Value | Source |
-| --- | --- | --- | --- |
-| `report-format` | Instruction | Reports go to the finance team as PDF, never as spreadsheets. | User |
-| `staging-db-access` | Constraint | Agents may read the staging database but never write to it. | User |
-| `pricing-api-cache` | Ruled out | Caching the pricing API was tried: prices went stale within an hour. | Task |
+| Key | Value | Source |
+| --- | --- | --- |
+| `report-format` | Reports go to the finance team as PDF, never as spreadsheets. | user |
+| `staging-db-access` | Agents may read the staging database but never write to it. | user |
+| `pricing-api-cache` | Caching the pricing API was tried and ruled out: prices went stale within an hour. | load test in task 9c01 |
 
 A record has:
 
 - **Key**: a short stable name, unique within its scope. Setting a key again replaces the point instead of adding a second one that contradicts it.
-- **Scope**: **Workspace** for points that hold in every project, **Project** for one project, or **Task** for one task (the lanes of an Agent Swarm share their swarm's task records).
-- **Type**: Decision, Instruction, Constraint, Resource, Fact, Procedure, Ruled out, or Open question.
-- **Source**: whether it came from you, from a task's own work, or from a check such as a test run, with the task it came from.
-- **Pinned**: pinned records are listed in every run. Decisions, instructions, constraints, resources and approaches ruled out are pinned by default; facts, procedures and open questions are not, and agents look them up when they need them.
+- **Scope**: **Workspace** for points that hold in every project, **Project** for one project, **Task** for one task, or **Swarm** for an Agent Swarm, where swarm records are the board its leader and lanes share (see [Agent Swarm](/core-workflows/task-workflows#the-board-and-shared-files)).
+- **Source**: a short note on where the point came from, such as you, a task's own work, or a check that was run.
+- **Pinned**: pinned records are listed in every run; agents look the others up when they need them. Records you add on the **Memory** page start pinned.
+- **Owner**: swarm records only, the lane or leader responsible for that part of the work.
 
 Agents save a record as soon as a point is settled, and retire it when it no longer holds. Changing or retiring a record keeps the earlier version in its history. If pinned records outgrow the space set aside for them in a run, the agent is told how many were left out and can still look them up.
 

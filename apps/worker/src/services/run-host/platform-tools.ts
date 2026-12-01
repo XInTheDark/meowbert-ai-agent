@@ -233,11 +233,16 @@ async function runPersistentShellRequest(run: ServerRunState, request: Persisten
   }
 }
 
+// With workspace Memory off, an Agent Swarm still has its swarm records; run-records enforces that.
 function recordIdentity(run: ServerRunState, options: { write: boolean }): RunRecordIdentity {
-  if (!run.bootstrap.memoryEnabled) throw new Error("Memory is disabled for this workspace.");
   if (options.write && run.snapshot.task.read_only === true) throw new Error("This task is read-only, so it cannot change Memory records.");
   if (options.write && run.bootstrap.isProjectMaster) throw new Error("The Project Master can read Memory records but not change them.");
-  return { workspaceId: run.snapshot.task.workspace_id, projectId: run.snapshot.task.environment_id, taskId: run.job.taskId };
+  return {
+    workspaceId: run.snapshot.task.workspace_id,
+    projectId: run.snapshot.task.environment_id,
+    taskId: run.job.taskId,
+    memoryEnabled: run.bootstrap.memoryEnabled
+  };
 }
 
 // Server tools for one run, executed with the identity the control plane resolved for it.

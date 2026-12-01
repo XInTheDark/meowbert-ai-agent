@@ -17,14 +17,12 @@ interface SwarmLaneMenuProps {
   label: string;
   title: string;
   items: SwarmLaneMenuItem[];
-  // Shown on the chip instead of the number of items.
-  count?: number;
   onOpenLane: (laneId: string) => void;
 }
 
 type PositionedListStyle = CSSProperties & { "--swarm-lane-menu-left": string; "--swarm-lane-menu-top": string };
 
-// A header chip with a count that lists lanes or board items: a dropdown on desktop, a bottom sheet on
+// A header chip with a count that lists lanes or board records: a dropdown on desktop, a bottom sheet on
 // touch-first viewports. Both render outside the header so nothing clips them.
 export function SwarmLaneMenu(props: SwarmLaneMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -66,7 +64,7 @@ export function SwarmLaneMenu(props: SwarmLaneMenuProps) {
     <span ref={anchorRef} className="swarm-lane-menu">
       <button type="button" className="task-workflow-strip-chip" aria-expanded={isOpen} aria-haspopup="menu"
         onClick={() => setIsOpen((current) => !current)} title={props.title}>
-        <span>{props.label}</span><strong>{props.count ?? props.items.length}</strong>
+        <span>{props.label}</span><strong>{props.items.length}</strong>
       </button>
       {isOpen && compact ? <MobileSheet label={props.title} onClose={close}>{list()}</MobileSheet> : null}
       {isOpen && !compact ? createPortal(list(positionedStyle), document.body) : null}

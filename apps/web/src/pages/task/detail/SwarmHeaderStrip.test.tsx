@@ -45,28 +45,28 @@ describe("SwarmHeaderStrip", () => {
     expect(onOpenLane).toHaveBeenCalledWith("eu");
   });
 
-  it("lists open board items first and opens the lane that owns one", () => {
+  it("lists pinned swarm records first and opens the lane that owns one", () => {
     const onOpenLane = vi.fn();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    const item = (number: number, title: string, status: "todo" | "doing" | "done", ownerLaneId: string | null) => ({
-      number, title, status, ownerLaneId, ownerIsLeader: false, detail: null, outputs: null, updatedAt: "2026-10-23T10:00:00Z"
+    const item = (key: string, pinned: boolean, ownerLaneId: string | null) => ({
+      key, value: `About ${key}`, pinned, ownerLaneId, ownerIsLeader: false, updatedAt: "2026-10-23T10:00:00Z"
     });
     const view = {
       budgetsEnabled: false, tokenBudget: null, spentTokens: 0, deadlineAt: null, dormantLaneTurns: 2,
       lanes: [lane({ id: "eu", title: "EU" })],
-      board: [item(1, "Collect data", "done", "eu"), item(2, "Train", "doing", "eu"), item(3, "Evaluate", "todo", null)]
+      board: [item("collect-data", false, "eu"), item("train", true, "eu"), item("evaluate", true, null)]
     };
     act(() => root!.render(<SwarmHeaderStrip view={view} rootTaskId="root" onOpenLane={onOpenLane} />));
 
     const board = [...container.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Board"))!;
-    expect(board.textContent).toBe("Board2");
+    expect(board.textContent).toBe("Board3");
     act(() => board.click());
     const items = [...document.querySelectorAll('[role="menuitem"]')] as HTMLButtonElement[];
-    expect(items.map((menuItem) => menuItem.querySelector("strong")?.textContent)).toEqual(["#2 Train", "#3 Evaluate", "#1 Collect data"]);
-    expect(items[1].disabled).toBe(true);
-    act(() => items[0].click());
+    expect(items.map((menuItem) => menuItem.querySelector("strong")?.textContent)).toEqual(["evaluate", "train", "collect-data"]);
+    expect(items[0].disabled).toBe(true);
+    act(() => items[1].click());
     expect(onOpenLane).toHaveBeenCalledWith("eu");
   });
 });

@@ -9,7 +9,7 @@ import { allocateForkSharesInTx } from "./budget-shares.js";
 import { insertForkSeedInTx, type ForkSeed } from "./fork-seed.js";
 import { countActiveChildrenInTx, insertLaneInTx, type SwarmLaneKind } from "./lane-store.js";
 import { lockSwarmInTx, startQueuedLanesInTx } from "./scheduler.js";
-import { assignBoardItemsInTx } from "./board-store.js";
+import { assignSwarmRecordOwner } from "@meowbert/shared";
 import { SwarmToolError } from "./tool-error.js";
 
 export interface NewLane {
@@ -20,8 +20,8 @@ export interface NewLane {
   direction: string | null;
   weight: number;
   modelRoute: ChosenModelRoute | null;
-  // Board items the lane is given; assigned before any lane starts.
-  boardItems?: number[];
+  // Keys of swarm records the lane is given; it becomes their owner before any lane starts.
+  boardKeys?: string[];
 }
 
 export interface CreatedLane {
@@ -142,14 +142,21 @@ export async function createForkedLanes(input: {
       });
       created.push({ taskId, label: lane.label, title: lane.title });
     }
-    await assignBoardItemsInTx(client, {
-      swarmTaskId: swarm.swarmTaskId,
-      callerTaskId: input.parentTaskId,
-      assignments: created.flatMap((lane, index) => (input.lanes[index]!.boardItems ?? []).map((item) => ({ item, owner: lane.taskId })))
-    });
+    await assignBoardKeysInTx(client, root, swarm.swarmTaskId, created.map((lane, index) => ({ laneTaskId: lane.taskId, keys: input.lanes[index]!.boardKeys ?? [] })));
     await startQueuedLanesInTx(client, swarm.swarmTaskId, swarm.settings.advanced.maxRunningLanes);
     return created;
   });
+}
+
+// Owners are set in the transaction that creates the lanes, so no lane starts before its records are
+// its own. A key that is not an active swarm record refuses the whole split.
+async function assignBoardKeysInTx(client: PoolClient, root: SwarmRootRow, swarmTaskId: string, lanes: Array<{ laneTaskId: string; keys: string[] }>): Promise<void> {
+  const target = { workspaceId: root.workspace_id, scope: "swarm" as const, projectId: root.environment_id, taskId: swarmTaskId };
+  const db = (sql: string, params?: unknown[]) => client.query<Record<string, unknown>>(sql, params);
+  for (const lane of lanes) {
+    const missing = await assignSwarmRecordOwner(db, target, lane.keys, lane.laneTaskId);
+    if (missing.length > 0) throw new SwarmToolError(`The swarm has no active record ${missing.join(", ")}. Create it with memory_set (scope swarm) first.`);
+  }
 }
 
 // A Check lane is a fresh task, never a fork: its brief is an ordinary first message and it goes

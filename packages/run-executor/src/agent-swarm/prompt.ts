@@ -43,13 +43,14 @@ export function buildLaneBrief(input: {
   sharedDir: string | null;
   spinePath: string | null;
   siblingTitles: string[];
-  boardItems: Array<{ item: number; title: string }>;
+  // Keys of the swarm records the lane owns from the start.
+  boardKeys: string[];
 }): string {
   return [
     `You are lane ${input.label}: ${input.title}.`,
     input.direction ? `Direction: ${input.direction}` : null,
-    input.boardItems.length > 0
-      ? `Your board items: ${input.boardItems.map((item) => `#${item.item} ${item.title}`).join("; ")}. Keep them current on the board.`
+    input.boardKeys.length > 0
+      ? `You own these swarm records: ${input.boardKeys.map((key) => `\`${key}\``).join(", ")}. Keep their values current and retire each one when it is finished.`
       : null,
     input.spinePath ? `Spine: ${input.spinePath}. Read it before you start; it is in your parent's directory.` : null,
     input.siblingTitles.length > 0 ? `Your siblings: ${input.siblingTitles.join("; ")}.` : null,

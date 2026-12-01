@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
-import { MEMORY_RECORD_SCOPES, MEMORY_RECORD_TYPES } from "@meowbert/shared";
+import { MEMORY_RECORD_SCOPES } from "@meowbert/shared";
 import { assertWorkspaceMember } from "../../services/workspaces/workspace-access.js";
 import { listMemoryRecords, retireMemoryRecordByUser, saveMemoryRecord } from "../../services/workspaces/memory-records.js";
 import { workspaceParamsSchema } from "./shared.js";
@@ -18,11 +18,9 @@ const locationSchema = z.object({
 });
 
 const setBodySchema = locationSchema.extend({
-  type: z.enum(MEMORY_RECORD_TYPES).nullable(),
   value: z.string().max(2_000).nullable(),
   pinned: z.boolean().nullable(),
-  link: z.string().max(1_000).nullable(),
-  sourceDetail: z.string().max(1_000).nullable()
+  link: z.string().max(1_000).nullable()
 });
 
 const retireBodySchema = locationSchema.extend({ reason: z.string().min(1).max(1_000) });
@@ -42,8 +40,7 @@ export async function registerWorkspaceMemoryRecordRoutes(fastify: FastifyInstan
     await assertWorkspaceMember(params.wsId, request.user.id);
     return saveMemoryRecord(
       { workspaceId: params.wsId, scope: body.scope, projectId: body.projectId, taskId: body.taskId },
-      { key: body.key, type: body.type, value: body.value, pinned: body.pinned, link: body.link, sourceDetail: body.sourceDetail },
-      request.user.id
+      { key: body.key, value: body.value, pinned: body.pinned, link: body.link }
     );
   });
 

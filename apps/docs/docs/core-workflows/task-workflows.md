@@ -150,9 +150,9 @@ Both Check levels report findings for the leader to address. A Thorough Check us
 
 ### The board and shared files
 
-For work that runs over many turns or many lanes, the leader keeps a **board**: one list of work items for the whole swarm. Each item has a number, a title, a status (todo, doing, blocked, done or dropped), an owner, what done looks like, and where its output is. The leader adds items, hands them to lanes when it splits, and marks them done once it has checked the results. Lanes update their own items and can add work they find for someone else.
+For work that runs over many turns or many lanes, the leader keeps a **board**: the swarm's [Memory records](/core-workflows/workspace-memory#memory-records) with scope **Swarm**, shared by the leader and every lane. Each record has a key, a value, a source and an owner (the lane or leader responsible). The leader puts each part of the work on the board with what done looks like, records decisions and agreements lanes depend on (such as file formats), and hands parts to lanes when it splits, which makes each lane their owner. Lanes keep the records they own current and retire each one when it is finished. Retired records stay in the board's history.
 
-The board lives with the task, not in any agent's context, so it survives context resets, model switches and finished lanes. When lanes finish while items they held are still open, or when nothing is running but open items remain, the leader is told and has to assign, finish or drop them. A swarm doesn't silently stop with work left on its list.
+The board lives with the task, not in any agent's context, so it survives context resets, model switches and finished lanes. Pinned swarm records come with each of the leader's turns. A swarm has its board even when workspace Memory is off. Each lane also has task records of its own, which only that lane sees.
 
 Lanes keep their own outputs in their lane folder. Code and data that several lanes use go in the swarm's `shared/` folder, in the leader's task directory, so lanes build on one copy instead of each keeping its own. Lanes answering a diverge question and Check reviewers still write only in their own folder.
 
@@ -191,7 +191,7 @@ Whatever tools you enable in the composer apply to the swarm too. If you enable 
 
 Under the leader message that started lanes, a compact block shows one row per lane: what it owns, its status, its latest note and its steps. Sub-lanes are listed under their lane. Open a lane to inspect its conversation and live context usage in the side panel, switch to **Shared notes** for a chronological timeline of shared notes (for that lane or the whole swarm), open **Details** for its model, token spend, timing, and direction, or stop it to make it report what it has now.
 
-The header shows **Waiting for lanes** while the leader is paused on active lanes, along with how many lanes are working, budget use when budgets are on, and the dormant lanes with a one-line summary each. Once the swarm has a board, **Board** shows how many items are open; open it to see every item with its status and owner, and pick one to open the lane working on it.
+The header shows **Waiting for lanes** while the leader is paused on active lanes, along with how many lanes are working, budget use when budgets are on, and the dormant lanes with a one-line summary each. Once the swarm has a board, **Board** shows how many records it holds; open it to see each one, pinned first, with its owner, and pick one to open the lane that owns it.
 
 In the conversation, once the leader delivers its final answer, the work leading up to it, lane blocks included, folds into one **Worked for…** row above the answer. Files and any error notices stay visible.
 

@@ -1,6 +1,5 @@
 import type { ResponseFunctionToolCall } from "openai/resources/responses/responses";
 import {
-  BOARD_TOOL_NAME,
   CHECK_TOOL_NAME,
   DIVERGE_TOOL_NAME,
   LIST_LANES_TOOL_NAME,
@@ -14,7 +13,6 @@ import {
 import type { SwarmBackend } from "../backend.js";
 import { toolErrorResult, type ToolCallResult } from "../../agent-tool-dispatch/tool-call-result.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-dispatch/types.js";
-import { handleBoard } from "./board.js";
 import { handleCheck } from "./check.js";
 import { handleDiverge } from "./diverge.js";
 import { handleListLanes } from "./list-lanes.js";
@@ -36,7 +34,6 @@ export async function handleSwarmTool(backend: SwarmBackend, call: ResponseFunct
     case LIST_LANES_TOOL_NAME: return handleListLanes(backend, call, ctx);
     case SHARE_TOOL_NAME: return handleShare(backend, call, ctx);
     case SUBMIT_TOOL_NAME: return handleSubmit(backend, call, ctx, state);
-    case BOARD_TOOL_NAME: return handleBoard(backend, call, ctx);
     default: return toolErrorResult(`Unknown swarm tool: ${call.name}`);
   }
 }

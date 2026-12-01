@@ -1,13 +1,9 @@
 import { useState } from "react";
 import {
-  isPinnedByDefault,
   MEMORY_RECORD_KEY_MAX_CHARS,
-  MEMORY_RECORD_TYPE_LABELS,
-  MEMORY_RECORD_TYPES,
   MEMORY_RECORD_VALUE_MAX_CHARS,
   type MemoryRecord,
-  type MemoryRecordScope,
-  type MemoryRecordType
+  type MemoryRecordScope
 } from "@meowbert/shared/memory-records";
 import type { MemoryRecordFields, MemoryRecordLocation } from "./useMemoryRecords";
 
@@ -23,16 +19,11 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
   const { record } = props;
   const [scope, setScope] = useState<MemoryRecordScope>(record?.scope ?? (props.projectId ? "project" : "workspace"));
   const [key, setKey] = useState(record?.key ?? "");
-  const [type, setType] = useState<MemoryRecordType>(record?.type ?? "decision");
   const [value, setValue] = useState(record?.value ?? "");
   const [link, setLink] = useState(record?.link ?? "");
-  const [pinned, setPinned] = useState(record?.pinned ?? isPinnedByDefault("decision"));
+  // Points added by hand are usually ones every run should see.
+  const [pinned, setPinned] = useState(record?.pinned ?? true);
   const [saving, setSaving] = useState(false);
-
-  const changeType = (next: MemoryRecordType) => {
-    setType(next);
-    if (!record) setPinned(isPinnedByDefault(next));
-  };
 
   const submit = async () => {
     setSaving(true);
@@ -40,7 +31,7 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
       ? { scope: record.scope, projectId: record.projectId, taskId: record.taskId, key: record.key }
       : { scope, projectId: scope === "project" ? props.projectId : null, taskId: null, key };
     // An empty link removes the record's link; null would keep it.
-    const saved = await props.onSave(location, { type, value, pinned, link: link.trim() });
+    const saved = await props.onSave(location, { value, pinned, link: link.trim() });
     setSaving(false);
     if (saved) props.onCancel();
   };
@@ -54,17 +45,12 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
             <option value="workspace">Workspace</option>
             {props.projectId || record?.scope === "project" ? <option value="project">Project</option> : null}
             {record?.scope === "task" ? <option value="task">Task</option> : null}
+            {record?.scope === "swarm" ? <option value="swarm">Swarm</option> : null}
           </select>
         </label>
         <label>
           <span>Key</span>
           <input value={key} disabled={record !== null} placeholder="release-branch" maxLength={MEMORY_RECORD_KEY_MAX_CHARS} required onChange={(event) => setKey(event.target.value)} />
-        </label>
-        <label>
-          <span>Type</span>
-          <select className="toolbar-select" value={type} onChange={(event) => changeType(event.target.value as MemoryRecordType)}>
-            {MEMORY_RECORD_TYPES.map((option) => <option key={option} value={option}>{MEMORY_RECORD_TYPE_LABELS[option]}</option>)}
-          </select>
         </label>
       </div>
       <label>

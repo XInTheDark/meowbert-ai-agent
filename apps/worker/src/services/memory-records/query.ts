@@ -14,14 +14,13 @@ import { rankRecords } from "./ranking.js";
 
 // Enough for any real scope; a query ranks within this set.
 const MAX_CANDIDATES = 2_000;
-const SCOPE_ORDER = { task: 0, project: 1, workspace: 2 } as const;
+const SCOPE_ORDER = { task: 0, swarm: 1, project: 2, workspace: 3 } as const;
 
 async function loadCandidates(visibility: MemoryRecordVisibility, input: MemoryRecordQueryInput): Promise<EmbeddedCandidate[]> {
   const params: unknown[] = [...visibilityParams(visibility)];
   const filters: string[] = [];
   if (!input.includeInactive) filters.push("status = 'active'");
   if (input.scope !== "all") filters.push(`scope = $${params.push(input.scope)}`);
-  if (input.types && input.types.length > 0) filters.push(`type = ANY($${params.push(input.types)}::text[])`);
   if (input.keys && input.keys.length > 0) filters.push(`key = ANY($${params.push(input.keys.map(normalizeMemoryRecordKey))}::text[])`);
   const result = await query<Record<string, unknown>>(
     `SELECT ${MEMORY_RECORD_COLUMNS}, embedding, embedding_config_hash

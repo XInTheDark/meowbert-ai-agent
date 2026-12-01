@@ -59,7 +59,7 @@ function buildMemoryTree(options: MemoryPromptOptions, paths: MemoryPaths): stri
     ["    ├── MEMORY.md", "loaded into every run: project overview that links to topic files"],
     [`    ${paths.showThinking ? "├──" : "└──"} <topic>.md`, "project detail: open or search when needed"],
     ...(paths.showThinking ? [["    └── .thinking", "your checkpoint log for work in progress"] as [string, string]] : []),
-    ["Memory records (memory_* tools)", "settled points kept in the database, per workspace, project or task"],
+    ["Memory records (memory_* tools)", "settled points kept in the database, per workspace, project, task or Agent Swarm"],
     ["├── pinned", "listed below in every run"],
     ["└── unpinned", "found with memory_query when needed"],
     ...(options.taskNotesEnabled
@@ -91,7 +91,7 @@ function buildPlacementGuidance(options: MemoryPromptOptions, paths: MemoryPaths
 }
 
 function buildRecordsGuidance(options: MemoryPromptOptions): string {
-  const base = "- **Memory records**: short settled points that later runs must not miss or contradict, such as what the user decided or asked for, constraints and targets, deadlines, accounts and resources, methods in use, and approaches ruled out. Each has a key, a scope (`task`, `project` or `workspace`) and its source.";
+  const base = "- **Memory records**: short settled points that later runs must not miss or contradict, such as what the user decided or asked for, constraints and targets, deadlines, accounts and resources, methods in use, and approaches ruled out. Each has a key, a scope (`task`, `project` or `workspace`, plus `swarm` in an Agent Swarm) and its source.";
   if (!options.memoryRecordsWritable) return `${base} This run can read them with \`memory_query\` but not change them.`;
   return `${base} Save a point with \`memory_set\` as soon as it is settled. When it changes, set the same key again instead of adding another, and use \`memory_retire\` when it no longer holds. Pin what every run must see; leave background facts unpinned for \`memory_query\`.`;
 }

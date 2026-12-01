@@ -487,7 +487,8 @@ async function requestModelTurn(input: {
         && execution.prepared.runToolOptions.enabledSkills.includes(CANVAS_SKILL_ID),
       allowFileIndexTools: execution.prepared.memoryEnabled,
       allowFileIndexSave: execution.prepared.snapshot.task.read_only !== true,
-      allowMemoryRecordTools: execution.prepared.memoryEnabled,
+      // An Agent Swarm keeps its board in swarm records, even with workspace Memory off.
+      allowMemoryRecordTools: execution.prepared.memoryEnabled || Boolean(execution.swarm),
       allowMemoryRecordWrites: execution.prepared.snapshot.task.read_only !== true && execution.prepared.isProjectMaster !== true,
       allowComputerLocalShell: !execution.prepared.settings.hostMode && execution.job.executionTarget?.kind !== "local"
         && execution.prepared.runToolOptions.computerUse === true,

@@ -50,7 +50,6 @@ export const RUN_API_READ_METHODS = [
   "swarm.hasActiveLanes",
   "swarm.hasOwnLanes",
   "swarm.listLanes",
-  "swarm.readBoard",
   "swarm.loadAutoCheckFiles",
   "swarm.loadCheckInputs"
 ] as const;
@@ -110,7 +109,6 @@ export const RUN_API_WRITE_METHODS = [
   "swarm.stopLane",
   "swarm.resumeLane",
   "swarm.shareNote",
-  "swarm.changeBoard",
   "swarm.emitEvent",
   "swarm.park",
   "swarm.finishLane"

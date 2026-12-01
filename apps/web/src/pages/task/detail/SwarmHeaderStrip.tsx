@@ -1,5 +1,5 @@
 import { Users } from "lucide-react";
-import type { AgentSwarmBoardItemView, AgentSwarmView } from "@meowbert/shared/agent-swarm-view";
+import type { AgentSwarmView } from "@meowbert/shared/agent-swarm-view";
 import { ACTIVE_SWARM_LANE_STATUSES, listDormantSwarmLanes } from "./swarmLaneGroups";
 import { SwarmLaneMenu, type SwarmLaneMenuItem } from "./SwarmLaneMenu";
 
@@ -13,23 +13,20 @@ function firstLine(text: string | null): string {
   return (text ?? "").trim().split("\n")[0] ?? "";
 }
 
-const OPEN_BOARD_STATUSES = new Set<AgentSwarmBoardItemView["status"]>(["todo", "doing", "blocked"]);
-
-// Open items first, each with its status and owner; an item a lane owns opens that lane.
+// Pinned records first, then by key, each with its owner; a record a lane owns opens that lane.
 export function toBoardMenuItems(view: AgentSwarmView): SwarmLaneMenuItem[] {
   const laneTitles = new Map(view.lanes.map((lane) => [lane.id, lane.title]));
-  const ordered = [...view.board].sort((left, right) =>
-    Number(!OPEN_BOARD_STATUSES.has(left.status)) - Number(!OPEN_BOARD_STATUSES.has(right.status)) || left.number - right.number);
+  const ordered = [...view.board].sort((left, right) => Number(right.pinned) - Number(left.pinned) || left.key.localeCompare(right.key));
   return ordered.map((item) => {
-    const owner = item.ownerIsLeader ? "leader" : item.ownerLaneId ? laneTitles.get(item.ownerLaneId) ?? "lane" : "unassigned";
+    const owner = item.ownerIsLeader ? "leader" : item.ownerLaneId ? laneTitles.get(item.ownerLaneId) ?? "lane" : "no owner";
     // Only a lane in this view can be opened; one the view doesn't have yet would be a dead click.
     const laneId = item.ownerLaneId && laneTitles.has(item.ownerLaneId) ? item.ownerLaneId : null;
-    return { id: `board-${item.number}`, title: `#${item.number} ${item.title}`, detail: `${item.status}, ${owner}`, laneId };
+    return { id: `board-${item.key}`, title: item.key, detail: `${owner}: ${firstLine(item.value)}`, laneId };
   });
 }
 
 // The swarm at a glance in the task header: the lanes still working, the dormant ones the leader
-// can resume, and the board's open items.
+// can resume, and the board's records.
 export function SwarmHeaderStrip(props: SwarmHeaderStripProps) {
   if (props.view.lanes.length === 0 && props.view.board.length === 0) return null;
   const working = props.view.lanes
@@ -53,8 +50,7 @@ export function SwarmHeaderStrip(props: SwarmHeaderStripProps) {
           <SwarmLaneMenu label="Dormant" title="Lanes the leader can resume" items={dormant} onOpenLane={props.onOpenLane} />
         ) : null}
         {props.view.board.length > 0 ? (
-          <SwarmLaneMenu label="Board" title="Swarm board: open items first" items={toBoardMenuItems(props.view)}
-            count={props.view.board.filter((item) => OPEN_BOARD_STATUSES.has(item.status)).length} onOpenLane={props.onOpenLane} />
+          <SwarmLaneMenu label="Board" title="Swarm board: pinned records first" items={toBoardMenuItems(props.view)} onOpenLane={props.onOpenLane} />
         ) : null}
       </div>
     </div>

@@ -6,8 +6,6 @@ import type { ShareScope, SwarmLaneResult } from "@meowbert/run-executor/agent-s
 import { checkSwarmToolRole } from "@meowbert/run-executor/agent-swarm/tools/role-gate";
 import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 import {
-  BOARD_TOOL_NAME,
-  boardArgumentsSchema,
   CHECK_TOOL_NAME,
   DIVERGE_TOOL_NAME,
   LIST_LANES_TOOL_NAME,
@@ -101,10 +99,10 @@ function checkedForkLanes(swarm: RunApiSwarm, lanes: unknown): PreparedForkLane[
     ids.add(lane.taskId);
     if (typeof lane.title !== "string" || typeof lane.brief !== "string" || typeof lane.label !== "string") invalid("Invalid lane.");
     if (typeof lane.weight !== "number" || !Number.isFinite(lane.weight) || lane.weight <= 0) invalid("Invalid lane weight.");
-    const boardItems = Array.isArray(lane.boardItems) ? lane.boardItems : [];
-    if (!boardItems.every((item) => Number.isInteger(item) && item > 0)) invalid("Board items are item numbers.");
+    const boardKeys = Array.isArray(lane.boardKeys) ? lane.boardKeys : [];
+    if (!boardKeys.every((key) => typeof key === "string" && key.length > 0 && key.length <= 200)) invalid("Board keys are record keys.");
     return { ...lane, direction: typeof lane.direction === "string" ? lane.direction : null,
-      modelRoute: checkedRoute(swarm, lane.modelRoute), crossModel: lane.crossModel === true, boardItems };
+      modelRoute: checkedRoute(swarm, lane.modelRoute), crossModel: lane.crossModel === true, boardKeys };
   });
 }
 
@@ -218,16 +216,6 @@ export const SWARM_CALL_HANDLERS: Record<SwarmMethod, Handler> = {
   "swarm.listLanes": refusable(async (session) => {
     assertRole(session, LIST_LANES_TOOL_NAME);
     return dbSwarmBackend.listLanes(runRef(session));
-  }),
-  "swarm.readBoard": refusable(async (session) => {
-    assertRole(session, BOARD_TOOL_NAME);
-    return dbSwarmBackend.readBoard(runRef(session));
-  }),
-  "swarm.changeBoard": refusable(async (session, args) => {
-    assertRole(session, BOARD_TOOL_NAME);
-    const parsed = boardArgumentsSchema.safeParse(input<object>(args));
-    if (!parsed.success) invalid("Invalid board changes.");
-    return dbSwarmBackend.changeBoard(runRef(session), parsed.data.changes);
   }),
   "swarm.shareNote": refusable(async (session, args) => {
     assertRole(session, SHARE_TOOL_NAME);

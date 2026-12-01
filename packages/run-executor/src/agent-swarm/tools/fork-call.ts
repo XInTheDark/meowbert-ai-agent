@@ -23,7 +23,7 @@ export interface NewLane {
   direction: string | null;
   weight: number;
   modelRoute: ChosenModelRoute | null;
-  boardItems?: number[];
+  boardKeys?: string[];
 }
 
 // Every call of the response is recorded before any runs, so a later call would follow this one.
@@ -133,7 +133,7 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
       brief,
       forkOutput: { type: "function_call_output", call_id: call.call_id, output: serializeToolOutput({ assignment: brief }, state) },
       crossModel: crossModelSeed !== null && isCrossModel(lane),
-      boardItems: lane.boardItems ?? []
+      boardKeys: lane.boardKeys ?? []
     };
   });
   const run = swarmRunRef(ctx);

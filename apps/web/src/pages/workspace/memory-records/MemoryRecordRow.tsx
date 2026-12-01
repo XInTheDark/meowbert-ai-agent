@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Archive, Pencil, Pin, PinOff } from "lucide-react";
-import { MEMORY_RECORD_TYPE_LABELS, type MemoryRecord } from "@meowbert/shared/memory-records";
+import type { MemoryRecord } from "@meowbert/shared/memory-records";
 import { formatDateTime } from "../../../lib/utils";
 
 interface MemoryRecordRowProps {
@@ -10,13 +10,11 @@ interface MemoryRecordRowProps {
   onRetire: (reason: string) => Promise<boolean>;
 }
 
-const SOURCE_LABELS: Record<MemoryRecord["source"], string> = { user: "From a user", task: "From a task", check: "From a check" };
-
 function RecordOrigin({ record }: { record: MemoryRecord }) {
   const status = record.status === "active" ? null : record.status === "retired" ? `Retired: ${record.retiredReason ?? ""}` : "Superseded";
   return (
     <p className="hint-text memory-record-origin">
-      {[SOURCE_LABELS[record.source], record.sourceDetail, `version ${record.version}`, formatDateTime(record.updatedAt), status]
+      {[`From ${record.source}`, record.ownerTaskId ? `owner ${record.ownerTaskId.slice(0, 8)}` : null, `version ${record.version}`, formatDateTime(record.updatedAt), status]
         .filter(Boolean).join(", ")}
       {record.link ? <> (see <code>{record.link}</code>)</> : null}
     </p>
@@ -50,9 +48,8 @@ export function MemoryRecordRow(props: MemoryRecordRowProps) {
     <div className={`memory-record-row${active ? "" : " inactive"}`}>
       <div className="memory-record-main">
         <div className="memory-record-title">
-          <span className="badge muted" title={record.taskId ?? undefined}>{record.scope === "task" && record.taskId ? `task ${record.taskId.slice(0, 8)}` : record.scope}</span>
+          <span className="badge muted" title={record.taskId ?? undefined}>{(record.scope === "task" || record.scope === "swarm") && record.taskId ? `${record.scope} ${record.taskId.slice(0, 8)}` : record.scope}</span>
           <code>{record.key}</code>
-          <span className="memory-record-type">{MEMORY_RECORD_TYPE_LABELS[record.type]}</span>
         </div>
         <p className="memory-record-value">{record.value}</p>
         <RecordOrigin record={record} />

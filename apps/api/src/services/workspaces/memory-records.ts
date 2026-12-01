@@ -7,8 +7,7 @@ import {
   type MemoryRecord,
   type MemoryRecordChange,
   type MemoryRecordScope,
-  type MemoryRecordTarget,
-  type MemoryRecordType
+  type MemoryRecordTarget
 } from "@meowbert/shared";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../../lib/db.js";
@@ -16,6 +15,7 @@ import { isWorkspaceMemoryEnabled } from "./workspace-memory.js";
 
 // Memory records as the Memory page edits them. Edits made here are the user's own, so their
 // source is "user".
+const USER_SOURCE = "user";
 export interface MemoryRecordLocation {
   workspaceId: string;
   scope: MemoryRecordScope;
@@ -25,11 +25,9 @@ export interface MemoryRecordLocation {
 
 export interface MemoryRecordEdit {
   key: string;
-  type: MemoryRecordType | null;
   value: string | null;
   pinned: boolean | null;
   link: string | null;
-  sourceDetail: string | null;
 }
 
 function badRequest(message: string): Error {
@@ -43,9 +41,9 @@ async function assertMemoryEnabled(workspaceId: string): Promise<void> {
 // The project must be in the workspace and the task in the project.
 async function resolveTarget(location: MemoryRecordLocation): Promise<MemoryRecordTarget> {
   const projectId = location.scope === "workspace" ? null : location.projectId;
-  const taskId = location.scope === "task" ? location.taskId : null;
+  const taskId = location.scope === "task" || location.scope === "swarm" ? location.taskId : null;
   if (location.scope !== "workspace" && !projectId) throw badRequest(`A ${location.scope} record needs a Project.`);
-  if (location.scope === "task" && !taskId) throw badRequest("A task record needs a task.");
+  if ((location.scope === "task" || location.scope === "swarm") && !taskId) throw badRequest(`A ${location.scope} record needs a task.`);
   if (projectId) {
     const found = await query("SELECT 1 FROM environments WHERE id = $1 AND workspace_id = $2", [projectId, location.workspaceId]);
     if ((found.rowCount ?? 0) === 0) throw badRequest("Project not found in this workspace.");
@@ -53,6 +51,10 @@ async function resolveTarget(location: MemoryRecordLocation): Promise<MemoryReco
   if (taskId) {
     const found = await query("SELECT 1 FROM tasks WHERE id = $1 AND environment_id = $2", [taskId, projectId]);
     if ((found.rowCount ?? 0) === 0) throw badRequest("Task not found in this Project.");
+    if (location.scope === "swarm") {
+      const swarm = await query("SELECT 1 FROM task_swarms WHERE task_id = $1", [taskId]);
+      if ((swarm.rowCount ?? 0) === 0) throw badRequest("Swarm records belong to an Agent Swarm task.");
+    }
   }
   return { workspaceId: location.workspaceId, scope: location.scope, projectId, taskId };
 }
@@ -86,19 +88,16 @@ export async function listMemoryRecords(input: { workspaceId: string; projectId:
   return result.rows.map(toMemoryRecord);
 }
 
-export async function saveMemoryRecord(location: MemoryRecordLocation, edit: MemoryRecordEdit, userId: string): Promise<{ record: MemoryRecord; change: MemoryRecordChange }> {
+export async function saveMemoryRecord(location: MemoryRecordLocation, edit: MemoryRecordEdit): Promise<{ record: MemoryRecord; change: MemoryRecordChange }> {
   await assertMemoryEnabled(location.workspaceId);
   const target = await resolveTarget(location);
   return inTransaction((client) => setMemoryRecord(clientQuery(client), target, {
     key: edit.key,
-    type: edit.type,
     value: edit.value,
     pinned: edit.pinned,
-    source: "user",
-    sourceDetail: edit.sourceDetail,
-    sourceTaskId: null,
-    sourceUserId: userId,
-    link: edit.link
+    source: USER_SOURCE,
+    link: edit.link,
+    owner: null
   }));
 }
 

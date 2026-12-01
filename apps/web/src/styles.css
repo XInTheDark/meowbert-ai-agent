@@ -6969,11 +6969,6 @@ a.managed-task-card:hover {
   overflow-wrap: anywhere;
 }
 
-.memory-record-type {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
 .memory-record-value {
   margin: 0;
   white-space: pre-wrap;

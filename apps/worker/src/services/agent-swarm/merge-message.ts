@@ -4,9 +4,7 @@ import { REVIEW_PRIORITIES, type AgentSwarmSettings } from "@meowbert/shared";
 import type { AgentExecutionContext } from "@meowbert/run-executor/agent/execution-types";
 import { appendRunInboxItems } from "../agent/run-inbox.js";
 import type { SwarmRunContext } from "./config.js";
-import { ACTIVE_LANE_STATUSES, TERMINAL_LANE_STATUSES, type SwarmLaneResult, type SwarmLaneRow } from "./lane-store.js";
-import { buildBoardMergeNote } from "./board-notes.js";
-import { loadBoard } from "./board-store.js";
+import { TERMINAL_LANE_STATUSES, type SwarmLaneResult, type SwarmLaneRow } from "./lane-store.js";
 
 type MergedLane = Pick<SwarmLaneRow, "task_id" | "title" | "kind" | "status" | "result_json" | "created_at"> & {
   spent_tokens?: string;
@@ -125,18 +123,7 @@ export async function claimMergeItemsInTx(
   if (merged.rows.length === 0) return [];
   const lanes = [...merged.rows].sort((left, right) => new Date(left.created_at).getTime() - new Date(right.created_at).getTime()
     || left.task_id.localeCompare(right.task_id));
-  const boardNote = await buildMergedBoardNote(client, swarm.swarmTaskId, lanes.map((lane) => lane.task_id));
-  return [{ role: "user", content: [buildMergeMessage(lanes, settings), ...(boardNote ? [boardNote] : [])].join("\n\n") }];
-}
-
-async function buildMergedBoardNote(client: PoolClient, swarmTaskId: string, mergedLaneIds: string[]): Promise<string | null> {
-  const items = await loadBoard(client, swarmTaskId);
-  if (items.length === 0) return null;
-  const active = await client.query<{ active: boolean }>(
-    "SELECT EXISTS (SELECT 1 FROM task_swarm_lanes WHERE swarm_task_id = $1 AND status = ANY($2::text[])) AS active",
-    [swarmTaskId, ACTIVE_LANE_STATUSES]
-  );
-  return buildBoardMergeNote({ items, mergedLaneIds, anyLaneActive: active.rows[0]?.active === true });
+  return [{ role: "user", content: buildMergeMessage(lanes, settings) }];
 }
 
 export async function appendSwarmMergeMessage(execution: AgentExecutionContext, swarm: SwarmRunContext | null): Promise<void> {

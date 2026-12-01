@@ -81,65 +81,43 @@ describe("handleSplit wait option", () => {
   });
 });
 
-describe("handleSplit board items", () => {
-  const boardItem = (item: number, title: string) => ({
-    item, title, status: "todo" as const, owner_id: null, owner_kind: null, owner_title: null, owner_active: false,
-    detail: null, outputs: null, updated_at: "2026-12-01T00:00:00.000Z"
-  });
-
-  it("hands named items to the new lanes, marks them doing and lists them in each brief", async () => {
+describe("handleSplit board keys", () => {
+  it("hands each lane its swarm records and names them in its brief", async () => {
     const { backend, call, ctx, state } = setup();
-    const board = { readBoard: vi.fn(async () => [boardItem(1, "Collect data"), boardItem(2, "Train")]), changeBoard: vi.fn(async () => []) };
     call.arguments = JSON.stringify({
       lanes: [
-        { title: "Data", direction: null, weight: null, board_items: [1] },
-        { title: "Training", direction: null, weight: null, board_items: [2] }
+        { title: "Data", direction: null, weight: null, board_keys: ["collect-data"] },
+        { title: "Training", direction: null, weight: null, board_keys: ["Train Model"] }
       ],
       spine_path: null
     });
-    await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state);
+    await handleSplit(backend as unknown as SwarmBackend, call, ctx, state);
     const lanes = backend.forkLanes.mock.calls[0][1].lanes;
-    expect(lanes[0].brief).toContain("Your board items: #1 Collect data.");
+    // The backend makes each lane their owner in the step that creates it.
+    expect(lanes.map((lane: { boardKeys: string[] }) => lane.boardKeys)).toEqual([["collect-data"], ["train-model"]]);
+    expect(lanes[0].brief).toContain("`collect-data`");
     expect(lanes[0].brief).toContain("/project/tasks/root/shared");
-    // Assigned by the backend in the same step that creates the lanes, not by a later board change.
-    expect(lanes.map((lane: { boardItems: number[] }) => lane.boardItems)).toEqual([[1], [2]]);
-    expect(board.changeBoard).not.toHaveBeenCalled();
   });
 
-  it("refuses items that are closed or held by a running lane", async () => {
+  it("refuses a record given to two lanes or an invalid key before starting any lane", async () => {
     const { backend, call, ctx, state } = setup();
-    const board = { readBoard: vi.fn(async () => [
-      { ...boardItem(1, "Collect data"), status: "done" as const },
-      { ...boardItem(2, "Train"), status: "doing" as const, owner_id: "lane-x", owner_kind: "lane" as const, owner_title: "Lane X", owner_active: true }
-    ]) };
-    call.arguments = JSON.stringify({ lanes: [{ title: "Data", direction: null, weight: null, board_items: [1] }], spine_path: null });
-    expect(await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("already done or dropped") } });
-    call.arguments = JSON.stringify({ lanes: [{ title: "Train", direction: null, weight: null, board_items: [2] }], spine_path: null });
-    expect(await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("still running") } });
+    call.arguments = JSON.stringify({ lanes: [
+      { title: "A", direction: null, weight: null, board_keys: ["data"] },
+      { title: "B", direction: null, weight: null, board_keys: ["data"] }
+    ], spine_path: null });
+    expect(await handleSplit(backend as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("one lane") } });
+    call.arguments = JSON.stringify({ lanes: [{ title: "A", direction: null, weight: null, board_keys: ["bad key!"] }], spine_path: null });
+    expect(await handleSplit(backend as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("record key") } });
     expect(backend.forkLanes).not.toHaveBeenCalled();
   });
 
-  it("inside a diverge branch, refuses board items and leaves the shared folder out of briefs", async () => {
+  it("inside a diverge branch, refuses board keys and leaves the shared folder out of briefs", async () => {
     const { backend, call, ctx, state } = setup();
     (ctx.swarm!.run as { withinDiverge: boolean }).withinDiverge = true;
-    const board = { readBoard: vi.fn(async () => [boardItem(1, "Collect data")]) };
-    call.arguments = JSON.stringify({ lanes: [{ title: "Data", direction: null, weight: null, board_items: [1] }], spine_path: null });
-    expect(await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("do not use the board") } });
+    call.arguments = JSON.stringify({ lanes: [{ title: "Data", direction: null, weight: null, board_keys: ["data"] }], spine_path: null });
+    expect(await handleSplit(backend as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("diverge") } });
     call.arguments = JSON.stringify({ lanes: [{ title: "Data", direction: null, weight: null }], spine_path: null });
-    await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state);
+    await handleSplit(backend as unknown as SwarmBackend, call, ctx, state);
     expect(backend.forkLanes.mock.calls[0][1].lanes[0].brief).not.toContain("/shared");
-  });
-
-  it("refuses unknown or doubly assigned items before starting any lane", async () => {
-    const { backend, call, ctx, state } = setup();
-    const board = { readBoard: vi.fn(async () => [boardItem(1, "Collect data")]), changeBoard: vi.fn() };
-    call.arguments = JSON.stringify({ lanes: [{ title: "Data", direction: null, weight: null, board_items: [1, 7] }], spine_path: null });
-    expect(await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("no item #7") } });
-    call.arguments = JSON.stringify({ lanes: [
-      { title: "A", direction: null, weight: null, board_items: [1] },
-      { title: "B", direction: null, weight: null, board_items: [1] }
-    ], spine_path: null });
-    expect(await handleSplit({ ...backend, ...board } as unknown as SwarmBackend, call, ctx, state)).toMatchObject({ output: { error: expect.stringContaining("one lane") } });
-    expect(backend.forkLanes).not.toHaveBeenCalled();
   });
 });

@@ -570,7 +570,7 @@ function assemblePreparedContext(
     thoughtPersistenceEnabled: bootstrap.thoughtPersistenceEnabled,
     memoryMainFile: state.memoryFiles.memoryMainFile,
     projectMemoryMainFile: state.memoryFiles.projectMemoryMainFile,
-    memoryRecords: bootstrap.memoryEnabled ? bootstrap.memoryRecords ?? null : null,
+    memoryRecords: bootstrap.memoryRecords ?? null,
     runtimeModelPayload: runtime.modelPayload,
     runtimeQuickModel: runtime.quickModel,
     runtimeQuickModelCompatibilityModes: runtime.quickModelCompatibilityModes,
