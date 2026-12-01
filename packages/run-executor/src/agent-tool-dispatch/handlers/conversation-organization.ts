@@ -36,7 +36,9 @@ export function validateOrganizationFinalResponse(input: {
 }, state: ToolDispatchState): void {
   const organization = state.organization;
   if (!organization || input.partial) return;
-  turnSummarySchema.parse(input.summary);
+  if (!turnSummarySchema.safeParse(input.summary).success) {
+    throw new Error("Set summary to a plain-text, one-line summary of the exchange, at most 160 characters.");
+  }
   const expected = organization.outline === null ? "not_applicable" : organization.outlineChanged ? "updated" : "unchanged";
   if (input.outline_review !== expected) throw new Error(`Review the conversation outline, then set outline_review to ${expected}.`);
   if (organization.graph && !organization.graph.main_path_end_id) throw new Error("Choose the conversation map main-path endpoint before final_response.");

@@ -11,6 +11,7 @@ import {
   UPDATE_PROGRESS_TOOL,
   WAIT_TOOL_NAME
 } from "../agent-tools/index.js";
+import { withOrganizationFinalResponse } from "../agent-tools/conversation-organization.js";
 import { buildExecTool } from "../code-mode/exec-tool.js";
 import { SEARCH_TOOLS_TOOL } from "../code-mode/search-tools-tool.js";
 
@@ -34,6 +35,14 @@ function requireBuiltinTool(name: string): FunctionTool {
     throw new Error(`Missing built-in executor tool definition for "${name}".`);
   }
   return tool;
+}
+
+// The catalog is shared by every bridge session, so it carries the conversation organization fields
+// as optional: runs with organization on need them, the rest ignore them.
+function bridgeFinalResponseTool(): FunctionTool {
+  const base = requireBuiltinTool(FINAL_RESPONSE_TOOL_NAME);
+  const withOrganization = withOrganizationFinalResponse(base);
+  return { ...withOrganization, parameters: { ...withOrganization.parameters, required: base.parameters?.required } };
 }
 
 function wrapExecutorTool(mcpName: string, tool: FunctionTool): StaticMcpToolSpec {
@@ -103,7 +112,7 @@ export const BRIDGE_CORE_PROXY_TOOLS: StaticMcpToolSpec[] = [
   wrapExecutorTool("meowbert_search_tools", SEARCH_TOOLS_TOOL),
   wrapExecutorTool("meowbert_update_progress", UPDATE_PROGRESS_TOOL),
   wrapExecutorTool(`meowbert_${SEND_MESSAGE_TOOL_NAME}`, requireBuiltinTool(SEND_MESSAGE_TOOL_NAME)),
-  wrapExecutorTool(`meowbert_${FINAL_RESPONSE_TOOL_NAME}`, requireBuiltinTool(FINAL_RESPONSE_TOOL_NAME)),
+  wrapExecutorTool(`meowbert_${FINAL_RESPONSE_TOOL_NAME}`, bridgeFinalResponseTool()),
   wrapExecutorTool(`meowbert_${WAIT_TOOL_NAME}`, buildWaitFunctionTool(false)),
   wrapExecutorTool(`meowbert_${STOP_TASK_TOOL_NAME}`, requireBuiltinTool(STOP_TASK_TOOL_NAME)),
   wrapExecutorTool(`meowbert_${LIST_SKILLS_TOOL_NAME}`, requireBuiltinTool(LIST_SKILLS_TOOL_NAME)),
