@@ -509,7 +509,8 @@ describe("registerTaskDetailRoutes", () => {
           inline_segments: [],
           inline_artifact_identities: [],
           report_cards: null,
-          final_text: ""
+          final_text: "",
+          delivers_answer: false
         },
         message_metadata_json: {
           message_time: "2026-04-21T00:00:02.000Z",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toDisplayTaskMessage } from "@meowbert/shared/task-message-display";
 import type { TaskMessage } from "../../lib/types";
 import { buildConversationDisplayEntries } from "./conversationActivityEntries";
 import { buildConversationRenderItems, type ConversationRenderItem } from "./conversationTurnFolds";
@@ -13,6 +14,15 @@ const retry = (id: string): TaskMessage => message(id, "system", { text: "Model 
 const artifact = (id: string): TaskMessage => message(id, "tool", {
   inline_artifact: { type: "image", relative_path: `${id}.png`, mime_type: "image/png" }
 });
+
+// A run's closing message: its final_response call, accepted or held for an automatic Check.
+const delivered = (id: string, text: string, second: number, held = false): TaskMessage => toDisplayTaskMessage(message(id, "assistant", {
+  text,
+  response_items: [
+    { type: "function_call", call_id: `${id}-final`, name: "final_response", arguments: JSON.stringify({ response: text }) },
+    { type: "function_call_output", call_id: `${id}-final`, output: JSON.stringify(held ? { held_for_check: true } : { ok: true }) }
+  ]
+}, second));
 
 function describeItems(items: ConversationRenderItem[]): string[] {
   return items.map((item) => {
@@ -54,5 +64,39 @@ describe("finished turn folds", () => {
       message("answer", "assistant", { text: "Hello." })]);
     const items = buildConversationRenderItems(entries, { foldFinishedTurns: true, isTaskRunning: false });
     expect(describeItems(items)).toEqual(["ask", "activity", "answer"]);
+  });
+
+  it("keeps every answer a run delivered visible and folds only the work before each one", () => {
+    const turn = [
+      message("ask", "user", { text: "Do it" }, 0), tool("one"), tool("two"),
+      message("update", "assistant", { text: "Started the workers." }, 5), delivered("first", "Worker 1 is done.", 20),
+      tool("three"), tool("four"), delivered("second", "All done.", 80)
+    ];
+    const items = buildConversationRenderItems(buildConversationDisplayEntries(turn), { foldFinishedTurns: true, isTaskRunning: false });
+    expect(describeItems(items)).toEqual([
+      "ask", "fold(Worked for 20s, 2):[activity/tools, update]", "first",
+      "activity", "second"
+    ]);
+  });
+
+  it("folds work before delivered answers of a running turn but leaves its unfinished tail open", () => {
+    const turn = [
+      message("ask", "user", { text: "Do it" }, 0), tool("one"), message("update", "assistant", { text: "Working." }, 5),
+      delivered("first", "Worker 1 is done.", 20), tool("two"), message("later", "assistant", { text: "Checking." }, 30), tool("three")
+    ];
+    const items = buildConversationRenderItems(buildConversationDisplayEntries(turn), { foldFinishedTurns: true, isTaskRunning: true });
+    expect(describeItems(items)).toEqual([
+      "ask", "fold(Worked for 20s, 1):[activity/tools, update]", "first", "activity", "later", "activity"
+    ]);
+  });
+
+  it("does not treat a reply held for Check as a delivered answer", () => {
+    const turn = [
+      message("ask", "user", { text: "Do it" }, 0), tool("one"), delivered("draft", "Draft.", 10, true),
+      tool("two"), delivered("answer", "Checked.", 30)
+    ];
+    const items = buildConversationRenderItems(buildConversationDisplayEntries(turn), { foldFinishedTurns: true, isTaskRunning: false });
+    expect(describeItems(items)[1]).toMatch(/^fold\(Worked for 30s, 2\)/);
+    expect(describeItems(items).at(-1)).toBe("answer");
   });
 });

@@ -19,59 +19,64 @@ export interface ConversationEntryItem {
 // Rendered in order: a fold, the outputs and notices it keeps visible, then the turn's answer.
 export type ConversationRenderItem = ConversationEntryItem | { kind: "fold"; fold: TurnWorkFold };
 
+type MessageEntry = Extract<ConversationDisplayEntry, { kind: "message" }>;
+
 function isUserEntry(entry: ConversationDisplayEntry): boolean {
   return entry.kind === "message" && entry.message.role === "user";
 }
 
-function findAnswerStart(entries: ConversationDisplayEntry[], start: number, end: number): number {
-  let answerIndex = -1;
-  for (let index = end - 1; index >= start; index -= 1) {
-    const entry = entries[index];
-    if (entry.kind === "message" && entry.message.role === "assistant") {
-      answerIndex = index;
-      break;
-    }
-  }
-  if (answerIndex < 0) {
-    return -1;
-  }
-  const answerId = (entries[answerIndex] as Extract<ConversationDisplayEntry, { kind: "message" }>).message.id;
-  while (answerIndex > start) {
-    const previous = entries[answerIndex - 1];
-    if (!(previous.kind === "artifact" || (previous.kind === "message" && previous.message.id === answerId))) {
-      break;
-    }
-    answerIndex -= 1;
-  }
-  return answerIndex;
+// A run's delivered answer, as opposed to an update sent while the run kept working.
+function isDeliveredAnswer(entry: ConversationDisplayEntry): boolean {
+  return entry.kind === "message" && entry.message.role === "assistant"
+    && entry.message.display?.delivers_answer === true && entry.draft !== true;
 }
 
-function getFoldTitle(entries: ConversationDisplayEntry[], turnStart: number, answerStart: number): string {
-  const from = entries[turnStart];
-  const to = entries[answerStart];
-  if (from.kind !== "message" || to.kind !== "message") {
+// Widens an answer at `index` over the other segments of the same message and the artifacts shown with it.
+function getAnswerRange(entries: ConversationDisplayEntry[], index: number, floor: number): { start: number; end: number } {
+  const answerId = (entries[index] as MessageEntry).message.id;
+  const belongs = (entry: ConversationDisplayEntry) => entry.kind === "message" && entry.message.id === answerId;
+  let start = index;
+  while (start > floor && (entries[start - 1].kind === "artifact" || belongs(entries[start - 1]))) start -= 1;
+  let end = index + 1;
+  while (end < entries.length && belongs(entries[end])) end += 1;
+  return { start, end };
+}
+
+function findLastAssistantMessage(entries: ConversationDisplayEntry[], start: number, end: number): number {
+  for (let index = end - 1; index >= start; index -= 1) {
+    const entry = entries[index];
+    if (entry.kind === "message" && entry.message.role === "assistant") return index;
+  }
+  return -1;
+}
+
+function getFoldTitle(from: ConversationDisplayEntry, to: MessageEntry): string {
+  if (from.kind !== "message") {
     return "Worked";
   }
   const durationMs = new Date(to.message.created_at).getTime() - new Date(from.message.created_at).getTime();
   return Number.isFinite(durationMs) && durationMs > 0 ? `Worked for ${formatElapsedDuration(durationMs)}` : "Worked";
 }
 
-function buildTurnItems(entries: ConversationDisplayEntry[], start: number, end: number, canFold: boolean): ConversationRenderItem[] {
-  const passthrough = (from: number, to: number): ConversationEntryItem[] =>
-    entries.slice(from, to).map((entry, offset) => ({ kind: "entry", entry, index: from + offset }));
-  const answerStart = canFold && isUserEntry(entries[start]) ? findAnswerStart(entries, start + 1, end) : -1;
-  const working = answerStart > start ? entries.slice(start + 1, answerStart) : [];
+function passthrough(entries: ConversationDisplayEntry[], from: number, to: number): ConversationEntryItem[] {
+  return entries.slice(from, to).map((entry, offset) => ({ kind: "entry", entry, index: from + offset }));
+}
+
+// Folds the work in [workStart, workEnd) that led to the answer at `answerIndex`. Artifacts, notices
+// and managed-task cards stay visible after the fold.
+function foldWork(entries: ConversationDisplayEntry[], workStart: number, workEnd: number, timedFrom: number, answerIndex: number): ConversationRenderItem[] {
+  const working = entries.slice(workStart, workEnd);
   const activityCount = working.filter((entry) => entry.kind === "activity").length;
   const hasInterimText = working.some((entry) => entry.kind === "message");
   if (!hasInterimText && activityCount < 2) {
-    return passthrough(start, end);
+    return passthrough(entries, workStart, workEnd);
   }
 
   const kept: ConversationEntryItem[] = [];
   const folded: ConversationEntryItem[] = [];
   working.forEach((entry, offset) => {
-    const index = start + 1 + offset;
-    if (entry.kind === "artifact") {
+    const index = workStart + offset;
+    if (entry.kind === "artifact" || entry.kind === "managed-task") {
       kept.push({ kind: "entry", entry, index });
       return;
     }
@@ -82,26 +87,55 @@ function buildTurnItems(entries: ConversationDisplayEntry[], start: number, end:
       folded.push({ kind: "entry", entry, index, activityPart: entry.kind === "activity" ? "tools" : undefined });
     }
   });
-  const answer = entries[answerStart] as Extract<ConversationDisplayEntry, { kind: "message" }>;
+  const answer = entries[answerIndex] as MessageEntry;
   const fold: TurnWorkFold = {
     key: `turn-work:${answer.message.id}`,
-    title: getFoldTitle(entries, start, answerStart),
+    title: getFoldTitle(entries[timedFrom], answer),
     callCount: working.reduce((count, entry) => count + (entry.kind === "activity" ? entry.toolGroup.length : 0), 0),
     items: folded
   };
-  return [...passthrough(start, start + 1), { kind: "fold", fold }, ...kept, ...passthrough(answerStart, end)];
+  return [{ kind: "fold", fold }, ...kept];
 }
 
-// Folds the work between a user message and its final answer into one row. The trailing turn of a
-// running task stays open because its answer is not final yet.
+// Splits a turn at each answer a run delivered, so every answer stays visible and only the work
+// between it and the previous answer (or the user's message) folds. The tail after the last delivered
+// answer folds up to its last assistant message once the turn is finished.
+function buildTurnItems(entries: ConversationDisplayEntry[], start: number, end: number, canFoldTail: boolean): ConversationRenderItem[] {
+  if (!isUserEntry(entries[start])) {
+    return passthrough(entries, start, end);
+  }
+  const items: ConversationRenderItem[] = passthrough(entries, start, start + 1);
+  let cursor = start + 1;
+  let timedFrom = start;
+  for (let index = cursor; index < end; index += 1) {
+    if (!isDeliveredAnswer(entries[index])) continue;
+    const answer = getAnswerRange(entries, index, cursor);
+    items.push(...foldWork(entries, cursor, answer.start, timedFrom, index), ...passthrough(entries, answer.start, answer.end));
+    cursor = answer.end;
+    timedFrom = index;
+    index = answer.end - 1;
+  }
+  const tailAnswer = canFoldTail ? findLastAssistantMessage(entries, cursor, end) : -1;
+  if (tailAnswer < 0) {
+    return [...items, ...passthrough(entries, cursor, end)];
+  }
+  const answer = getAnswerRange(entries, tailAnswer, cursor);
+  return [...items, ...foldWork(entries, cursor, answer.start, timedFrom, tailAnswer), ...passthrough(entries, answer.start, end)];
+}
+
+// Folds the work between a user message and each answer into one row per answer. The trailing work
+// of a running task stays open because its answer is not final yet.
 export function buildConversationRenderItems(
   entries: ConversationDisplayEntry[],
   options: { foldFinishedTurns: boolean; isTaskRunning: boolean }
 ): ConversationRenderItem[] {
+  if (!options.foldFinishedTurns) {
+    return passthrough(entries, 0, entries.length);
+  }
   const turnStarts = entries.flatMap((entry, index) => (index === 0 || isUserEntry(entry) ? [index] : []));
   return turnStarts.flatMap((start, turn) => {
     const end = turnStarts[turn + 1] ?? entries.length;
     const isTrailingRunningTurn = options.isTaskRunning && end === entries.length;
-    return buildTurnItems(entries, start, end, options.foldFinishedTurns && !isTrailingRunningTurn);
+    return buildTurnItems(entries, start, end, !isTrailingRunningTurn);
   });
 }

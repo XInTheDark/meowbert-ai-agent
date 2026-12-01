@@ -1,4 +1,4 @@
-import { buildInlineResponseArtifactIdentities, buildInlineResponseSegments } from "./task-message-display-segments.js";
+import { buildDeliversAnswer, buildInlineResponseArtifactIdentities, buildInlineResponseSegments } from "./task-message-display-segments.js";
 import { buildRunInboxReportCards } from "./task-message-display-reports.js";
 import { extractResponseItemsText } from "./task-message-display-text.js";
 import { buildResponseThoughtSummaries } from "./task-message-display-thoughts.js";
@@ -21,7 +21,8 @@ export function buildTaskMessageDisplay(message: DisplaySourceMessage): TaskMess
     inline_segments: buildInlineResponseSegments(message, toolMessages),
     inline_artifact_identities: buildInlineResponseArtifactIdentities(message, toolMessages),
     report_cards: buildRunInboxReportCards(message),
-    final_text: extractResponseItemsText(responseItems)
+    final_text: extractResponseItemsText(responseItems),
+    delivers_answer: buildDeliversAnswer(message)
   };
 }
 

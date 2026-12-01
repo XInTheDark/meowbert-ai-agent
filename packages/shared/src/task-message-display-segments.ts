@@ -214,6 +214,18 @@ export function buildInlineResponseArtifactIdentities(
   return [...identities];
 }
 
+// Whether the message delivered a final_response the user received as the run's answer, rather
+// than an update sent mid-run or a reply rejected or held for Check.
+export function buildDeliversAnswer(message: DisplaySourceMessage): boolean {
+  const items = message.content_json.response_items;
+  if (message.role !== "assistant" || !Array.isArray(items)) {
+    return false;
+  }
+  const held = collectHeldForCheckCallIds(items);
+  return withoutRejectedFinalResponses(items).some((item) => isFinalResponseItem(item)
+    && !held.has(String((item as { call_id?: unknown }).call_id)));
+}
+
 export function buildInlineResponseSegments(
   message: DisplaySourceMessage,
   toolMessages: DisplayToolMessage[]

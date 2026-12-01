@@ -55,4 +55,6 @@ export interface TaskMessageDisplay {
   // Null for ordinary messages; the report cards (possibly none) for a run inbox delivery.
   report_cards: RunInboxReportCard[] | null;
   final_text: string;
+  // True when the message carries the answer a run delivered, so the UI can keep it out of folds.
+  delivers_answer: boolean;
 }
