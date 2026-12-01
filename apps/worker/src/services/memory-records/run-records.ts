@@ -70,6 +70,6 @@ export async function queryRunMemoryRecords(identity: RunRecordIdentity, input: 
   return queryMemoryRecords(await visibilityFor(identity), input);
 }
 
-export async function loadRunPinnedMemoryRecords(identity: RunRecordIdentity): Promise<{ pinned: MemoryRecord[]; unpinnedCount: number }> {
-  return listPinnedMemoryRecords((sql, params) => query<Record<string, unknown>>(sql, params), await visibilityFor(identity));
+export async function loadRunPinnedMemoryRecords(identity: RunRecordIdentity): Promise<{ pinned: MemoryRecord[] }> {
+  return { pinned: await listPinnedMemoryRecords((sql, params) => query<Record<string, unknown>>(sql, params), await visibilityFor(identity)) };
 }

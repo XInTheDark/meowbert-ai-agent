@@ -24,7 +24,7 @@ export interface MemoryPromptOptions {
   projectMemoryMainFileContent: string | null;
   projectMemoryMainFileTruncated: boolean;
   memoryRecords: RunMemoryRecords | null;
-  // Read-only tasks can query records but not change them.
+  // Read-only tasks and the Project Master can query records but not change them.
   memoryRecordsWritable: boolean;
   fileIndexSection: string;
 }
@@ -92,7 +92,7 @@ function buildPlacementGuidance(options: MemoryPromptOptions, paths: MemoryPaths
 
 function buildRecordsGuidance(options: MemoryPromptOptions): string {
   const base = "- **Memory records**: short settled points that later runs must not miss or contradict, such as what the user decided or asked for, constraints and targets, deadlines, accounts and resources, methods in use, and approaches ruled out. Each has a key, a scope (`task`, `project` or `workspace`) and its source.";
-  if (!options.memoryRecordsWritable) return `${base} This task is read-only, so use \`memory_query\` to read them but don't change them.`;
+  if (!options.memoryRecordsWritable) return `${base} This run can read them with \`memory_query\` but not change them.`;
   return `${base} Save a point with \`memory_set\` as soon as it is settled. When it changes, set the same key again instead of adding another, and use \`memory_retire\` when it no longer holds. Pin what every run must see; leave background facts unpinned for \`memory_query\`.`;
 }
 

@@ -6,19 +6,26 @@ import type { SwarmBackend } from "../backend.js";
 import { buildLaneBrief } from "../prompt.js";
 import { toolErrorResult, type ToolCallResult } from "../../agent-tool-dispatch/tool-call-result.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-dispatch/types.js";
-import type { SwarmBoardItem } from "../board-types.js";
-import { SwarmToolError } from "../tool-error.js";
+import { OPEN_BOARD_ITEM_STATUSES, type SwarmBoardItem } from "../board-types.js";
 import { checkForkCallPosition, forkLanesFromCall, laneLabel, swarmSharedDirectory, type NewLane } from "./fork-call.js";
 import { runSwarmToolCall, swarmRunRef } from "./swarm-tool-call.js";
 
-// Board items named in the split, checked before any lane starts.
+// Board items named in the split, checked before any lane starts. An item a lane is given must still
+// be open and not held by another lane that is running.
 async function resolveBoardItems(backend: SwarmBackend, ctx: ToolDispatchContext, wanted: number[][]): Promise<string | SwarmBoardItem[]> {
   const all = wanted.flat();
   if (all.length === 0) return [];
+  if (ctx.swarm!.run.withinDiverge) return "You are answering a diverge question alone, so you do not use the board. Leave out board_items.";
   if (new Set(all).size !== all.length) return "Give each board item to one lane.";
   const board = await backend.readBoard(swarmRunRef(ctx));
-  const missing = all.filter((number) => !board.some((item) => item.item === number));
-  return missing.length > 0 ? `The board has no item ${missing.map((number) => `#${number}`).join(", ")}.` : board;
+  const named = all.map((number) => ({ number, item: board.find((item) => item.item === number) }));
+  const missing = named.filter(({ item }) => !item).map(({ number }) => `#${number}`);
+  if (missing.length > 0) return `The board has no item ${missing.join(", ")}.`;
+  const closed = named.filter(({ item }) => !OPEN_BOARD_ITEM_STATUSES.includes(item!.status)).map(({ number }) => `#${number}`);
+  if (closed.length > 0) return `Item ${closed.join(", ")} is already done or dropped; reopen it with board first if it needs more work.`;
+  const held = named.filter(({ item }) => item!.owner_kind === "lane" && item!.owner_active && item!.owner_id !== ctx.taskId)
+    .map(({ number, item }) => `#${number} (${item!.owner_title ?? item!.owner_id})`);
+  return held.length > 0 ? `Item ${held.join(", ")} belongs to a lane that is still running.` : board;
 }
 
 export async function handleSplit(backend: SwarmBackend, call: ResponseFunctionToolCall, ctx: ToolDispatchContext, state: ToolDispatchState): Promise<ToolCallResult> {
@@ -36,11 +43,13 @@ export async function handleSplit(backend: SwarmBackend, call: ResponseFunctionT
       title: lane.title,
       direction: lane.direction,
       weight: lane.weight ?? 1,
-      modelRoute: buildLaneModelRoute(ctx.swarm!.run.router, lane.model, lane.effort)
+      modelRoute: buildLaneModelRoute(ctx.swarm!.run.router, lane.model, lane.effort),
+      boardItems: wantedItems[index]
     }));
     const itemsOf = (label: string) => board.filter((item) => wantedItems[lanes.findIndex((lane) => lane.label === label)]?.includes(item.item));
     const spinePath = args.spine_path;
-    const sharedDir = swarmSharedDirectory(ctx);
+    // Lanes inside a diverge branch keep to their own folders, like the branch itself.
+    const sharedDir = ctx.swarm!.run.withinDiverge ? null : swarmSharedDirectory(ctx);
     return forkLanesFromCall(backend, {
       call,
       ctx,
@@ -58,23 +67,7 @@ export async function handleSplit(backend: SwarmBackend, call: ResponseFunctionT
         spinePath,
         siblingTitles: lanes.filter((other) => other.label !== lane.label).map((other) => `${other.label} ${other.title}`),
         boardItems: itemsOf(lane.label)
-      }),
-      onCreated: (created) => assignBoardItems(backend, ctx, created.flatMap((lane) =>
-        itemsOf(lane.label).map((item) => ({ item: item.item, owner: lane.taskId }))))
+      })
     });
   });
-}
-
-// The items were checked before the fork; if one changed since, the lanes still run and their briefs
-// name the items, so a failed assignment is logged rather than failing the split.
-async function assignBoardItems(backend: SwarmBackend, ctx: ToolDispatchContext, assignments: Array<{ item: number; owner: string }>): Promise<void> {
-  if (assignments.length === 0) return;
-  try {
-    await backend.changeBoard(swarmRunRef(ctx), assignments.map(({ item, owner }) => ({
-      item, owner, status: "doing", title: null, detail: null, outputs: null
-    })));
-  } catch (error) {
-    if (!(error instanceof SwarmToolError)) throw error;
-    console.warn("[agent-swarm] board assignment after split failed", error.message);
-  }
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   isPinnedByDefault,
+  MEMORY_RECORD_KEY_MAX_CHARS,
   MEMORY_RECORD_TYPE_LABELS,
   MEMORY_RECORD_TYPES,
   MEMORY_RECORD_VALUE_MAX_CHARS,
@@ -38,7 +39,8 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
     const location: MemoryRecordLocation = record
       ? { scope: record.scope, projectId: record.projectId, taskId: record.taskId, key: record.key }
       : { scope, projectId: scope === "project" ? props.projectId : null, taskId: null, key };
-    const saved = await props.onSave(location, { type, value, pinned, link: link.trim() || null });
+    // An empty link removes the record's link; null would keep it.
+    const saved = await props.onSave(location, { type, value, pinned, link: link.trim() });
     setSaving(false);
     if (saved) props.onCancel();
   };
@@ -56,7 +58,7 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
         </label>
         <label>
           <span>Key</span>
-          <input value={key} disabled={record !== null} placeholder="release-branch" required onChange={(event) => setKey(event.target.value)} />
+          <input value={key} disabled={record !== null} placeholder="release-branch" maxLength={MEMORY_RECORD_KEY_MAX_CHARS} required onChange={(event) => setKey(event.target.value)} />
         </label>
         <label>
           <span>Type</span>

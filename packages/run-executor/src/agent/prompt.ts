@@ -44,6 +44,8 @@ export interface SystemPromptRuntimeOptions {
   projectMemoryMainFileContent?: string | null;
   projectMemoryMainFileTruncated?: boolean;
   memoryRecords?: RunMemoryRecords | null;
+  // Read-only tasks and the Project Master can query records but not change them.
+  allowMemoryRecordWrites?: boolean;
   // Context windows with private task notes; they take the place of the .thinking checkpoint log.
   taskNotesEnabled?: boolean;
   allowRefreshGitHubToken?: boolean;
@@ -420,7 +422,7 @@ export function buildSystemPrompt(
           projectMemoryMainFileContent: options.projectMemoryMainFileContent ?? null,
           projectMemoryMainFileTruncated: options.projectMemoryMainFileTruncated === true,
           memoryRecords: options.memoryRecords ?? null,
-          memoryRecordsWritable: options.taskFilesystemReadOnly !== true,
+          memoryRecordsWritable: options.allowMemoryRecordWrites === true,
           fileIndexSection: buildFileIndexSection(options)
         })
       : []),

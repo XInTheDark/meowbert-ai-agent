@@ -92,7 +92,7 @@ const BUILT_IN_GROUP_BY_TOOL = new Map(
   Object.entries(BUILT_IN_GROUPS).flatMap(([group, names]) => names.map((name) => [name, group] as const))
 );
 
-const OTHER_GROUP = "other";
+export const OTHER_GROUP = "other";
 
 export interface ToolCatalogGroup {
   id: string;

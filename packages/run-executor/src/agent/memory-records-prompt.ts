@@ -48,29 +48,23 @@ export function renderPinnedRecords(records: MemoryRecord[], maxChars = PINNED_R
   return { lines, omitted: records.length - shown };
 }
 
+// Stays the same while the pinned records do: other tasks adding unpinned records must not change
+// every run's prompt.
 export function buildPinnedRecordsSection(records: RunMemoryRecords | null): string[] {
   const pinned = records?.pinned ?? [];
-  const unpinned = records?.unpinnedCount ?? 0;
   if (pinned.length === 0) {
-    return [
-      "### Pinned Memory Records",
-      unpinned > 0
-        ? `No records are pinned. ${unpinned.toLocaleString("en-US")} unpinned ${unpinned === 1 ? "record is" : "records are"} available through \`memory_query\`.`
-        : "There are no Memory records yet.",
-      ""
-    ];
+    return ["### Pinned Memory Records", "No records are pinned. Use `memory_query` to find any others.", ""];
   }
   const { lines, omitted } = renderPinnedRecords(pinned);
-  const notes = [
-    ...(omitted > 0 ? [`${omitted.toLocaleString("en-US")} more pinned ${omitted === 1 ? "record" : "records"} did not fit here; consider unpinning or retiring some.`] : []),
-    ...(unpinned > 0 ? [`${unpinned.toLocaleString("en-US")} unpinned ${unpinned === 1 ? "record" : "records"} are not shown.`] : [])
-  ];
   return [
     "### Pinned Memory Records",
     "These hold for this run unless the user says otherwise. Each line is `scope/key`, the value, then its source and date.",
     "",
     ...lines,
-    ...(notes.length > 0 ? ["", `${notes.join(" ")} Find them with \`memory_query\`.`] : []),
+    "",
+    omitted > 0
+      ? `${omitted.toLocaleString("en-US")} more pinned ${omitted === 1 ? "record" : "records"} did not fit here; consider unpinning or retiring some. Unpinned records are not listed. Find either with \`memory_query\`.`
+      : "Unpinned records are not listed; find them with `memory_query`.",
     ""
   ];
 }

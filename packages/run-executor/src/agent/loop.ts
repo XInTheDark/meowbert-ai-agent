@@ -488,7 +488,7 @@ async function requestModelTurn(input: {
       allowFileIndexTools: execution.prepared.memoryEnabled,
       allowFileIndexSave: execution.prepared.snapshot.task.read_only !== true,
       allowMemoryRecordTools: execution.prepared.memoryEnabled,
-      allowMemoryRecordWrites: execution.prepared.snapshot.task.read_only !== true,
+      allowMemoryRecordWrites: execution.prepared.snapshot.task.read_only !== true && execution.prepared.isProjectMaster !== true,
       allowComputerLocalShell: !execution.prepared.settings.hostMode && execution.job.executionTarget?.kind !== "local"
         && execution.prepared.runToolOptions.computerUse === true,
       allowHostShell: !!execution.prepared.control.platform.hostShell,

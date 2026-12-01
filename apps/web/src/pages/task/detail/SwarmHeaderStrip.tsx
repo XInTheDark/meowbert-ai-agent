@@ -22,7 +22,9 @@ export function toBoardMenuItems(view: AgentSwarmView): SwarmLaneMenuItem[] {
     Number(!OPEN_BOARD_STATUSES.has(left.status)) - Number(!OPEN_BOARD_STATUSES.has(right.status)) || left.number - right.number);
   return ordered.map((item) => {
     const owner = item.ownerIsLeader ? "leader" : item.ownerLaneId ? laneTitles.get(item.ownerLaneId) ?? "lane" : "unassigned";
-    return { id: `board-${item.number}`, title: `#${item.number} ${item.title}`, detail: `${item.status}, ${owner}`, laneId: item.ownerLaneId };
+    // Only a lane in this view can be opened; one the view doesn't have yet would be a dead click.
+    const laneId = item.ownerLaneId && laneTitles.has(item.ownerLaneId) ? item.ownerLaneId : null;
+    return { id: `board-${item.number}`, title: `#${item.number} ${item.title}`, detail: `${item.status}, ${owner}`, laneId };
   });
 }
 

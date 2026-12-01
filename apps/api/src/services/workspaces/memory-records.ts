@@ -1,5 +1,6 @@
 import {
   MEMORY_RECORD_COLUMNS,
+  MemoryRecordError,
   retireMemoryRecord,
   setMemoryRecord,
   toMemoryRecord,
@@ -65,7 +66,7 @@ async function inTransaction<T>(run: (client: PoolClient) => Promise<T>): Promis
     return await withTransaction(run);
   } catch (error) {
     // The store's refusals (unknown key, invalid value, too many records) are meant for the user.
-    if (error instanceof Error && !("code" in error)) throw badRequest(error.message);
+    if (error instanceof MemoryRecordError) throw badRequest(error.message);
     throw error;
   }
 }

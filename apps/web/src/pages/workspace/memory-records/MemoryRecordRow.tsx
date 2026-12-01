@@ -28,7 +28,10 @@ function RetireForm(props: { onRetire: (reason: string) => Promise<boolean>; onC
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
-    if (!(await props.onRetire(reason.trim()))) setBusy(false);
+    const retired = await props.onRetire(reason.trim());
+    setBusy(false);
+    // With History shown the retired row stays on the page, so the form closes itself.
+    if (retired) props.onCancel();
   };
   return (
     <form className="memory-record-retire" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
@@ -47,13 +50,13 @@ export function MemoryRecordRow(props: MemoryRecordRowProps) {
     <div className={`memory-record-row${active ? "" : " inactive"}`}>
       <div className="memory-record-main">
         <div className="memory-record-title">
-          <span className="badge muted">{record.scope}</span>
+          <span className="badge muted" title={record.taskId ?? undefined}>{record.scope === "task" && record.taskId ? `task ${record.taskId.slice(0, 8)}` : record.scope}</span>
           <code>{record.key}</code>
           <span className="memory-record-type">{MEMORY_RECORD_TYPE_LABELS[record.type]}</span>
         </div>
         <p className="memory-record-value">{record.value}</p>
         <RecordOrigin record={record} />
-        {retiring ? <RetireForm onRetire={props.onRetire} onCancel={() => setRetiring(false)} /> : null}
+        {active && retiring ? <RetireForm onRetire={props.onRetire} onCancel={() => setRetiring(false)} /> : null}
       </div>
       {active ? (
         <div className="memory-record-actions">

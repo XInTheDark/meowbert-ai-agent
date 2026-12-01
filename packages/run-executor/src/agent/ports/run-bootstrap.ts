@@ -17,8 +17,7 @@ export interface RunBootstrap {
   liveSyncFiles: TaskLiveSyncFileSummary[];
   runtime: RunRuntimeRoute;
   memoryEnabled: boolean;
-  // Pinned Memory records this run can see, and how many others memory_query can find. Older
-  // control planes omit it.
+  // Pinned Memory records this run can see. Older control planes omit it.
   memoryRecords?: RunMemoryRecords | null;
   // Admin switches for Memory search and session history search; older control planes omit them.
   embeddingFeatures?: import("@meowbert/shared").EmbeddingFeatures;
@@ -44,7 +43,6 @@ export interface RunBootstrap {
 
 export interface RunMemoryRecords {
   pinned: import("@meowbert/shared").MemoryRecord[];
-  unpinnedCount: number;
 }
 
 // Absolute workspace and project roots as the executor sees them.

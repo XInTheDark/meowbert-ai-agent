@@ -1,3 +1,4 @@
+import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { APPLY_PATCH_TOOL_NAME } from "../../agent-tools/index.js";
 import { fromSandboxPath } from "@meowbert/shared/docker-sandbox";
@@ -133,6 +134,19 @@ function buildApplyPatchMessageResponseItems(
   };
 }
 
+
+// Nothing creates the swarm's shared folder ahead of time, and a writable root must exist, so the
+// first patch into it creates it. Only a patch that touches the folder pays for the call.
+async function ensureSharedRootForPatch(sharedRoot: string, taskDir: string, operations: Array<{ path: string; move_to?: unknown }>): Promise<void> {
+  const inShared = (target: string) => {
+    const relative = path.relative(sharedRoot, path.resolve(taskDir, fromSandboxPath(target)));
+    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  };
+  const touches = operations.some((operation) => inShared(operation.path)
+    || (typeof operation.move_to === "string" && inShared(operation.move_to)));
+  // If it can't be created, the patch fails with the usual write error.
+  if (touches) await fsPromises.mkdir(sharedRoot, { recursive: true }).catch(() => undefined);
+}
 export async function handleApplyPatch(
   outputItem: ApplyPatchCall | ApplyPatchCustomToolCall | ApplyPatchFunctionToolCall,
   ctx: ToolDispatchContext,
@@ -155,8 +169,12 @@ export async function handleApplyPatch(
   const outputs: string[] = [];
   const absolutePaths: string[] = [];
   // Swarm lanes write in their own lane directory; split lanes also in the swarm's shared folder.
+  const sharedRoot = ctx.swarm?.run.lane && canWriteSwarmShared(ctx.swarm.run)
+    ? path.resolve(ctx.envRoot, swarmSharedRootPath(ctx.swarm.run.rootTaskPath))
+    : null;
+  if (sharedRoot) await ensureSharedRootForPatch(sharedRoot, ctx.taskDir, invocation.operations);
   const writableRoots = ctx.swarm?.run.lane
-    ? [ctx.taskDir, ctx.taskScratchDir, ...(canWriteSwarmShared(ctx.swarm.run) ? [path.resolve(ctx.envRoot, swarmSharedRootPath(ctx.swarm.run.rootTaskPath))] : [])]
+    ? [ctx.taskDir, ctx.taskScratchDir, ...(sharedRoot ? [sharedRoot] : [])]
     : resolveApplyPatchWritableRoots({
       taskDir: ctx.taskDir,
       taskScratchDir: ctx.taskScratchDir,

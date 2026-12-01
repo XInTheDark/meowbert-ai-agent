@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildThreadHint } from "./prompts.js";
+import { buildThreadHint, tailUtf8Lines } from "./prompts.js";
 
 const index = [{ path: "other.md", size: 20, updatedAt: "2026-09-04T00:00:00Z" }];
 
@@ -31,5 +31,17 @@ describe("Context Management V2 continuity hints", () => {
 
   it("is empty without notes", () => {
     expect(buildThreadHint({ continuity: null, index: [] })).toBeNull();
+  });
+});
+
+describe("tailUtf8Lines", () => {
+  it("starts the tail at a line boundary when one is near the cut", () => {
+    expect(tailUtf8Lines(`${"a".repeat(100)}\nkept line\nlast line`, 25)).toBe("kept line\nlast line");
+  });
+
+  it("keeps a very long first line from the cut instead of dropping it whole", () => {
+    const tail = tailUtf8Lines(`${"x".repeat(20_000)}\nend`, 10_000);
+    expect(tail.length).toBe(10_000);
+    expect(tail.endsWith("\nend")).toBe(true);
   });
 });

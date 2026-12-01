@@ -29,6 +29,15 @@ export const MEMORY_RECORD_DETAIL_MAX_CHARS = 500;
 export const MEMORY_RECORD_MAX_ACTIVE_PER_SCOPE = 500;
 const KEY_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
+// A write the store refused (bad key or value, unknown record, full scope). Its message is meant
+// for whoever made the write, so callers can pass it on as is.
+export class MemoryRecordError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MemoryRecordError";
+  }
+}
+
 export const MEMORY_RECORD_TYPE_LABELS: Record<MemoryRecordType, string> = {
   decision: "Decisions",
   instruction: "Instructions and preferences",
@@ -72,16 +81,16 @@ export interface MemoryRecord {
 export function normalizeMemoryRecordKey(raw: string): string {
   const key = raw.trim().toLowerCase().replace(/\s+/g, "-");
   if (key.length === 0 || key.length > MEMORY_RECORD_KEY_MAX_CHARS || !KEY_PATTERN.test(key)) {
-    throw new Error(`A record key is 1 to ${MEMORY_RECORD_KEY_MAX_CHARS} lowercase letters, digits, dashes, dots or underscores, starting with a letter or digit.`);
+    throw new MemoryRecordError(`A record key is 1 to ${MEMORY_RECORD_KEY_MAX_CHARS} lowercase letters, digits, dashes, dots or underscores, starting with a letter or digit.`);
   }
   return key;
 }
 
 export function normalizeMemoryRecordValue(raw: string): string {
   const value = raw.trim();
-  if (value.length === 0) throw new Error("A record needs a value.");
+  if (value.length === 0) throw new MemoryRecordError("A record needs a value.");
   if (value.length > MEMORY_RECORD_VALUE_MAX_CHARS) {
-    throw new Error(`A record value is at most ${MEMORY_RECORD_VALUE_MAX_CHARS} characters; put longer detail in a topic file and link it.`);
+    throw new MemoryRecordError(`A record value is at most ${MEMORY_RECORD_VALUE_MAX_CHARS} characters; put longer detail in a topic file and link it.`);
   }
   return value;
 }

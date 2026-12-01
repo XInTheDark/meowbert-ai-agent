@@ -46,7 +46,7 @@ describe("board changes", () => {
   it("refuses the whole call when any change is invalid", () => {
     expect(() => plan([change({ title: "ok" }), change({ item: 9, status: "done" })])).toThrow("no item #9");
     expect(() => plan([change({ status: "todo" })])).toThrow("needs a title");
-    expect(() => plan([change({ item: 1, owner: "33333333-3333-4333-8333-333333333333" })])).toThrow("not a lane of this swarm");
+    expect(() => plan([change({ item: 1, owner: "33333333-3333-4333-8333-333333333333" })])).toThrow("not a split lane of this swarm");
     expect(() => plan([change({ item: 1, owner: "Lane B" })])).toThrow("not a lane_id");
     expect(() => plan([change({ item: 1, status: "done" }), change({ item: 1, outputs: "x" })])).toThrow("changed twice");
   });

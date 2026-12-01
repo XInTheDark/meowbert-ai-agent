@@ -1,6 +1,6 @@
 import type { FunctionTool } from "openai/resources/responses/responses";
 import type { SearchToolsArguments } from "./search-tools-tool.js";
-import { groupColdTools, normalizeGroupId, toolGroupId } from "./tool-catalog.js";
+import { groupColdTools, normalizeGroupId, OTHER_GROUP, toolGroupId } from "./tool-catalog.js";
 import { renderToolDocumentation, summarizeTool } from "./tool-signatures.js";
 
 // A search across every tool stops here; a search within one group returns every match.
@@ -56,7 +56,9 @@ function parameterNames(tool: FunctionTool): string[] {
 // Name matches count most, then group, then parameter names and description.
 function scoreTool(tool: FunctionTool, queryWords: string[]): number {
   const nameWords = words(tool.name);
-  const groupWords = words(toolGroupId(tool));
+  // Tools outside any group share the catch-all "other", which says nothing about them.
+  const group = toolGroupId(tool);
+  const groupWords = group === OTHER_GROUP ? [] : words(group);
   const parameterWords = parameterNames(tool).flatMap(words);
   const descriptionWords = words(tool.description ?? "");
   return queryWords.reduce((score, word) => score
@@ -91,6 +93,8 @@ function suggestToolsForMissingNames(tools: FunctionTool[], missingNames: string
   const found = new Set<string>();
   for (const rawName of missingNames) {
     const normalized = normalizeToolName(rawName).toLowerCase();
+    // An empty name would match every tool.
+    if (normalized.length === 0) continue;
     const directMatches = tools.filter((tool) => {
       const lower = tool.name.toLowerCase();
       return lower.endsWith(`__${normalized}`) || lower.includes(normalized);

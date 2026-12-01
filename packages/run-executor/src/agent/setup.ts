@@ -243,6 +243,7 @@ function buildRunSystemPrompt(input: {
       projectMemoryMainFileContent: input.prepared.projectMemoryMainFile?.content ?? null,
       projectMemoryMainFileTruncated: input.prepared.projectMemoryMainFile?.truncated ?? false,
       memoryRecords: input.prepared.memoryRecords,
+      allowMemoryRecordWrites: input.prepared.snapshot.task.read_only !== true && input.prepared.isProjectMaster !== true,
       taskNotesEnabled: input.taskNotesEnabled,
       allowFinalResponse: allowFinalResponseInPrompt,
       allowStopTask: input.allowStopTask,

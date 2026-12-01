@@ -41,6 +41,9 @@ export interface PreparedForkLane {
   forkOutput: ResponseInputItem;
   // Forks from the compacted copy made for lanes on another model.
   crossModel: boolean;
+  // Board items the lane is given, assigned in the same step that creates it so the lane never starts
+  // before they are its own.
+  boardItems: number[];
 }
 
 export interface CreatedLane {

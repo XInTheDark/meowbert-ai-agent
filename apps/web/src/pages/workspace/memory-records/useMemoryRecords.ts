@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MemoryRecord, MemoryRecordScope, MemoryRecordType } from "@meowbert/shared/memory-records";
 import type { ApiClient } from "../../../lib/api";
 
@@ -32,18 +32,26 @@ export function useMemoryRecords(input: {
   const [records, setRecords] = useState<MemoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const basePath = workspaceId ? `/api/workspaces/${workspaceId}/memory/records` : null;
+  // Only the latest load may update the list, so switching filters quickly can't show stale records.
+  const latestLoad = useRef(0);
 
   const load = useCallback(async () => {
-    if (!basePath) return;
+    const loadId = ++latestLoad.current;
+    if (!basePath) {
+      setRecords([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const params = new URLSearchParams({ includeInactive: String(includeInactive) });
       if (projectId) params.set("projectId", projectId);
-      setRecords((await api.get<{ records: MemoryRecord[] }>(`${basePath}?${params.toString()}`)).records);
+      const response = await api.get<{ records: MemoryRecord[] }>(`${basePath}?${params.toString()}`);
+      if (loadId === latestLoad.current) setRecords(response.records);
     } catch (error) {
-      onError(error instanceof Error ? error.message : "Unable to load Memory records.");
+      if (loadId === latestLoad.current) onError(error instanceof Error ? error.message : "Unable to load Memory records.");
     } finally {
-      setLoading(false);
+      if (loadId === latestLoad.current) setLoading(false);
     }
   }, [api, basePath, includeInactive, onError, projectId]);
 

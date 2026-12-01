@@ -147,4 +147,17 @@ describe("Context Management V2 tool calls", () => {
     expect(bounded.files[0]?.matches[0]?.content.length).toBe(NOTES_SEARCH_MAX_LINE_CHARS);
     expect(JSON.stringify(bounded.files).length).toBeLessThanOrEqual(NOTES_SEARCH_MAX_TOTAL_CHARS + 500);
   });
+
+  it("ends note recovery only once continuity.md is written, not when detail goes to log.md first", async () => {
+    const context: ContextManagementV2State = { ...contextManagementV2, recoveryPhase: "needs_note" };
+    const writeNote = vi.fn(async (_window: unknown, input: { path: string }) => ({ path: input.path, bytes: 10 }));
+    const ctx = { contextManagementV2: context, control: { context: { writeNote } } } as unknown as ToolDispatchContext;
+    const state = {} as ToolDispatchState;
+    const write = (path: string) => handleContextManagementV2Tool({ type: "function_call", call_id: path, name: NOTES_WRITE_FILE_TOOL_NAME,
+      arguments: JSON.stringify({ path, text: "detail" }) }, ctx, state);
+    await write("log.md");
+    expect(context.recoveryPhase).toBe("needs_note");
+    await write("continuity.md");
+    expect(context.recoveryPhase).toBe("needs_reset");
+  });
 });

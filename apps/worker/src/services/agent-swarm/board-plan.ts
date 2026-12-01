@@ -22,15 +22,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The lane ids a set of changes names as owners, to check against the swarm before planning.
 export function namedBoardOwners(changes: SwarmBoardChange[]): string[] {
-  return [...new Set(changes.flatMap((change) => change.owner && UUID.test(change.owner) ? [change.owner] : []))];
+  return [...new Set(changes.flatMap((change) => change.owner && UUID.test(change.owner) ? [change.owner.toLowerCase()] : []))];
 }
 
 function resolveOwner(owner: string, callerTaskId: string, knownOwners: ReadonlySet<string>): string | null {
   if (owner === BOARD_OWNER_NONE) return null;
   if (owner === BOARD_OWNER_SELF) return callerTaskId;
   if (!UUID.test(owner)) throw new SwarmToolError(`Owner "${owner}" is not a lane_id, "me" or "none".`);
-  if (!knownOwners.has(owner)) throw new SwarmToolError(`Owner ${owner} is not a lane of this swarm.`);
-  return owner;
+  const laneId = owner.toLowerCase();
+  if (!knownOwners.has(laneId)) throw new SwarmToolError(`Owner ${owner} is not a split lane of this swarm.`);
+  return laneId;
 }
 
 // Turns tool changes into full rows to write. Every change is checked before anything is written, so

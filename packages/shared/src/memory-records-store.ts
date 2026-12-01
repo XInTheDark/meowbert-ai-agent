@@ -1,6 +1,7 @@
 import {
   isPinnedByDefault,
   MEMORY_RECORD_MAX_ACTIVE_PER_SCOPE,
+  MemoryRecordError,
   normalizeMemoryRecordDetail,
   normalizeMemoryRecordKey,
   normalizeMemoryRecordValue,
@@ -72,7 +73,7 @@ export function assertMemoryRecordTarget(target: MemoryRecordTarget): void {
     : target.scope === "project"
       ? target.projectId !== null && target.taskId === null
       : target.projectId !== null && target.taskId !== null;
-  if (!valid) throw new Error(`A ${target.scope} record needs ${target.scope === "workspace" ? "no project or task" : target.scope === "project" ? "a project" : "a project and a task"}.`);
+  if (!valid) throw new MemoryRecordError(`A ${target.scope} record needs ${target.scope === "workspace" ? "no project or task" : target.scope === "project" ? "a project" : "a project and a task"}.`);
 }
 
 const TARGET_PREDICATE = "workspace_id = $1 AND project_id IS NOT DISTINCT FROM $2 AND task_id IS NOT DISTINCT FROM $3";
@@ -81,7 +82,15 @@ function targetParams(target: MemoryRecordTarget): unknown[] {
   return [target.workspaceId, target.projectId, target.taskId];
 }
 
+// Writers of one key take turns for the rest of their transaction. A row lock alone is not enough:
+// a waiting writer would find the row it waited for superseded, and two creators would both insert.
+async function lockKey(db: MemoryRecordsQuery, target: MemoryRecordTarget, key: string): Promise<void> {
+  const name = ["memory_records", target.workspaceId, target.projectId ?? "", target.taskId ?? "", key].join(":");
+  await db("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [name]);
+}
+
 async function loadActiveForUpdate(db: MemoryRecordsQuery, target: MemoryRecordTarget, key: string): Promise<MemoryRecord | null> {
+  await lockKey(db, target, key);
   const result = await db(
     `SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records
       WHERE ${TARGET_PREDICATE} AND key = $4 AND status = 'active'
@@ -91,10 +100,16 @@ async function loadActiveForUpdate(db: MemoryRecordsQuery, target: MemoryRecordT
   return result.rows[0] ? toMemoryRecord(result.rows[0]) : null;
 }
 
+// A key that was retired and set again continues its version numbers, so history stays in order.
+async function nextVersion(db: MemoryRecordsQuery, target: MemoryRecordTarget, key: string): Promise<number> {
+  const result = await db(`SELECT COALESCE(MAX(version), 0)::int AS version FROM memory_records WHERE ${TARGET_PREDICATE} AND key = $4`, [...targetParams(target), key]);
+  return Number(result.rows[0]?.version ?? 0) + 1;
+}
+
 async function assertRoomForNewRecord(db: MemoryRecordsQuery, target: MemoryRecordTarget): Promise<void> {
   const result = await db(`SELECT COUNT(*)::int AS count FROM memory_records WHERE ${TARGET_PREDICATE} AND status = 'active'`, targetParams(target));
   if (Number(result.rows[0]?.count ?? 0) >= MEMORY_RECORD_MAX_ACTIVE_PER_SCOPE) {
-    throw new Error(`This ${target.scope} already has ${MEMORY_RECORD_MAX_ACTIVE_PER_SCOPE} active records. Retire ones that no longer hold, or merge related points.`);
+    throw new MemoryRecordError(`This ${target.scope} already has ${MEMORY_RECORD_MAX_ACTIVE_PER_SCOPE} active records. Retire ones that no longer hold, or merge related points.`);
   }
 }
 
@@ -113,17 +128,19 @@ async function insertVersion(db: MemoryRecordsQuery, target: MemoryRecordTarget,
 }
 
 // Creates the record, or replaces its current version. A new value or type supersedes the old row so
-// its history stays; pinning or relinking alone edits the current row.
+// its history stays; pinning or relinking alone edits the current row. A null field keeps its
+// current value; an empty link removes the link.
 export async function setMemoryRecord(db: MemoryRecordsQuery, target: MemoryRecordTarget, write: MemoryRecordWrite): Promise<{ record: MemoryRecord; change: MemoryRecordChange }> {
   assertMemoryRecordTarget(target);
   const key = normalizeMemoryRecordKey(write.key);
   const existing = await loadActiveForUpdate(db, target, key);
   const link = write.link === null ? existing?.link ?? null : normalizeMemoryRecordDetail(write.link);
   if (!existing) {
-    if (!write.type || write.value === null) throw new Error(`There is no record "${key}" yet, so it needs a type and a value.`);
+    if (!write.type || write.value === null) throw new MemoryRecordError(`There is no record "${key}" yet, so it needs a type and a value.`);
     await assertRoomForNewRecord(db, target);
     const pinned = write.pinned ?? isPinnedByDefault(write.type);
-    const record = await insertVersion(db, target, { key, type: write.type, value: normalizeMemoryRecordValue(write.value), pinned, link, version: 1, write });
+    const version = await nextVersion(db, target, key);
+    const record = await insertVersion(db, target, { key, type: write.type, value: normalizeMemoryRecordValue(write.value), pinned, link, version, write });
     return { record, change: "created" };
   }
   const type = write.type ?? existing.type;
@@ -146,9 +163,9 @@ export async function retireMemoryRecord(db: MemoryRecordsQuery, target: MemoryR
   assertMemoryRecordTarget(target);
   const key = normalizeMemoryRecordKey(rawKey);
   const trimmed = reason.trim();
-  if (!trimmed) throw new Error("Say why the record no longer holds.");
+  if (!trimmed) throw new MemoryRecordError("Say why the record no longer holds.");
   const existing = await loadActiveForUpdate(db, target, key);
-  if (!existing) throw new Error(`There is no active ${target.scope} record "${key}".`);
+  if (!existing) throw new MemoryRecordError(`There is no active ${target.scope} record "${key}".`);
   const result = await db(
     `UPDATE memory_records SET status = 'retired', retired_reason = $2, updated_at = now() WHERE id = $1 RETURNING ${MEMORY_RECORD_COLUMNS}`,
     [existing.id, normalizeMemoryRecordDetail(trimmed)]
@@ -173,13 +190,12 @@ export function visibilityParams(visibility: MemoryRecordVisibility): unknown[] 
   return [visibility.workspaceId, visibility.projectId, visibility.taskId];
 }
 
-export async function listPinnedMemoryRecords(db: MemoryRecordsQuery, visibility: MemoryRecordVisibility): Promise<{ pinned: MemoryRecord[]; unpinnedCount: number }> {
+export async function listPinnedMemoryRecords(db: MemoryRecordsQuery, visibility: MemoryRecordVisibility): Promise<MemoryRecord[]> {
   const result = await db(
     `SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records
-      WHERE ${VISIBLE_RECORDS_PREDICATE} AND status = 'active'
+      WHERE ${VISIBLE_RECORDS_PREDICATE} AND status = 'active' AND pinned
       ORDER BY key`,
     visibilityParams(visibility)
   );
-  const records = result.rows.map(toMemoryRecord);
-  return { pinned: records.filter((record) => record.pinned), unpinnedCount: records.filter((record) => !record.pinned).length };
+  return result.rows.map(toMemoryRecord);
 }

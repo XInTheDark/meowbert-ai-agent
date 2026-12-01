@@ -317,12 +317,13 @@ export async function runCodeModeScript(input: CodeModeScriptInput): Promise<Cod
     stop.clear();
     await host.stop();
     host.markDisposed();
+    // Freed even when setup throws, so a failed run never leaks its VM.
+    disposeQuietly(context, runtime);
   }
 
   const logs = host.logs;
   const timedOut = outcome === "timeout" || (typeof outcome === "object" && outcome.error?.includes("interrupted") === true && Date.now() > deadline);
   const cancelled = outcome === "cancelled" || input.signal?.aborted === true;
-  disposeQuietly(context, runtime);
   if (typeof outcome === "object" && !timedOut && !cancelled) {
     return { logs, result: outcome.result, error: outcome.error, timedOut: false, cancelled: false };
   }

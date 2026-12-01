@@ -23,6 +23,7 @@ export interface NewLane {
   direction: string | null;
   weight: number;
   modelRoute: ChosenModelRoute | null;
+  boardItems?: number[];
 }
 
 // Every call of the response is recorded before any runs, so a later call would follow this one.
@@ -115,8 +116,6 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
   spinePath: string | null;
   wait?: boolean;
   buildBrief: (lane: NewLane & { laneDir: string }) => string;
-  // Runs once the lanes exist, before the caller parks.
-  onCreated?: (created: CreatedLane[]) => Promise<void>;
 }): Promise<ToolCallResult> {
   const { call, ctx, state } = input;
   const wait = input.wait !== false;
@@ -133,7 +132,8 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
       taskId,
       brief,
       forkOutput: { type: "function_call_output", call_id: call.call_id, output: serializeToolOutput({ assignment: brief }, state) },
-      crossModel: crossModelSeed !== null && isCrossModel(lane)
+      crossModel: crossModelSeed !== null && isCrossModel(lane),
+      boardItems: lane.boardItems ?? []
     };
   });
   const run = swarmRunRef(ctx);
@@ -144,7 +144,6 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
     if (error instanceof SwarmToolError) return toolErrorResult(error.message);
     throw error;
   }
-  await input.onCreated?.(created);
   if (wait) state.swarmPark = { reason: "lanes" };
   logForkPrefix(ctx, swarm, created);
   await backend.emitEvent(run, `Started ${created.length} ${input.kind} lane${created.length === 1 ? "" : "s"}.`);

@@ -24,7 +24,8 @@ it("runs native commands and refuses new work after fencing", async () => {
   expect(result).toMatchObject({ stdout: "native", exitCode: 0 });
   const payload = "line 1 `backticks` ${var}\nline 2";
   const piped = await machine.sandbox.executeShellCommand({
-    command: windows ? "$input | Out-String -NoNewline" : "cat",
+    // Read stdin raw: $input | Out-String rejoins lines with \r\n on Windows.
+    command: windows ? "[Console]::Out.Write([Console]::In.ReadToEnd())" : "cat",
     shell: windows ? "powershell.exe" : "/bin/sh",
     workingDir: spec.taskDir,
     stdin: payload,

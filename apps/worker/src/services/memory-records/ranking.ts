@@ -47,6 +47,16 @@ export function fuseRankings(rankings: string[][]): Map<string, number> {
   return fused;
 }
 
+// Similarity scales differ between embedding models, so the floor is relative to the best match:
+// records far below it are unrelated and would only pad the result.
+const MEANING_FLOOR_OF_BEST = 0.8;
+
+function meaningRanking(similarities: Map<string, number>, limit: number): string[] {
+  const ranked = [...similarities.entries()].filter(([, score]) => score > 0).sort((left, right) => right[1] - left[1]);
+  const floor = (ranked[0]?.[1] ?? 0) * MEANING_FLOOR_OF_BEST;
+  return ranked.filter(([, score]) => score >= floor).slice(0, limit).map(([id]) => id);
+}
+
 export function rankRecords<T extends Pick<MemoryRecord, "id" | "key" | "value">>(input: {
   query: string;
   records: T[];
@@ -59,9 +69,7 @@ export function rankRecords<T extends Pick<MemoryRecord, "id" | "key" | "value">
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score)
     .map((entry) => entry.id);
-  const semantic = input.similarities
-    ? [...input.similarities.entries()].sort((left, right) => right[1] - left[1]).slice(0, Math.max(input.limit * 3, 20)).map(([id]) => id)
-    : [];
+  const semantic = input.similarities ? meaningRanking(input.similarities, input.limit) : [];
   const fused = fuseRankings([keyword, semantic]);
   const byId = new Map(input.records.map((record) => [record.id, record]));
   return [...fused.entries()]

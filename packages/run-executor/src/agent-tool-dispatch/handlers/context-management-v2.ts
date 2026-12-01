@@ -1,3 +1,4 @@
+import { isContinuityNotePath } from "../../context-management-v2/note-paths.js";
 import type { ResponseFunctionToolCall } from "openai/resources/responses/responses";
 import {
   contextEmptyArgumentsSchema,
@@ -157,12 +158,15 @@ export async function handleContextManagementV2Tool(
       output = await searchContextNotes(store, context, notesSearchContentsArgumentsSchema.parse(raw));
       break;
     case NOTES_APPEND_TO_FILE_TOOL_NAME:
-      output = await store.writeNote(context, { ...notesMutationArgumentsSchema.parse(raw), append: true });
-      if (context.recoveryPhase === "needs_note") context.recoveryPhase = "needs_reset";
-      break;
     case NOTES_WRITE_FILE_TOOL_NAME:
-      output = await store.writeNote(context, { ...notesMutationArgumentsSchema.parse(raw), append: false });
-      if (context.recoveryPhase === "needs_note") context.recoveryPhase = "needs_reset";
+      {
+        const args = notesMutationArgumentsSchema.parse(raw);
+        const written = await store.writeNote(context, { ...args, append: call.name === NOTES_APPEND_TO_FILE_TOOL_NAME });
+        output = written;
+        // Recovery waits for the note that opens the next window; moving detail to log.md first
+        // must not end it before that note is saved.
+        if (context.recoveryPhase === "needs_note" && isContinuityNotePath(written.path)) context.recoveryPhase = "needs_reset";
+      }
       break;
     default:
       throw new Error(`Unknown Context Management V2 tool: ${call.name}`);

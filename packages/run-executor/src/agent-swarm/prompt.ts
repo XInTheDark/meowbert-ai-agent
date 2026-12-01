@@ -39,7 +39,8 @@ export function buildLaneBrief(input: {
   title: string;
   direction: string | null;
   laneDir: string;
-  sharedDir: string;
+  // Null inside a diverge branch, whose lanes have no shared folder.
+  sharedDir: string | null;
   spinePath: string | null;
   siblingTitles: string[];
   boardItems: Array<{ item: number; title: string }>;
@@ -52,7 +53,9 @@ export function buildLaneBrief(input: {
       : null,
     input.spinePath ? `Spine: ${input.spinePath}. Read it before you start; it is in your parent's directory.` : null,
     input.siblingTitles.length > 0 ? `Your siblings: ${input.siblingTitles.join("; ")}.` : null,
-    `Your own folder is ${input.laneDir}. Code and data other lanes also use belong in the swarm's shared folder, ${input.sharedDir}. Write nowhere else.`,
+    input.sharedDir
+      ? `Your own folder is ${input.laneDir}. Code and data other lanes also use belong in the swarm's shared folder, ${input.sharedDir}. Write nowhere else.`
+      : `Your own folder is ${input.laneDir}. Write nowhere else.`,
     "Work only on your part, share what would change how a sibling acts, and finish with submit."
   ].filter((line): line is string => line !== null).join("\n");
 }

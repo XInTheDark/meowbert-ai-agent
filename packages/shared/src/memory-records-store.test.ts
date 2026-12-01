@@ -16,10 +16,12 @@ function write(overrides: Partial<MemoryRecordWrite> = {}): MemoryRecordWrite {
 }
 
 // Answers each statement by its kind, echoing inserted and updated rows back.
-function fakeDb(existing: Record<string, unknown> | null, activeCount = 0) {
+function fakeDb(existing: Record<string, unknown> | null, activeCount = 0, latestVersion = 0) {
   const statements: string[] = [];
   const db = vi.fn(async (sql: string, params: unknown[] = []) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [] };
     statements.push(sql.trim().split(/\s+/)[0]!);
+    if (sql.includes("MAX(version)")) return { rows: [{ version: latestVersion }] };
     if (sql.includes("FOR UPDATE")) return { rows: existing ? [existing] : [] };
     if (sql.includes("COUNT(*)")) return { rows: [{ count: activeCount }] };
     if (sql.startsWith("INSERT")) return { rows: [row({ id: "r2", type: params[5], value: params[6], pinned: params[7], version: params[13] })] };
@@ -35,6 +37,11 @@ describe("setMemoryRecord", () => {
     await expect(setMemoryRecord(fakeDb(null).db, target, write({ value: "Release from main." }))).rejects.toThrow(/needs a type and a value/);
     const created = await setMemoryRecord(fakeDb(null).db, target, write({ type: "decision", value: "Release from main." }));
     expect(created).toMatchObject({ change: "created", record: { version: 1, pinned: true } });
+  });
+
+  it("continues the version numbers of a key that was retired and set again", async () => {
+    const created = await setMemoryRecord(fakeDb(null, 0, 3).db, target, write({ type: "decision", value: "Release from main." }));
+    expect(created).toMatchObject({ change: "created", record: { version: 4 } });
   });
 
   it("refuses a new record when the scope is full", async () => {

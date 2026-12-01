@@ -49,39 +49,61 @@ export async function loadBoard(client: SwarmQueryable, swarmTaskId: string): Pr
 async function loadKnownOwners(client: PoolClient, swarmTaskId: string, named: string[]): Promise<Set<string>> {
   if (named.length === 0) return new Set([swarmTaskId]);
   const result = await client.query<{ task_id: string }>(
-    "SELECT task_id FROM task_swarm_lanes WHERE swarm_task_id = $1 AND task_id = ANY($2::uuid[])",
+    // Check and diverge lanes work alone and never use the board, so only split lanes own items.
+    "SELECT task_id FROM task_swarm_lanes WHERE swarm_task_id = $1 AND task_id = ANY($2::uuid[]) AND kind = 'split'",
     [swarmTaskId, named]
   );
   return new Set([swarmTaskId, ...result.rows.map((row) => row.task_id)]);
 }
 
-// Locks the swarm so concurrent callers number new items one after another.
-export async function changeBoard(input: {
+interface BoardChangeInput {
   swarmTaskId: string;
   callerTaskId: string;
   changes: SwarmBoardChange[];
-}): Promise<SwarmBoardItem[]> {
+}
+
+// Locks the swarm so concurrent callers number new items one after another.
+export async function changeBoard(input: BoardChangeInput): Promise<SwarmBoardItem[]> {
   return withTransaction(async (client) => {
     await client.query("SELECT task_id FROM task_swarms WHERE task_id = $1 FOR UPDATE", [input.swarmTaskId]);
-    const current = await loadBoard(client, input.swarmTaskId);
-    const writes = planBoardChanges({
-      current,
-      changes: input.changes,
-      callerTaskId: input.callerTaskId,
-      knownOwners: await loadKnownOwners(client, input.swarmTaskId, namedBoardOwners(input.changes))
-    });
-    for (const write of writes) {
-      await client.query(
-        `INSERT INTO task_swarm_board_items
-           (swarm_task_id, item_number, title, status, owner_task_id, detail, outputs, created_by_task_id, updated_by_task_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
-         ON CONFLICT (swarm_task_id, item_number) DO UPDATE
-            SET title = EXCLUDED.title, status = EXCLUDED.status, owner_task_id = EXCLUDED.owner_task_id,
-                detail = EXCLUDED.detail, outputs = EXCLUDED.outputs,
-                updated_by_task_id = EXCLUDED.updated_by_task_id, updated_at = now()`,
-        [input.swarmTaskId, write.item, write.title, write.status, write.ownerTaskId, write.detail, write.outputs, input.callerTaskId]
-      );
-    }
-    return loadBoard(client, input.swarmTaskId);
+    return applyBoardChangesInTx(client, input);
   });
+}
+
+// Gives new lanes their items while they are created, so no lane runs before its items are its own.
+// The caller holds the swarm lock.
+export async function assignBoardItemsInTx(client: PoolClient, input: {
+  swarmTaskId: string;
+  callerTaskId: string;
+  assignments: Array<{ item: number; owner: string }>;
+}): Promise<void> {
+  if (input.assignments.length === 0) return;
+  await applyBoardChangesInTx(client, {
+    swarmTaskId: input.swarmTaskId,
+    callerTaskId: input.callerTaskId,
+    changes: input.assignments.map(({ item, owner }) => ({ item, owner, status: "doing", title: null, detail: null, outputs: null }))
+  });
+}
+
+async function applyBoardChangesInTx(client: PoolClient, input: BoardChangeInput): Promise<SwarmBoardItem[]> {
+  const current = await loadBoard(client, input.swarmTaskId);
+  const writes = planBoardChanges({
+    current,
+    changes: input.changes,
+    callerTaskId: input.callerTaskId,
+    knownOwners: await loadKnownOwners(client, input.swarmTaskId, namedBoardOwners(input.changes))
+  });
+  for (const write of writes) {
+    await client.query(
+      `INSERT INTO task_swarm_board_items
+         (swarm_task_id, item_number, title, status, owner_task_id, detail, outputs, created_by_task_id, updated_by_task_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+       ON CONFLICT (swarm_task_id, item_number) DO UPDATE
+          SET title = EXCLUDED.title, status = EXCLUDED.status, owner_task_id = EXCLUDED.owner_task_id,
+              detail = EXCLUDED.detail, outputs = EXCLUDED.outputs,
+              updated_by_task_id = EXCLUDED.updated_by_task_id, updated_at = now()`,
+      [input.swarmTaskId, write.item, write.title, write.status, write.ownerTaskId, write.detail, write.outputs, input.callerTaskId]
+    );
+  }
+  return loadBoard(client, input.swarmTaskId);
 }

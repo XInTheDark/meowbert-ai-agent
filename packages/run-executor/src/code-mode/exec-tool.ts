@@ -7,13 +7,14 @@ import { groupColdTools, isLoadedOnDemand, type ToolCatalogGroup } from "./tool-
 export const EXEC_TOOL_NAME = "exec";
 
 export const execInputEntrySchema = z.object({
-  name: z.string().min(1),
+  // "__proto__" would set the prototype of `inputs` instead of adding a property.
+  name: z.string().min(1).refine((name) => name !== "__proto__", "An input can't be named __proto__."),
   value: z.string()
 }).strict();
 
 export const execArgumentsSchema = z.object({
   code: z.string().nullable().optional(),
-  script_path: z.string().min(1).nullable().optional(),
+  script_path: z.string().nullable().optional(),
   inputs: z.array(execInputEntrySchema).nullable().optional(),
   timeout_seconds: z.number().positive().nullable().optional(),
   summary: z.string().nullable().optional()

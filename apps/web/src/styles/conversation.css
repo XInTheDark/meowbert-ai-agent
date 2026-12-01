@@ -4852,6 +4852,11 @@ a.citation-pill:hover {
   cursor: default;
 }
 
+.swarm-lane-menu-list strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .swarm-lane-menu-list span {
   min-width: 0;
   color: var(--text-muted);

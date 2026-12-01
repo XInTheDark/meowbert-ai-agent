@@ -9,6 +9,7 @@ import { allocateForkSharesInTx } from "./budget-shares.js";
 import { insertForkSeedInTx, type ForkSeed } from "./fork-seed.js";
 import { countActiveChildrenInTx, insertLaneInTx, type SwarmLaneKind } from "./lane-store.js";
 import { lockSwarmInTx, startQueuedLanesInTx } from "./scheduler.js";
+import { assignBoardItemsInTx } from "./board-store.js";
 import { SwarmToolError } from "./tool-error.js";
 
 export interface NewLane {
@@ -19,6 +20,8 @@ export interface NewLane {
   direction: string | null;
   weight: number;
   modelRoute: ChosenModelRoute | null;
+  // Board items the lane is given; assigned before any lane starts.
+  boardItems?: number[];
 }
 
 export interface CreatedLane {
@@ -139,6 +142,11 @@ export async function createForkedLanes(input: {
       });
       created.push({ taskId, label: lane.label, title: lane.title });
     }
+    await assignBoardItemsInTx(client, {
+      swarmTaskId: swarm.swarmTaskId,
+      callerTaskId: input.parentTaskId,
+      assignments: created.flatMap((lane, index) => (input.lanes[index]!.boardItems ?? []).map((item) => ({ item, owner: lane.taskId })))
+    });
     await startQueuedLanesInTx(client, swarm.swarmTaskId, swarm.settings.advanced.maxRunningLanes);
     return created;
   });

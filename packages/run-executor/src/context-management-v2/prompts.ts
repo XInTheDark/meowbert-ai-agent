@@ -47,13 +47,17 @@ export function truncateUtf8(value: string, maxBytes: number): string {
   return truncated;
 }
 
-// The end of the text within maxBytes, starting at a line boundary when one is in reach.
+// How much of a cut-off first line may be dropped to start the tail at a line boundary.
+const TAIL_LINE_SKIP_MAX_CHARS = 4_000;
+
+// The end of the text within maxBytes, starting at a line boundary when one is in reach. A very long
+// first line is kept from the cut rather than dropped whole.
 export function tailUtf8Lines(value: string, maxBytes: number): string {
   const buffer = Buffer.from(value, "utf8");
   if (buffer.length <= maxBytes) return value;
   let tail = buffer.subarray(buffer.length - maxBytes).toString("utf8").replace(/^\uFFFD+/, "");
   const lineStart = tail.indexOf("\n");
-  if (lineStart >= 0 && lineStart < tail.length - 1) tail = tail.slice(lineStart + 1);
+  if (lineStart >= 0 && lineStart < tail.length - 1 && lineStart <= TAIL_LINE_SKIP_MAX_CHARS) tail = tail.slice(lineStart + 1);
   return tail;
 }
 

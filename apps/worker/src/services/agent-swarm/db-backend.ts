@@ -96,7 +96,7 @@ export const dbSwarmBackend: SwarmBackend = {
       seed: input.seed,
       crossModelSeed: input.crossModelSeed,
       isCrossModel: (lane) => prepared.get(lane.taskId!)?.crossModel === true,
-      lanes: input.lanes.map(({ taskId, label, title, direction, weight, modelRoute }) => ({ taskId, label, title, direction, weight, modelRoute })),
+      lanes: input.lanes.map(({ taskId, label, title, direction, weight, modelRoute, boardItems }) => ({ taskId, label, title, direction, weight, modelRoute, boardItems })),
       envRoot: "",
       buildForkOutput: (lane) => {
         const own = prepared.get(lane.taskId!)!;
@@ -136,7 +136,12 @@ export const dbSwarmBackend: SwarmBackend = {
     dormantLaneTurns: run.swarm.settings.advanced.dormantLaneTurns
   }),
   readBoard: (run) => loadBoard(pool, run.swarm.swarmTaskId),
-  changeBoard: (run, changes) => changeBoard({ swarmTaskId: run.swarm.swarmTaskId, callerTaskId: run.taskId, changes }),
+  async changeBoard(run, changes) {
+    const board = await changeBoard({ swarmTaskId: run.swarm.swarmTaskId, callerTaskId: run.taskId, changes });
+    // The task page refreshes the board on lane events, including while no lane is running.
+    await emitSwarmEvent(run.swarm.swarmTaskId, "Board updated.");
+    return board;
+  },
   async shareNote(run, input) {
     const lane = ownLane(run);
     const urgent = input.urgent === true;

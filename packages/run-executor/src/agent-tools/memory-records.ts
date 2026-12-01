@@ -67,7 +67,7 @@ export const MEMORY_SET_TOOL: FunctionTool = {
       pinned: { type: ["boolean", "null"], description: "Pinned records are shown to every run. Null keeps the current setting; a new record is pinned unless it is a fact, procedure or open question." },
       source: { type: "string", enum: [...MEMORY_RECORD_SOURCES], description: "user: the user said or decided it. task: you concluded it from your work. check: a test, run or measurement showed it." },
       source_detail: { type: ["string", "null"], description: "Where it came from, such as the user's words or the check that showed it." },
-      link: { type: ["string", "null"], description: "A Memory file or URL with the detail, or null to keep the current link." }
+      link: { type: ["string", "null"], description: "A Memory file or URL with the detail. Null keeps the current link; an empty string removes it." }
     },
     required: ["key", "scope", "type", "value", "pinned", "source", "source_detail", "link"],
     additionalProperties: false

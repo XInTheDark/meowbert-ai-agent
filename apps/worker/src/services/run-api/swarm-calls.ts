@@ -101,8 +101,10 @@ function checkedForkLanes(swarm: RunApiSwarm, lanes: unknown): PreparedForkLane[
     ids.add(lane.taskId);
     if (typeof lane.title !== "string" || typeof lane.brief !== "string" || typeof lane.label !== "string") invalid("Invalid lane.");
     if (typeof lane.weight !== "number" || !Number.isFinite(lane.weight) || lane.weight <= 0) invalid("Invalid lane weight.");
+    const boardItems = Array.isArray(lane.boardItems) ? lane.boardItems : [];
+    if (!boardItems.every((item) => Number.isInteger(item) && item > 0)) invalid("Board items are item numbers.");
     return { ...lane, direction: typeof lane.direction === "string" ? lane.direction : null,
-      modelRoute: checkedRoute(swarm, lane.modelRoute), crossModel: lane.crossModel === true };
+      modelRoute: checkedRoute(swarm, lane.modelRoute), crossModel: lane.crossModel === true, boardItems };
   });
 }
 
