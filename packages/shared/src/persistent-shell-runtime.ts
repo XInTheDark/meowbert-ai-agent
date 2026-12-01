@@ -11,6 +11,11 @@ export interface PersistentShellRuntimeState {
   outputTruncated: boolean;
 }
 
+// The supervisor waits up to 30s for startup (see persistent_shell/main.py); launch allows for that
+// plus container exec overhead, while ordinary requests answer locally and fail fast.
+const LAUNCH_TIMEOUT_MS = 45_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+
 export interface PersistentShellRuntimeTarget {
   id: string;
   container_id: string | null;
@@ -36,7 +41,7 @@ export async function requestPersistentShellRuntime<T = PersistentShellRuntimeSt
     shell: "/bin/bash",
     command: `python3 /opt/meowbert/persistent-shell/main.py ${action} '${payload}'`,
     workingDir: session.working_dir,
-    timeoutMs: 10_000,
+    timeoutMs: action === "launch" ? LAUNCH_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
     maxOutputKb: 1024
   });
   if (result.exitCode !== 0 || result.timedOut) {

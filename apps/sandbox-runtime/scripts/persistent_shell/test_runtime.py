@@ -207,5 +207,20 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(request(self.directory, dict(action="submit", command="echo forbidden"))["ok"])
 
 
+    def test_launch_reports_why_the_supervisor_did_not_start(self):
+        directory = tempfile.TemporaryDirectory(prefix="mb-")
+        self.addCleanup(directory.cleanup)
+        config = dict(directory=os.path.join(directory.name, "control"), mode="pipe",
+                      cwd=os.path.join(directory.name, "missing"), logPath=os.path.join(directory.name, "output.log"))
+        payload = base64.b64encode(json.dumps(config).encode()).decode()
+        result = subprocess.run(["python3", str(Path(__file__).with_name("main.py")), "launch", payload],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exited during startup", result.stderr)
+        self.assertIn("starting shell in " + config["cwd"], result.stderr)
+        self.assertIn("startup failed: FileNotFoundError", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

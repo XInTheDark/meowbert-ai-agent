@@ -3,6 +3,7 @@ import json
 import os
 import select
 import socket
+import sys
 import threading
 import time
 import uuid
@@ -11,15 +12,23 @@ from output import OutputLog
 from process import ShellProcess
 
 
+def note_startup(started, stage):
+    # Goes to the supervisor log, which a failed launch reports.
+    sys.stderr.write(f"[{time.monotonic() - started:.1f}s] {stage}\n")
+    sys.stderr.flush()
+
+
 class Session:
-    def __init__(self, config):
+    def __init__(self, config, started):
         self.lock = threading.RLock()
         self.stopped = False
         self.directory = config["directory"]
         os.makedirs(self.directory, mode=0o700, exist_ok=True)
+        note_startup(started, "creating output log " + config["logPath"])
         self.output = OutputLog(config["logPath"])
         self.state = dict(status="idle", mode=config["mode"], commandId=None,
                           command="", exitCode=None, cwd=config["cwd"])
+        note_startup(started, "starting shell in " + config["cwd"])
         self.shell = ShellProcess(self.directory, config["mode"], config["cwd"],
                                   self.completed, self.exited, self.output)
         self.persist()
@@ -122,11 +131,17 @@ class Session:
 
 
 def serve(config):
-    session = Session(config)
+    started = time.monotonic()
+    try:
+        session = Session(config, started)
+    except Exception as error:
+        note_startup(started, f"startup failed: {type(error).__name__}: {error}")
+        sys.exit(1)
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(os.path.join(config["directory"], "control.sock"))
     os.chmod(os.path.join(config["directory"], "control.sock"), 0o600)
     listener.listen(16)
+    note_startup(started, "ready")
     expires_at = config.get("expiresAt")
     listener.settimeout(1 if expires_at else None)
     while not session.stopped:
