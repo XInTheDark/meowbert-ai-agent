@@ -1,6 +1,11 @@
 import { withTransaction } from "../../lib/db.js";
 import { accessibleNodesCte } from "./lineage.js";
 import type { ContextWindowRef } from "@meowbert/run-executor/agent/ports/run-control";
+import {
+  CONTINUITY_NOTE_MAX_BYTES,
+  continuityNoteTooLargeMessage,
+  isContinuityNotePath
+} from "@meowbert/run-executor/context-management-v2/note-paths";
 
 const MAX_NOTE_BYTES = 1_000_000;
 
@@ -30,6 +35,7 @@ export async function writeContextNote(input: { state: ContextWindowRef; path: s
     const content = input.append ? `${existing.rows[0]?.content ?? ""}${input.text}` : input.text;
     const bytes = Buffer.byteLength(content, "utf8");
     if (bytes > MAX_NOTE_BYTES) throw new Error("Note files may not exceed 1,000,000 UTF-8 bytes.");
+    if (isContinuityNotePath(path) && bytes > CONTINUITY_NOTE_MAX_BYTES) throw new Error(continuityNoteTooLargeMessage(bytes));
     const revision = await client.query<{ revision: number }>(
       "SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM task_context_notes WHERE task_id = $1 AND context_node_id = $2",
       [input.state.taskId, input.state.contextNodeId]

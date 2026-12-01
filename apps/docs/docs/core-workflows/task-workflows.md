@@ -148,6 +148,14 @@ Review findings have priorities, ordered from highest to lowest:
 
 Both Check levels report findings for the leader to address. A Thorough Check uses Quality control's review criteria, while the separate Quality control workflow retains its approval and revision process. Older Check results may still show `must_fix` or `should_fix` labels.
 
+### The board and shared files
+
+For work that runs over many turns or many lanes, the leader keeps a **board**: one list of work items for the whole swarm. Each item has a number, a title, a status (todo, doing, blocked, done or dropped), an owner, what done looks like, and where its output is. The leader adds items, hands them to lanes when it splits, and marks them done once it has checked the results. Lanes update their own items and can add work they find for someone else.
+
+The board lives with the task, not in any agent's context, so it survives context resets, model switches and finished lanes. When lanes finish while items they held are still open, or when nothing is running but open items remain, the leader is told and has to assign, finish or drop them. A swarm doesn't silently stop with work left on its list.
+
+Lanes keep their own outputs in their lane folder. Code and data that several lanes use go in the swarm's `shared/` folder, in the leader's task directory, so lanes build on one copy instead of each keeping its own. Lanes answering a diverge question and Check reviewers still write only in their own folder.
+
 ### Talking to the swarm while it works
 
 The leader stays available while lanes work. Send a message at any time: the leader can tell you how far each lane has got, steer a lane, stop one, or start more.
@@ -183,7 +191,7 @@ Whatever tools you enable in the composer apply to the swarm too. If you enable 
 
 Under the leader message that started lanes, a compact block shows one row per lane: what it owns, its status, its latest note and its steps. Sub-lanes are listed under their lane. Open a lane to inspect its conversation and live context usage in the side panel, switch to **Shared notes** for a chronological timeline of shared notes (for that lane or the whole swarm), open **Details** for its model, token spend, timing, and direction, or stop it to make it report what it has now.
 
-The header shows **Waiting for lanes** while the leader is paused on active lanes, along with how many lanes are working, budget use when budgets are on, and the dormant lanes with a one-line summary each.
+The header shows **Waiting for lanes** while the leader is paused on active lanes, along with how many lanes are working, budget use when budgets are on, and the dormant lanes with a one-line summary each. Once the swarm has a board, **Board** shows how many items are open; open it to see every item with its status and owner, and pick one to open the lane working on it.
 
 In the conversation, once the leader delivers its final answer, the work leading up to it, lane blocks included, folds into one **Worked for…** row above the answer. Files and any error notices stay visible.
 

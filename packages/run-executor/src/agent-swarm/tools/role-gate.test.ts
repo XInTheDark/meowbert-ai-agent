@@ -27,6 +27,13 @@ function context(
 }
 
 describe("swarm tool roles", () => {
+  it("lets the leader and split lanes use the board, but not check lanes or diverge answers", () => {
+    expect(checkSwarmToolRole("board", context(null))).toBeNull();
+    expect(checkSwarmToolRole("board", context({ kind: "split" }))).toBeNull();
+    expect(checkSwarmToolRole("board", context({ kind: "check" }))).toMatch(/Check lanes/);
+    expect(checkSwarmToolRole("board", context({ kind: "diverge" }))).toMatch(/diverge/);
+  });
+
   it("lets the leader split but not share or submit", () => {
     const leader = context(null);
     expect(checkSwarmToolRole("split", leader)).toBeNull();

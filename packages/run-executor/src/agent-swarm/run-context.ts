@@ -30,3 +30,13 @@ export function swarmDepth(context: Pick<SwarmRunContext, "lane">): number {
 export function laneTaskRootPath(rootTaskPath: string, laneTaskId: string): string {
   return `${rootTaskPath.replace(/\/+$/, "")}/lanes/${laneTaskId}`;
 }
+
+// Shared by the whole swarm: <swarm root>/shared. Lanes may write here as well as in their own folder.
+export function swarmSharedRootPath(rootTaskPath: string): string {
+  return `${rootTaskPath.replace(/\/+$/, "")}/shared`;
+}
+
+// Diverge answers and Check reviews work alone, so only split lanes write the shared folder.
+export function canWriteSwarmShared(context: Pick<SwarmRunContext, "lane" | "withinDiverge">): boolean {
+  return context.lane?.kind === "split" && !context.withinDiverge;
+}

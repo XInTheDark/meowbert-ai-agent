@@ -87,9 +87,22 @@ Each window keeps the notes snapshot it opened with, including when a task resum
 
 The window also keeps its opening task instructions stable. Updated memory, project context and other setup details arrive at the end of the conversation on resume. Idle compaction reuses the preceding request's tools where they remain available; it can still execute only notes actions. Revoked access takes effect immediately.
 
-As the base context budget runs low, the agent receives a reminder to save progress in private notes. When the base budget is exhausted, it receives a final checkpoint instruction and up to 16,384 additional tokens to save a note and request a new window. The model's hard context limit can shorten this interval. Reaching either the buffered budget or the hard limit starts a new window automatically. The next window opens with the first 16 KB of the agent's `continuity.md` note, a list of its other notes, and your recent messages, up to about 24,000 characters. It can read the earlier windows to recover anything else. The 16,384 tokens are room in the context window for this last checkpoint, not a limit on how long a model response can be.
+As the base context budget runs low, the agent receives a reminder to save progress in private notes. When the base budget is exhausted, it receives a final checkpoint instruction and up to 16,384 additional tokens to save a note and request a new window. The model's hard context limit can shorten this interval. Reaching either the buffered budget or the hard limit starts a new window automatically. The next window opens with the agent's `continuity.md` note, a list of its other notes, and your recent messages, up to about 24,000 characters. It can read the earlier windows to recover anything else. The 16,384 tokens are room in the context window for this last checkpoint, not a limit on how long a model response can be.
 
 By default, the base budget is 90% of the configured model context window, the reminder threshold is 6,144 remaining tokens, and the hard limit is 95%. A configured `auto_compact_token_limit` can lower the base budget; `effective_context_window_percent` changes the hard limit.
+
+### The agent's notes
+
+The agent keeps two private notes across windows, each with its own job:
+
+| Note | What it holds | When the agent sees it |
+| --- | --- | --- |
+| `continuity.md` | The current state of the task: the goal, what you have settled, work in progress, and next steps | Every new window opens with it in full |
+| `log.md` | A running record of what the agent did and found, with references to the exact messages and tool calls | Only when the agent reads or searches it |
+
+The agent rewrites `continuity.md` whenever the state changes, rather than adding to the end, and removes what is finished. The note is limited to 32 KB, and a write over that size is refused, so the agent has to condense it. Details worth keeping go in `log.md`, which has no such limit. This keeps every new window starting from the current state rather than from an early plan that a long note would push out of view.
+
+Facts that later tasks in the project also need go into Project Memory, described in [Workspace Memory](/core-workflows/workspace-memory).
 
 ### Reading earlier windows
 

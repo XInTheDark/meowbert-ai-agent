@@ -3,6 +3,8 @@ import type { ResponseInputItem } from "openai/resources/responses/responses";
 import type { SwarmRunContext } from "./config.js";
 import { listDormantLanesInTx, type DormantLane } from "./dormancy.js";
 import type { SwarmLaneRow } from "./lane-store.js";
+import { buildBoardTurnNote } from "./board-notes.js";
+import { loadBoard } from "./board-store.js";
 
 type ActiveLane = Pick<SwarmLaneRow, "task_id" | "parent_task_id" | "depth" | "kind" | "title" | "status" | "steps"> & {
   latest_notes: string[] | null;
@@ -48,16 +50,18 @@ export function formatDormantLanes(lanes: DormantLane[]): string[] {
   return lanes.map((lane) => `- ${lane.title} (${lane.kind}, ${lane.steps} steps, lane_id ${lane.task_id}): ${firstLine(lane.result_json?.summary)}`);
 }
 
-export function buildTurnNotes(input: { active: string[]; dormant: string[] }): string | null {
+export function buildTurnNotes(input: { active: string[]; dormant: string[]; board?: string | null }): string | null {
   const blocks = [
     input.active.length > 0 ? ["[Lanes still working] Answer from this, steer or stop a lane, or start more.", ...input.active].join("\n") : null,
-    input.dormant.length > 0 ? ["[Dormant lanes] These finished with their full context kept; resume one for a follow-up on its part.", ...input.dormant].join("\n") : null
+    input.dormant.length > 0 ? ["[Dormant lanes] These finished with their full context kept; resume one for a follow-up on its part.", ...input.dormant].join("\n") : null,
+    input.board ?? null
   ].filter((block): block is string => block !== null);
   return blocks.length > 0 ? blocks.join("\n\n") : null;
 }
 
 // At the start of each user turn the leader sees its lanes: those still working, with their latest
-// notes, and those it can resume. Appended after the user's message, never into the prefix.
+// notes, those it can resume, and the open board items. Appended after the user's message, never
+// into the prefix.
 export async function claimTurnNoteItemsInTx(client: PoolClient, leaderTaskId: string, swarm: SwarmRunContext): Promise<ResponseInputItem[]> {
   const active = await listActiveLanesInTx(client, swarm.swarmTaskId);
   const dormant = await listDormantLanesInTx(client, {
@@ -65,6 +69,7 @@ export async function claimTurnNoteItemsInTx(client: PoolClient, leaderTaskId: s
     swarmTaskId: swarm.swarmTaskId,
     dormantLaneTurns: swarm.settings.advanced.dormantLaneTurns
   });
-  const notes = buildTurnNotes({ active: formatLaneStatus(active, leaderTaskId), dormant: formatDormantLanes(dormant) });
+  const board = buildBoardTurnNote(await loadBoard(client, swarm.swarmTaskId));
+  const notes = buildTurnNotes({ active: formatLaneStatus(active, leaderTaskId), dormant: formatDormantLanes(dormant), board });
   return notes ? [{ role: "user", content: notes }] : [];
 }

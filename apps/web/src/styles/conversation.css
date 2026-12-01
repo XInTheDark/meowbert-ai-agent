@@ -4844,8 +4844,12 @@ a.citation-pill:hover {
   cursor: pointer;
 }
 
-.swarm-lane-menu-list button:hover {
+.swarm-lane-menu-list button:hover:not(:disabled) {
   background: var(--surface-soft);
+}
+
+.swarm-lane-menu-list button:disabled {
+  cursor: default;
 }
 
 .swarm-lane-menu-list span {

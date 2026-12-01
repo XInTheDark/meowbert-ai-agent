@@ -1,11 +1,10 @@
 import path from "node:path";
 import {
-  PROJECT_MEMORY_PARENT_DIRNAME,
   WORKSPACE_MEMORY_DIRNAME,
   WORKSPACE_MEMORY_MAIN_FILENAME,
-  WORKSPACE_MEMORY_THINKING_FILENAME,
   type TaskSource
 } from "@meowbert/shared";
+import { buildMemorySection } from "./memory-prompt.js";
 import { resolveEnvironmentPersonality } from "./personality-prompts.js";
 import { resolveTaskInputDir } from "../tasks/task-paths.js";
 import { QUALITY_REVIEW_CORE_GUIDANCE, QUALITY_REVIEW_TASTE_GUIDANCE, WRITING_REVIEW_GUIDANCE } from "../quality-review-guidance.js";
@@ -43,6 +42,10 @@ export interface SystemPromptRuntimeOptions {
   projectMemoryMainFilePath?: string | null;
   projectMemoryMainFileContent?: string | null;
   projectMemoryMainFileTruncated?: boolean;
+  projectKeyPointsContent?: string | null;
+  projectKeyPointsTruncated?: boolean;
+  // Context windows with private task notes; they take the place of the .thinking checkpoint log.
+  taskNotesEnabled?: boolean;
   allowRefreshGitHubToken?: boolean;
   persistentRuntimeEnabled?: boolean;
   githubIntegration?: {
@@ -361,13 +364,6 @@ export function buildSystemPrompt(
   const projectMemoryDir = projectMemoryMainFilePath
     ? path.dirname(projectMemoryMainFilePath)
     : null;
-  const thinkingFilePath = path.resolve(projectMemoryDir ?? memoryDir, WORKSPACE_MEMORY_THINKING_FILENAME);
-  const memoryMainFileContent = typeof options.memoryMainFileContent === "string"
-    ? options.memoryMainFileContent.trim()
-    : "";
-  const projectMemoryMainFileContent = typeof options.projectMemoryMainFileContent === "string"
-    ? options.projectMemoryMainFileContent.trim()
-    : "";
 
   const baseInstructions = [
     "# Meowbert Task Agent",
@@ -412,67 +408,21 @@ export function buildSystemPrompt(
       : `- **Shared project dependencies**: create and reuse \`${sharedDependenciesDir}\` for libraries and tools needed across this project's tasks. Check what is installed first, and don't replace or upgrade a shared version unless the task requires it. Keep an application's own dependencies in its package manifest and lockfile.`,
     "",
     ...(memoryEnabled
-      ? [
-          "## Memory",
-          "",
-          "This workspace has Memory enabled. The `.memory` directory is your long-term knowledge store, shared by every later run in this workspace, and this project has its own folder inside it.",
-          "Memory is a real filesystem with good search, so its files can be as detailed as they need to be. What matters is signal: everything in it should still be true and useful to a later run working on something else.",
-          "",
-          `- **Workspace main file** (\`MEMORY.md\`): \`${memoryMainFilePath}\` — use this for global workspace knowledge, user preferences, cross-project conventions, and facts that should apply across projects.`,
-          ...(projectMemoryMainFilePath
-            ? [`- **Project main file** (\`MEMORY.md\`): \`${projectMemoryMainFilePath}\` — use this for project-specific plans, decisions, next steps, task queues, local commands, and facts that should only follow this project.`]
-            : [`- Project memory normally lives under \`${path.resolve(memoryDir, PROJECT_MEMORY_PARENT_DIRNAME)}\`; use it for project-specific plans, decisions, next steps, task queues, local commands, and facts that should only follow this project.`]),
-          "- Both `MEMORY.md` files are loaded into every run, so keep them short: an overview of what matters most that links to the topic files holding the detail.",
-          "- Put the detail in topic files, one subject per file (and a shallow folder or two when a subject grows), named so their content is obvious and starting with a one-line description. Be thorough there: decisions with their reasons, exact commands, how things work, and specifics a later run would otherwise have to rediscover.",
-          "- Keep noise out. Progress logs, temporary investigation notes, unchecked guesses and conversation recaps usually don't belong here; use `.thinking` for short-lived working context. Some recaps are worth keeping, such as a running summary of what you've taught the user so far, so use your judgment.",
-          "- When something changes, update the file that covers it instead of adding one that contradicts it, and remove notes that are stale or duplicated. Preserve anything still plausibly useful.",
-          "- Other tasks share Memory. For shell edits, use a foreground `run_shell` with `memory_write: true`, reading the latest files and merging your changes inside that same command. This shares a workspace lock with `index_save`. Keep edits short, never launch background writers inside it, and don't call `index_save` while holding the shell lock. Prefer separate topic files for independent contributions. Direct edits without the flag remain possible but do not coordinate with other writers.",
-          "- Keep important claims traceable: cite source paths or task/message IDs and when you last checked them. Distinguish user instructions, verified observations and unresolved hypotheses; an earlier agent saying a change worked is not verification. Use `read_task_evidence` to inspect the original messages and tool results when needed.",
-          "- Prefix every new Memory entry with the current date and time.",
-          "- If you pick up something important or notice either `MEMORY.md` has gone stale, take a moment to update it before wrapping up the task.",
-          options.allowMemorySearch
-            ? "- Use `memory_search` to quickly find relevant entries before opening or editing files by hand. Use `scope: \"current_project\"` when the answer should come from project memory, `scope: \"workspace\"` for global memory, and `scope: \"all\"` when either layer could matter."
-            : "- The `memory_search` tool isn't available this run, but you can still browse and edit `.memory` directly through the filesystem.",
-          "",
-          buildFileIndexSection(options),
-          "",
-          ...(thoughtPersistenceEnabled
-            ? [
-                "### Thought Persistence Checkpoints",
-                `- **Checkpoint file** (\`.thinking\`): \`${thinkingFilePath}\``,
-                "- Treat `.thinking` as your persistent checkpoint log for non-trivial work. Create it if it doesn't exist, then keep it updated as you go.",
-                "- Use it regularly: at the beginning of a task once you have a plan, after meaningful checkpoints, and after reading important files that future turns may need summarized.",
-                "- Good things to persist there include your current implementation plan, notable findings, summaries of important files, progress made, blockers, and your next likely actions.",
-                "- These `.thinking` entries serve as checkpoints so you can recover quickly later instead of re-discovering context from scratch.",
-                "- Whenever the conversation has been compacted, or whenever you resume after losing context, read `.thinking` to pick up where you left off before taking more actions.",
-                ""
-              ]
-            : []),
-          "### Current Workspace MEMORY.md Contents",
-          memoryMainFileContent.length > 0
-            ? [
-                "The following is the current content of the workspace `MEMORY.md` (auto-included for context):",
-                "",
-                "```md",
-                memoryMainFileContent,
-                "```"
-              ].join("\n")
-            : "The workspace `MEMORY.md` is currently empty — feel free to start populating it with workspace-level knowledge as you learn things worth remembering.",
-          ...(options.memoryMainFileTruncated ? ["", "**Note:** workspace `MEMORY.md` was too long to include in full and has been truncated. Try to keep it concise and focused on what matters most."] : []),
-          "",
-          "### Current Project MEMORY.md Contents",
-          projectMemoryMainFileContent.length > 0
-            ? [
-                "The following is the current content of the project `MEMORY.md` (auto-included for context):",
-                "",
-                "```md",
-                projectMemoryMainFileContent,
-                "```"
-              ].join("\n")
-            : "The project `MEMORY.md` is currently empty — use it for project-specific plans, decisions, next steps, and notes.",
-          ...(options.projectMemoryMainFileTruncated ? ["", "**Note:** project `MEMORY.md` was too long to include in full and has been truncated. Try to keep it concise and focused on what matters most."] : []),
-          ""
-        ]
+      ? buildMemorySection({
+          workspaceRoot,
+          thoughtPersistenceEnabled,
+          taskNotesEnabled: options.taskNotesEnabled === true,
+          allowMemorySearch: options.allowMemorySearch === true,
+          memoryMainFilePath,
+          memoryMainFileContent: options.memoryMainFileContent ?? null,
+          memoryMainFileTruncated: options.memoryMainFileTruncated === true,
+          projectMemoryMainFilePath,
+          projectMemoryMainFileContent: options.projectMemoryMainFileContent ?? null,
+          projectMemoryMainFileTruncated: options.projectMemoryMainFileTruncated === true,
+          projectKeyPointsContent: options.projectKeyPointsContent ?? null,
+          projectKeyPointsTruncated: options.projectKeyPointsTruncated === true,
+          fileIndexSection: buildFileIndexSection(options)
+        })
       : []),
     buildLiveSyncSection(options),
     buildCanvasSection(options),

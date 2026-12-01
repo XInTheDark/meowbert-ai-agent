@@ -217,6 +217,7 @@ function buildRunSystemPrompt(input: {
   scheduleInfo: AgentExecutionContext["scheduleInfo"];
   workflow: WorkflowCapabilityState;
   projectContextPromptData: Awaited<ReturnType<typeof loadProjectContextPromptData>>;
+  taskNotesEnabled: boolean;
 }): string {
   const allowFinalResponseInPrompt = input.workflow.workflowContext
     ? input.workflow.allowWorkflowFinalResponse
@@ -241,6 +242,9 @@ function buildRunSystemPrompt(input: {
       projectMemoryMainFilePath: input.prepared.projectMemoryMainFile?.path ?? null,
       projectMemoryMainFileContent: input.prepared.projectMemoryMainFile?.content ?? null,
       projectMemoryMainFileTruncated: input.prepared.projectMemoryMainFile?.truncated ?? false,
+      projectKeyPointsContent: input.prepared.projectKeyPointsFile?.content ?? null,
+      projectKeyPointsTruncated: input.prepared.projectKeyPointsFile?.truncated ?? false,
+      taskNotesEnabled: input.taskNotesEnabled,
       allowFinalResponse: allowFinalResponseInPrompt,
       allowStopTask: input.allowStopTask,
       allowWaitTool: allowWaitInPrompt,
@@ -551,7 +555,8 @@ export async function initializeAgentExecution(
     allowStopTask,
     workflow,
     scheduleInfo,
-    projectContextPromptData
+    projectContextPromptData,
+    taskNotesEnabled: resolvedContextManagement.state.version === "v2"
   });
   const systemPrompt = toSandboxText(usingLaneSeed
     ? laneRun!.promptEnvelope.baseFrames[0]?.content ?? fullSystemPrompt

@@ -33,3 +33,25 @@ it("retains one revision per node while preserving the inherited branch snapshot
   ]);
   expect(client.query.mock.calls[0][0]).toContain("FOR UPDATE");
 });
+
+it("refuses a continuity checkpoint over its limit, including one grown by appends, but not other notes", async () => {
+  const stored = new Map<string, string>([["continuity.md", "x".repeat(31_990)], ["log.md", "y".repeat(40_000)]]);
+  const client = {query: vi.fn(async (sql: string, params: any[]) => {
+    if (sql.includes("SELECT note.content")) {
+      const content = stored.get(params[1]);
+      return {rows: content === undefined ? [] : [{content}]};
+    }
+    if (sql.includes("MAX(revision)")) return {rows: [{revision: 1}]};
+    if (sql.includes("INSERT INTO task_context_notes")) stored.set(params[2], params[4]);
+    return {rows: []};
+  })};
+  vi.mocked(withTransaction).mockImplementation(async (fn) => fn(client as never));
+  const state = {taskId: "task", contextNodeId: "node"} as ContextManagementV2State;
+
+  await expect(writeContextNote({state, path: "continuity.md", text: "more than ten bytes", append: true})).rejects.toThrow("over its 32 KB limit");
+  await expect(writeContextNote({state, path: "continuity.md", text: "z".repeat(32_001), append: false})).rejects.toThrow("rewrite it whole");
+  expect(stored.get("continuity.md")).toHaveLength(31_990);
+
+  await expect(writeContextNote({state, path: "continuity.md", text: "short current state", append: false})).resolves.toMatchObject({bytes: 19});
+  await expect(writeContextNote({state, path: "log.md", text: "y".repeat(10_000), append: true})).resolves.toMatchObject({bytes: 50_000});
+});

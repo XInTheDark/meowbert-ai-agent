@@ -37,6 +37,22 @@ export interface AgentSwarmView {
   deadlineAt: string | null;
   dormantLaneTurns: number;
   lanes: AgentSwarmLaneView[];
+  board: AgentSwarmBoardItemView[];
+}
+
+export type AgentSwarmBoardStatus = "todo" | "doing" | "blocked" | "done" | "dropped";
+
+// One work item on the swarm board, which the leader and its lanes keep with the board tool.
+export interface AgentSwarmBoardItemView {
+  number: number;
+  title: string;
+  status: AgentSwarmBoardStatus;
+  // The owning lane, which opens from the board; null for the leader or when unassigned.
+  ownerLaneId: string | null;
+  ownerIsLeader: boolean;
+  detail: string | null;
+  outputs: string | null;
+  updatedAt: string;
 }
 
 export interface AgentSwarmNoteView {

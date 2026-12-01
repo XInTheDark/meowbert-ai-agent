@@ -4,6 +4,7 @@ import type { TaskRow } from "../agent/types.js";
 import type { SwarmBudgetState } from "./budget.js";
 import type { ForkSeed, ForkSeedCapabilities } from "./fork-types.js";
 import type { ShareScope, SwarmLaneListing, SwarmLaneResult, SwarmParkReason } from "./lane-types.js";
+import type { SwarmBoardChange, SwarmBoardItem } from "./board-types.js";
 import type { SwarmRunContext } from "./run-context.js";
 
 // The run a swarm call is made for. A backend outside the control plane ignores it: the server acts
@@ -83,6 +84,9 @@ export interface SwarmBackend {
   // Every lane below the run, whatever its status, parents before their sub-lanes.
   listLanes(run: SwarmRunRef): Promise<SwarmLaneListing[]>;
   shareNote(run: SwarmRunRef, input: { text: string; scope: ShareScope; wakeParent: boolean; urgent?: boolean }): Promise<void>;
+  // The swarm board, whole, in item order. Changes apply together or not at all and return the board.
+  readBoard(run: SwarmRunRef): Promise<SwarmBoardItem[]>;
+  changeBoard(run: SwarmRunRef, changes: SwarmBoardChange[]): Promise<SwarmBoardItem[]>;
   emitEvent(run: SwarmRunRef, message: string): Promise<void>;
   // Ends the run and keeps its job to resume once the barrier is met. A remote backend sends only the
   // branch; the server resumes the job it admitted.

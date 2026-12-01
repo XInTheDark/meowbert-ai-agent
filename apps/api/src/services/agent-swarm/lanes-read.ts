@@ -6,6 +6,7 @@ import {
   type AgentSwarmView
 } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
+import { loadAgentSwarmBoard } from "./board-read.js";
 
 const MAX_NOTES_PER_PAGE = 200;
 
@@ -95,7 +96,8 @@ export async function loadAgentSwarmView(swarmTaskId: string): Promise<AgentSwar
     spentTokens: Number(row.spent_tokens),
     deadlineAt: row.deadline_at,
     dormantLaneTurns: settings.advanced.dormantLaneTurns,
-    lanes: lanes.rows.map((lane) => toLaneView(lane, settings.advanced.dormantLaneTurns))
+    lanes: lanes.rows.map((lane) => toLaneView(lane, settings.advanced.dormantLaneTurns)),
+    board: await loadAgentSwarmBoard(swarmTaskId)
   };
 }
 

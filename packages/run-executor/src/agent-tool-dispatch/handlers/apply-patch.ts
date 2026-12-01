@@ -1,3 +1,4 @@
+import path from "node:path";
 import { APPLY_PATCH_TOOL_NAME } from "../../agent-tools/index.js";
 import { fromSandboxPath } from "@meowbert/shared/docker-sandbox";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../../agent/apply-patch.js";
 import { resolveApplyPatchWritableRoots } from "../../agent/task-write-scope.js";
 import { recordFilesWritten } from "../../agent-swarm/activity.js";
+import { canWriteSwarmShared, swarmSharedRootPath } from "../../agent-swarm/run-context.js";
 import { appendToolMessage } from "../events.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../types.js";
 import { serializeTextToolOutput } from "../state.js";
@@ -152,9 +154,9 @@ export async function handleApplyPatch(
 
   const outputs: string[] = [];
   const absolutePaths: string[] = [];
-  // Swarm lanes write only in their own lane directory.
+  // Swarm lanes write in their own lane directory; split lanes also in the swarm's shared folder.
   const writableRoots = ctx.swarm?.run.lane
-    ? [ctx.taskDir, ctx.taskScratchDir]
+    ? [ctx.taskDir, ctx.taskScratchDir, ...(canWriteSwarmShared(ctx.swarm.run) ? [path.resolve(ctx.envRoot, swarmSharedRootPath(ctx.swarm.run.rootTaskPath))] : [])]
     : resolveApplyPatchWritableRoots({
       taskDir: ctx.taskDir,
       taskScratchDir: ctx.taskScratchDir,

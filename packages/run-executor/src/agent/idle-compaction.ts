@@ -10,7 +10,7 @@ const IDLE_COMPACTION_MAX_STEPS = 8;
 
 const IDLE_COMPACTION_NOTE = "[System: " + [
   "This conversation has gone idle, so its context window will be cleared after this turn.",
-  "Your recent messages with the user will stay. Update the note continuity.md now with anything else you need to pick up where you left off.",
+  "Your recent messages with the user will stay. Rewrite the note continuity.md now as the current state you need to pick up where you left off, and append other details worth keeping to log.md.",
   "Only the notes tools work here, and nothing you write reaches the user."
 ].join(" ") + "]";
 

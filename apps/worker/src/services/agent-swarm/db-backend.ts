@@ -20,6 +20,7 @@ import { insertSwarmNote } from "./notes-store.js";
 import { recordLaneStep } from "./outcomes.js";
 import { clearSwarmPark, parkSwarmRun } from "./park.js";
 import { claimTurnNoteItemsInTx } from "./turn-notes.js";
+import { changeBoard, loadBoard } from "./board-store.js";
 
 function ownLane(run: SwarmRunRef) {
   const lane = run.swarm.lane;
@@ -46,7 +47,7 @@ export const dbSwarmBackend: SwarmBackend = {
       const { swarm } = run;
       const lane = swarm.lane;
       const sources: ResponseInputItem[][] = [
-        await claimMergeItemsInTx(client, run.taskId, swarm.settings),
+        await claimMergeItemsInTx(client, run.taskId, swarm),
         request.includeTurnNotes && !lane ? await claimTurnNoteItemsInTx(client, run.taskId, swarm) : [],
         await claimParentShareNoteItemsInTx(client, run.taskId),
         await claimNoteItemsInTx(client, swarm)
@@ -134,6 +135,8 @@ export const dbSwarmBackend: SwarmBackend = {
     swarmTaskId: run.swarm.swarmTaskId,
     dormantLaneTurns: run.swarm.settings.advanced.dormantLaneTurns
   }),
+  readBoard: (run) => loadBoard(pool, run.swarm.swarmTaskId),
+  changeBoard: (run, changes) => changeBoard({ swarmTaskId: run.swarm.swarmTaskId, callerTaskId: run.taskId, changes }),
   async shareNote(run, input) {
     const lane = ownLane(run);
     const urgent = input.urgent === true;

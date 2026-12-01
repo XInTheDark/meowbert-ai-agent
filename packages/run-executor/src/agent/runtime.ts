@@ -27,6 +27,7 @@ import {
   buildWorkspaceMemoryEnvVars,
   ensureProjectMemoryDir,
   ensureWorkspaceMemoryDir,
+  readProjectKeyPointsFile,
   readProjectMemoryMainFile,
   readWorkspaceMemoryMainFile
 } from "../memory/main-files.js";
@@ -99,6 +100,7 @@ export interface PreparedAgentRunContext {
   thoughtPersistenceEnabled: boolean;
   memoryMainFile: WorkspaceMemoryMainFile | null;
   projectMemoryMainFile: ProjectMemoryMainFile | null;
+  projectKeyPointsFile: ProjectMemoryMainFile | null;
   runtimeModelPayload: Record<string, unknown>;
   runtimeQuickModel: string;
   runtimeQuickModelCompatibilityModes: PlatformModelCompatibilityMode[];
@@ -138,17 +140,20 @@ async function prepareWorkspaceMemory(
 ): Promise<{
   memoryMainFile: WorkspaceMemoryMainFile | null;
   projectMemoryMainFile: ProjectMemoryMainFile | null;
+  projectKeyPointsFile: ProjectMemoryMainFile | null;
 }> {
   let memoryMainFile: WorkspaceMemoryMainFile | null = null;
   let projectMemoryMainFile: ProjectMemoryMainFile | null = null;
+  let projectKeyPointsFile: ProjectMemoryMainFile | null = null;
   if (memoryEnabled) {
     await ensureWorkspaceMemoryDir(workspaceRoot);
     await ensureProjectMemoryDir({ workspaceRoot, projectId, projectName });
     memoryMainFile = await readWorkspaceMemoryMainFile(workspaceRoot);
     projectMemoryMainFile = await readProjectMemoryMainFile({ workspaceRoot, projectId, projectName });
+    projectKeyPointsFile = await readProjectKeyPointsFile({ workspaceRoot, projectId });
   }
   Object.assign(shellEnvOverrides, buildWorkspaceMemoryEnvVars(workspaceRoot, memoryEnabled, projectId));
-  return { memoryMainFile, projectMemoryMainFile };
+  return { memoryMainFile, projectMemoryMainFile, projectKeyPointsFile };
 }
 
 // A persistent shell outlives the run and cannot be made read-only or offline afterwards.
@@ -568,6 +573,7 @@ function assemblePreparedContext(
     thoughtPersistenceEnabled: bootstrap.thoughtPersistenceEnabled,
     memoryMainFile: state.memoryFiles.memoryMainFile,
     projectMemoryMainFile: state.memoryFiles.projectMemoryMainFile,
+    projectKeyPointsFile: state.memoryFiles.projectKeyPointsFile,
     runtimeModelPayload: runtime.modelPayload,
     runtimeQuickModel: runtime.quickModel,
     runtimeQuickModelCompatibilityModes: runtime.quickModelCompatibilityModes,
@@ -693,7 +699,8 @@ export async function prepareAgentRunContext(
         memoryMainFilePath: memoryFilesResult.memoryMainFile?.path ?? null,
         memoryMainFileTruncated: memoryFilesResult.memoryMainFile?.truncated ?? false,
         projectMemoryMainFilePath: memoryFilesResult.projectMemoryMainFile?.path ?? null,
-        projectMemoryMainFileTruncated: memoryFilesResult.projectMemoryMainFile?.truncated ?? false
+        projectMemoryMainFileTruncated: memoryFilesResult.projectMemoryMainFile?.truncated ?? false,
+        projectKeyPointsFileTruncated: memoryFilesResult.projectKeyPointsFile?.truncated ?? false
       })
     });
     return await prepareRunFromBootstrap({

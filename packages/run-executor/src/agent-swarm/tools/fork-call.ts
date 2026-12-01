@@ -11,7 +11,7 @@ import type { SwarmDispatchContext } from "../dispatch-context.js";
 import { snapshotForkEnvelope, type ForkSeed } from "../fork-types.js";
 import { routesToOtherModel } from "../model-route.js";
 import { buildSplitStartedMessage } from "../prompt.js";
-import { laneTaskRootPath } from "../run-context.js";
+import { laneTaskRootPath, swarmSharedRootPath } from "../run-context.js";
 import { SwarmToolError } from "../tool-error.js";
 import { swarmRunRef } from "./swarm-tool-call.js";
 
@@ -40,6 +40,11 @@ export function laneLabel(index: number): string {
 // Where a new lane's files live, as this run sees the project.
 export function laneDirectory(ctx: ToolDispatchContext, laneTaskId: string): string {
   return path.resolve(ctx.envRoot, laneTaskRootPath(ctx.swarm!.run.rootTaskPath, laneTaskId));
+}
+
+// The folder every lane of the swarm can write, for code and data several lanes use.
+export function swarmSharedDirectory(ctx: ToolDispatchContext): string {
+  return path.resolve(ctx.envRoot, swarmSharedRootPath(ctx.swarm!.run.rootTaskPath));
 }
 
 // A fork call must be made directly and be the response's last call: its seed is everything up to it.
@@ -110,6 +115,8 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
   spinePath: string | null;
   wait?: boolean;
   buildBrief: (lane: NewLane & { laneDir: string }) => string;
+  // Runs once the lanes exist, before the caller parks.
+  onCreated?: (created: CreatedLane[]) => Promise<void>;
 }): Promise<ToolCallResult> {
   const { call, ctx, state } = input;
   const wait = input.wait !== false;
@@ -137,6 +144,7 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
     if (error instanceof SwarmToolError) return toolErrorResult(error.message);
     throw error;
   }
+  await input.onCreated?.(created);
   if (wait) state.swarmPark = { reason: "lanes" };
   logForkPrefix(ctx, swarm, created);
   await backend.emitEvent(run, `Started ${created.length} ${input.kind} lane${created.length === 1 ? "" : "s"}.`);

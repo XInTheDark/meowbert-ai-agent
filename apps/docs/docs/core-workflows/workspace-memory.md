@@ -35,6 +35,39 @@ Avoid treating `.memory` like throwaway scratch space. Temporary task artifacts 
 
 Meowbert keeps Memory as a set of topic files rather than one long note. Each file opens with a one-line description and is organized under headings, and `MEMORY.md` links to them. Topic files can be as detailed as they need to be, since search finds what's in them; what agents leave out is anything a later task wouldn't use, such as progress logs. If you edit Memory by hand, following the same shape helps the agent find things.
 
+## What every run sees
+
+Memory has two layers, and each task also keeps its own private notes. This is the whole picture an agent works from:
+
+```text
+.memory/                       workspace memory, shared by every project
+├── MEMORY.md                  loaded into every run: workspace overview
+├── <topic>.md                 detail, opened or searched when needed
+└── projects/<project-id>/     this project only
+    ├── MEMORY.md              loaded into every run: project overview
+    ├── KEY_POINTS.md          loaded into every run: settled points
+    └── <topic>.md             project detail
+Task notes (private to one task)
+├── continuity.md              the task's current state, opened by every new context window
+└── log.md                     the task's running record
+```
+
+The agent decides where something goes by who needs it next. The progress of the current task goes in its notes. What a later task in this project needs goes in Project Memory. What every project needs goes in workspace Memory. Task notes exist when the agent manages its own context windows; see [Context Compaction](/core-workflows/context-compaction#the-agent-s-notes).
+
+### KEY_POINTS.md
+
+`KEY_POINTS.md` holds the settled points a project's work depends on, so they can't be lost in a long task or forgotten by the next one. Each point is one line with where it came from and when, for example:
+
+```md
+- Reports go to the finance team as PDF, never as spreadsheets. (User, task 4f2a message 18, 2026-11-20)
+- Agents may read the staging database but never write to it. (User, 2026-11-24)
+- Caching the pricing API was tried and ruled out: prices went stale within an hour. (Task 9c01, 2026-11-26)
+```
+
+Good points are your decisions and instructions, constraints and targets, deadlines, accounts and resources the project can use, methods in use, and approaches already ruled out. When a point changes, the agent edits its line instead of adding a contradicting one, and it deletes points that no longer hold. The file is loaded in full into every run, up to 16,000 characters; beyond that the agent is told to condense it. You can edit it yourself like any Memory file.
+
+`MEMORY.md` stays the overview of the project and the way into its topic files. `KEY_POINTS.md` is the short list of what must not be forgotten.
+
 ## File index
 
 When an agent reads a file a later task will likely need, usually something in Project Context, it can save a detailed summary of it to Memory. An entry can cover one file, a folder, or a few related files. Later tasks check for an entry before rereading, and work from it when it still matches.

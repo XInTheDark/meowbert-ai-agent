@@ -6,6 +6,8 @@ import type { ShareScope, SwarmLaneResult } from "@meowbert/run-executor/agent-s
 import { checkSwarmToolRole } from "@meowbert/run-executor/agent-swarm/tools/role-gate";
 import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 import {
+  BOARD_TOOL_NAME,
+  boardArgumentsSchema,
   CHECK_TOOL_NAME,
   DIVERGE_TOOL_NAME,
   LIST_LANES_TOOL_NAME,
@@ -214,6 +216,16 @@ export const SWARM_CALL_HANDLERS: Record<SwarmMethod, Handler> = {
   "swarm.listLanes": refusable(async (session) => {
     assertRole(session, LIST_LANES_TOOL_NAME);
     return dbSwarmBackend.listLanes(runRef(session));
+  }),
+  "swarm.readBoard": refusable(async (session) => {
+    assertRole(session, BOARD_TOOL_NAME);
+    return dbSwarmBackend.readBoard(runRef(session));
+  }),
+  "swarm.changeBoard": refusable(async (session, args) => {
+    assertRole(session, BOARD_TOOL_NAME);
+    const parsed = boardArgumentsSchema.safeParse(input<object>(args));
+    if (!parsed.success) invalid("Invalid board changes.");
+    return dbSwarmBackend.changeBoard(runRef(session), parsed.data.changes);
   }),
   "swarm.shareNote": refusable(async (session, args) => {
     assertRole(session, SHARE_TOOL_NAME);

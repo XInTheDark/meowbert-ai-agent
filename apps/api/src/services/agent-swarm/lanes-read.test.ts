@@ -15,7 +15,8 @@ it("advertises failed lanes for resume with the same expiry rules as submitted l
       { ...lane, task_id: "unmerged", merged_at: null },
       { ...lane, task_id: "stopped", status: "stopped" },
       { ...lane, task_id: "reviewer", kind: "check" }
-    ] } as never);
+    ] } as never)
+    .mockResolvedValueOnce({ rows: [] } as never);
   const view = await loadAgentSwarmView("leader");
   expect(view?.lanes.map(({ id, resumable }) => ({ id, resumable }))).toEqual([
     { id: "failed", resumable: true },
@@ -31,7 +32,8 @@ it("shows persisted Check effort and defaults older lanes to standard", async ()
   vi.mocked(query)
     .mockResolvedValueOnce({ rows: [{ config_json: {}, token_budget: null, spent_tokens: "0", deadline_at: null }] } as never)
     .mockResolvedValueOnce({ rows: [lane, { ...lane, task_id: "thorough", review_effort: "thorough" },
-      { ...lane, task_id: "split", kind: "split" }] } as never);
+      { ...lane, task_id: "split", kind: "split" }] } as never)
+    .mockResolvedValueOnce({ rows: [] } as never);
   const view = await loadAgentSwarmView("leader");
   expect(view?.lanes.map(({ id, reviewEffort }) => ({ id, reviewEffort }))).toEqual([
     { id: "reviewer", reviewEffort: "standard" }, { id: "thorough", reviewEffort: "thorough" }, { id: "split", reviewEffort: null }

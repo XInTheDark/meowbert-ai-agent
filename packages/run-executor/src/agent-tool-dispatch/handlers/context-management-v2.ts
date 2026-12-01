@@ -123,7 +123,7 @@ export async function handleContextManagementV2Tool(
     case NEW_CONTEXT_TOOL_NAME:
       contextEmptyArgumentsSchema.parse(raw);
       if (context.recoveryPhase === "needs_note") {
-        throw new Error("Write or append to the note continuity.md before starting the new context window.");
+        throw new Error("Rewrite the note continuity.md as the current state before starting the new context window.");
       }
       state.pendingContextV2Reset = true;
       context.pendingReset = true;

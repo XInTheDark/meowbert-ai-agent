@@ -38,6 +38,8 @@ export function createHttpSwarmBackend(client: RunApiClient): SwarmBackend {
     resumeLane: (_run, input) => call("swarm.resumeLane", input),
     listLanes: () => call("swarm.listLanes"),
     shareNote: (_run, input) => call("swarm.shareNote", input),
+    readBoard: () => call("swarm.readBoard"),
+    changeBoard: (_run, changes) => call("swarm.changeBoard", { changes }),
     emitEvent: (_run, message) => call("swarm.emitEvent", { message }),
     park: (_run, input) => call("swarm.park", { leafMessageId: input.leafMessageId, reason: input.reason, laneIds: input.laneIds }),
     finishLane: (_run, input) => call("swarm.finishLane", { status: input.status, result: input.result })

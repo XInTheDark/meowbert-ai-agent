@@ -39,15 +39,20 @@ export function buildLaneBrief(input: {
   title: string;
   direction: string | null;
   laneDir: string;
+  sharedDir: string;
   spinePath: string | null;
   siblingTitles: string[];
+  boardItems: Array<{ item: number; title: string }>;
 }): string {
   return [
     `You are lane ${input.label}: ${input.title}.`,
     input.direction ? `Direction: ${input.direction}` : null,
+    input.boardItems.length > 0
+      ? `Your board items: ${input.boardItems.map((item) => `#${item.item} ${item.title}`).join("; ")}. Keep them current on the board.`
+      : null,
     input.spinePath ? `Spine: ${input.spinePath}. Read it before you start; it is in your parent's directory.` : null,
     input.siblingTitles.length > 0 ? `Your siblings: ${input.siblingTitles.join("; ")}.` : null,
-    `Write files only in ${input.laneDir}.`,
+    `Your own folder is ${input.laneDir}. Code and data other lanes also use belong in the swarm's shared folder, ${input.sharedDir}. Write nowhere else.`,
     "Work only on your part, share what would change how a sibling acts, and finish with submit."
   ].filter((line): line is string => line !== null).join("\n");
 }
