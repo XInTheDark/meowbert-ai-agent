@@ -11,6 +11,7 @@ import { queryTasks, viewTaskHistory } from "../agent-db/index.js";
 import { readOrganizedTaskHistory } from "../agent-db/conversation-history.js";
 import { loadListenedTaskIds } from "../project-master/listeners.js";
 import { searchMemoryIndex } from "../memory/index.js";
+import { queryRunMemoryRecords, retireRunMemoryRecord, setRunMemoryRecord, type RunRecordIdentity } from "../memory-records/run-records.js";
 import { readTaskEvidence } from "../memory-synthesis/evidence.js";
 import {
   applyInfiniteWait,
@@ -232,6 +233,12 @@ async function runPersistentShellRequest(run: ServerRunState, request: Persisten
   }
 }
 
+function recordIdentity(run: ServerRunState, options: { write: boolean }): RunRecordIdentity {
+  if (!run.bootstrap.memoryEnabled) throw new Error("Memory is disabled for this workspace.");
+  if (options.write && run.snapshot.task.read_only === true) throw new Error("This task is read-only, so it cannot change Memory records.");
+  return { workspaceId: run.snapshot.task.workspace_id, projectId: run.snapshot.task.environment_id, taskId: run.job.taskId };
+}
+
 // Server tools for one run, executed with the identity the control plane resolved for it.
 export function createDbPlatformToolHost(requireRun: () => ServerRunState): PlatformToolHost {
   const scope = () => {
@@ -266,6 +273,9 @@ export function createDbPlatformToolHost(requireRun: () => ServerRunState): Plat
       const { run, environmentId } = scope();
       return searchMemoryIndex({ ...input, workspaceRoot: run.bootstrap.roots.workspaceRoot, currentProjectId: environmentId });
     },
+    setMemoryRecord: (input) => setRunMemoryRecord(recordIdentity(scope().run, { write: true }), input),
+    retireMemoryRecord: (input) => retireRunMemoryRecord(recordIdentity(scope().run, { write: true }), input),
+    queryMemoryRecords: (input) => queryRunMemoryRecords(recordIdentity(scope().run, { write: false }), input),
     createRecurringTask: (input) => {
       const { run, taskId, workspaceId, environmentId } = scope();
       return createRecurringTaskFromTool({

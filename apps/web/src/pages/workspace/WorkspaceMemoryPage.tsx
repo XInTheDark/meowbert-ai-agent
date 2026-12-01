@@ -5,6 +5,7 @@ import { FolderOpen, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { badgeClass, formatDateTime } from "../../lib/utils";
+import { MemoryRecordsSection } from "./memory-records/MemoryRecordsSection";
 
 interface MemoryFile {
   path: string;
@@ -38,6 +39,7 @@ export function WorkspaceMemoryPage() {
   const [selectedProjectId, setSelectedProjectId] = useState(activeProjectId ?? "");
 
   const selectedProject = environments.find((project) => project.id === selectedProjectId) ?? null;
+  const reportError = useCallback((text: string) => setFlash({ tone: "error", text }), [setFlash]);
 
   useEffect(() => {
     if (activeProjectId) {
@@ -108,7 +110,7 @@ export function WorkspaceMemoryPage() {
         <div className="section-head">
           <div>
             <h3>Memory</h3>
-            <p className="muted-text">Workspace notes and durable notes for a selected Project.</p>
+            <p className="muted-text">Records and notes that every task in this workspace can use, with more for a selected Project.</p>
           </div>
           <div className="row-actions">
             <button className="btn ghost" type="button" onClick={() => navigate(`/app/${activeWorkspaceId}/files?path=.memory`)}>
@@ -131,6 +133,8 @@ export function WorkspaceMemoryPage() {
             {environments.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
           </select>
         </label>
+
+        <MemoryRecordsSection api={api} workspaceId={activeWorkspaceId} projectId={selectedProjectId || null} onError={reportError} />
 
         <MemoryFileSection title="Workspace MEMORY.md" file={data.workspace} />
         <MemoryFileSection

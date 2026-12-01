@@ -1,5 +1,16 @@
 # Changelog
 
+## Dec 1, 2026
+
+### Memory
+
+- **Memory records** — Settled points such as decisions, instructions, constraints, resources, and approaches ruled out are now kept as records instead of lines in a Markdown file. Each record has a key, a scope (workspace, project, or task), a type, and its source, and changing or retiring one keeps the earlier version in its history. Pinned records are listed in every run; agents find the rest with `memory_query`, which matches by meaning and by words when Memory search is on, and by words otherwise. Manage records from the new **Records** section of the **Memory** page: add, edit, pin, retire with a reason, or show **History**. Records replace `KEY_POINTS.md`, which is no longer created or loaded; existing copies stay as ordinary Memory files.
+- **More room for always-loaded notes** — Each `MEMORY.md` is now loaded up to 25,000 characters, and a task's `continuity.md` can hold up to 40 KB.
+
+### Self-hosting
+
+- **Memory records migration** — Run `npm run migrate` for migration 177 (`177_memory_records.sql`) when running from source; Docker installs apply migrations when the API starts.
+
 ## Nov 21, 2026
 
 ### AI and agents

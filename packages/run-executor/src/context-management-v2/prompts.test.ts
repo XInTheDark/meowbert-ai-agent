@@ -12,7 +12,7 @@ describe("Context Management V2 continuity hints", () => {
   });
 
   it("includes a checkpoint up to the write limit whole", () => {
-    const checkpoint = `start\n${"x".repeat(31_000)}\nend`;
+    const checkpoint = `start\n${"x".repeat(39_000)}\nend`;
     const hint = buildThreadHint({ continuity: checkpoint, index }) ?? "";
     expect(hint).toContain(checkpoint);
     expect(hint).toContain("other.md");
@@ -21,12 +21,12 @@ describe("Context Management V2 continuity hints", () => {
   it("shows the newest end of an oversized legacy checkpoint, never its stale start", () => {
     const stale = "STALE PLAN\n".repeat(4_000);
     const current = "CURRENT STATE: second Colab account is available\n";
-    const hint = buildThreadHint({ continuity: `${stale}${"é".repeat(20_000)}\n${current}`, index }) ?? "";
+    const hint = buildThreadHint({ continuity: `${stale}${"é".repeat(25_000)}\n${current}`, index }) ?? "";
     expect(hint).toContain(current.trim());
     expect(hint).not.toContain("STALE PLAN");
-    expect(hint).toContain("over its 32 KB limit");
+    expect(hint).toContain("over its 40 KB limit");
     expect(hint).toContain("other.md");
-    expect(Buffer.byteLength(hint, "utf8")).toBeLessThanOrEqual(36_500);
+    expect(Buffer.byteLength(hint, "utf8")).toBeLessThanOrEqual(44_500);
   });
 
   it("is empty without notes", () => {

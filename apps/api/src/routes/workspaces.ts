@@ -4,6 +4,7 @@ import { registerWorkspaceInviteRoutes } from "./workspaces/invite-routes.js";
 import { registerWorkspaceMemberRoutes } from "./workspaces/member-routes.js";
 import { registerWorkspaceSettingsAuxRoutes } from "./workspaces/settings-routes.js";
 import { registerWorkspaceMemoryRoutes } from "./workspaces/memory-routes.js";
+import { registerWorkspaceMemoryRecordRoutes } from "./workspaces/memory-record-routes.js";
 
 export const workspaceRoutes: FastifyPluginAsync = async (fastify) => {
   await registerWorkspaceCoreRoutes(fastify);
@@ -11,4 +12,5 @@ export const workspaceRoutes: FastifyPluginAsync = async (fastify) => {
   await registerWorkspaceInviteRoutes(fastify);
   await registerWorkspaceSettingsAuxRoutes(fastify);
   await registerWorkspaceMemoryRoutes(fastify);
+  await registerWorkspaceMemoryRecordRoutes(fastify);
 };

@@ -2,6 +2,7 @@ import { PROJECT_MASTER_FUNCTION_TOOLS } from "./project-master.js";
 import { PROJECT_MAP_FUNCTION_TOOLS } from "./project-map.js";
 import { SUBAGENT_FUNCTION_TOOLS } from "./subagents.js";
 import { READ_TASK_EVIDENCE_TOOL } from "./memory-evidence.js";
+import { MEMORY_RECORD_TOOLS } from "./memory-records.js";
 import type { CustomTool, FunctionTool, Tool } from "openai/resources/responses/responses";
 import {
   LIVE_SYNC_FOLDER_SEARCH_FILE_TYPES,
@@ -274,6 +275,7 @@ export const CONTEXT_V2_FUNCTION_TOOLS: FunctionTool[] = [
 
 export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
   READ_TASK_EVIDENCE_TOOL,
+  ...MEMORY_RECORD_TOOLS,
   ...SUBAGENT_FUNCTION_TOOLS,
   ...PROJECT_MASTER_FUNCTION_TOOLS,
   ...PROJECT_MAP_FUNCTION_TOOLS,

@@ -100,7 +100,7 @@ The agent keeps two private notes across windows, each with its own job:
 | `continuity.md` | The current state of the task: the goal, what you have settled, work in progress, and next steps | Every new window opens with it in full |
 | `log.md` | A running record of what the agent did and found, with references to the exact messages and tool calls | Only when the agent reads or searches it |
 
-The agent rewrites `continuity.md` whenever the state changes, rather than adding to the end, and removes what is finished. The note is limited to 32 KB, and a write over that size is refused, so the agent has to condense it. Details worth keeping go in `log.md`, which has no such limit. This keeps every new window starting from the current state rather than from an early plan that a long note would push out of view.
+The agent rewrites `continuity.md` whenever the state changes, rather than adding to the end, and removes what is finished. The note is limited to 40 KB, and a write over that size is refused, so the agent has to condense it. Details worth keeping go in `log.md`, which has no such limit. This keeps every new window starting from the current state rather than from an early plan that a long note would push out of view.
 
 Facts that later tasks in the project also need go into Project Memory, described in [Workspace Memory](/core-workflows/workspace-memory).
 

@@ -101,6 +101,14 @@
       "types": "./dist/agent-swarm-view.d.ts",
       "default": "./dist/agent-swarm-view.js"
     },
+    "./memory-records": {
+      "types": "./dist/memory-records.d.ts",
+      "default": "./dist/memory-records.js"
+    },
+    "./memory-records-store": {
+      "types": "./dist/memory-records-store.d.ts",
+      "default": "./dist/memory-records-store.js"
+    },
     "./docker-sandbox": {
       "types": "./dist/docker-sandbox.d.ts",
       "default": "./dist/docker-sandbox.js"

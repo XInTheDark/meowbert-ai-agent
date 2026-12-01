@@ -1,7 +1,6 @@
 export const WORKSPACE_MEMORY_DIRNAME = ".memory";
 export const WORKSPACE_MEMORY_MAIN_FILENAME = "MEMORY.md";
 export const WORKSPACE_MEMORY_THINKING_FILENAME = ".thinking";
-export const PROJECT_MEMORY_KEY_POINTS_FILENAME = "KEY_POINTS.md";
 export const PROJECT_MEMORY_PARENT_DIRNAME = "projects";
 export const PROJECT_MEMORY_ACTIONS_FILENAME = "actions.json";
 export const WORKSPACE_MEMORY_INDEX_DIR = ".meowbert/memory-index";
@@ -59,17 +58,6 @@ export function createDefaultProjectMemoryMainFileContent(projectName?: string |
     "## Notes",
     "- Update this file when project-specific context changes.",
     "- Put longer detail in nearby project memory files and link or summarize it here."
-  ].join("\n");
-}
-
-// Settled points a project's work depends on. Loaded in full into every run, next to MEMORY.md.
-export function createDefaultProjectKeyPointsContent(): string {
-  return [
-    "# KEY POINTS",
-    "",
-    "Settled points this project's work depends on, one line each, with where it came from and when.",
-    "Edit a point in place when it changes, and delete points that no longer hold.",
-    ""
   ].join("\n");
 }
 

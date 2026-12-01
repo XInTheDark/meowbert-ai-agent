@@ -5,6 +5,7 @@ import {
   type TaskSource
 } from "@meowbert/shared";
 import { buildMemorySection } from "./memory-prompt.js";
+import type { RunMemoryRecords } from "./ports/run-bootstrap.js";
 import { resolveEnvironmentPersonality } from "./personality-prompts.js";
 import { resolveTaskInputDir } from "../tasks/task-paths.js";
 import { QUALITY_REVIEW_CORE_GUIDANCE, QUALITY_REVIEW_TASTE_GUIDANCE, WRITING_REVIEW_GUIDANCE } from "../quality-review-guidance.js";
@@ -42,8 +43,7 @@ export interface SystemPromptRuntimeOptions {
   projectMemoryMainFilePath?: string | null;
   projectMemoryMainFileContent?: string | null;
   projectMemoryMainFileTruncated?: boolean;
-  projectKeyPointsContent?: string | null;
-  projectKeyPointsTruncated?: boolean;
+  memoryRecords?: RunMemoryRecords | null;
   // Context windows with private task notes; they take the place of the .thinking checkpoint log.
   taskNotesEnabled?: boolean;
   allowRefreshGitHubToken?: boolean;
@@ -419,8 +419,8 @@ export function buildSystemPrompt(
           projectMemoryMainFilePath,
           projectMemoryMainFileContent: options.projectMemoryMainFileContent ?? null,
           projectMemoryMainFileTruncated: options.projectMemoryMainFileTruncated === true,
-          projectKeyPointsContent: options.projectKeyPointsContent ?? null,
-          projectKeyPointsTruncated: options.projectKeyPointsTruncated === true,
+          memoryRecords: options.memoryRecords ?? null,
+          memoryRecordsWritable: options.taskFilesystemReadOnly !== true,
           fileIndexSection: buildFileIndexSection(options)
         })
       : []),

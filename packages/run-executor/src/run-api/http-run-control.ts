@@ -11,7 +11,8 @@ const CONTEXT_METHODS = [
 ] as const satisfies readonly (keyof RunContextStore)[];
 
 const PLATFORM_METHODS = [
-  "queryTasks", "viewTaskHistory", "readTaskEvidence", "readOrganizedTaskHistory", "searchMemory", "createRecurringTask",
+  "queryTasks", "viewTaskHistory", "readTaskEvidence", "readOrganizedTaskHistory", "searchMemory",
+  "setMemoryRecord", "retireMemoryRecord", "queryMemoryRecords", "createRecurringTask",
   "editCurrentTaskSchedule", "pauseRecurringSchedule", "applyInfiniteWait", "updateHarnessSettings", "scheduleKeepAliveCycle", "addTaskSpentTokens", "createSubtask", "startSubtasks",
   "liveSyncStatus", "liveSyncTransfer", "liveSyncFolderSearch", "liveSyncFileVersions", "liveSyncFileVersionContent", "createProjectCanvas", "recordProjectCanvasEntry",
   "markArtifacts", "unmarkArtifacts", "refreshGitHubToken", "issueSourceAccess", "getDesktopComputerPresence",

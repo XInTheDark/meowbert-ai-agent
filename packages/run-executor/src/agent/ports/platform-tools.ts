@@ -4,7 +4,13 @@ import type {
   DesktopComputerExecutorResult,
   DesktopComputerStatus,
   HarnessSettings,
-  HarnessSettingsChange
+  HarnessSettingsChange,
+  MemoryRecord,
+  MemoryRecordQueryInput,
+  MemoryRecordQueryOutput,
+  MemoryRecordRetireInput,
+  MemoryRecordSetInput,
+  MemoryRecordSetOutput
 } from "@meowbert/shared";
 import type { TaskHistoryMessage, TaskHistorySearchInput, TaskHistorySearchResult, TaskMessageToolOptions } from "../types.js";
 import type {
@@ -36,6 +42,10 @@ export interface PlatformToolHost {
     scope: "all" | "workspace" | "current_project";
     paths: string[] | null;
   }): Promise<MemorySearchOutput>;
+  // Memory records in the run's workspace, project and task; writes throw with the reason they were refused.
+  setMemoryRecord(input: MemoryRecordSetInput): Promise<MemoryRecordSetOutput>;
+  retireMemoryRecord(input: MemoryRecordRetireInput): Promise<MemoryRecord>;
+  queryMemoryRecords(input: MemoryRecordQueryInput): Promise<MemoryRecordQueryOutput>;
 
   createRecurringTask(input: {
     message: string;

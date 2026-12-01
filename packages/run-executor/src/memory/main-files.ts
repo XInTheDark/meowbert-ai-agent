@@ -1,11 +1,9 @@
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import {
-  PROJECT_MEMORY_KEY_POINTS_FILENAME,
   PROJECT_MEMORY_PARENT_DIRNAME,
   WORKSPACE_MEMORY_DIRNAME,
   WORKSPACE_MEMORY_MAIN_FILENAME,
-  createDefaultProjectKeyPointsContent,
   createDefaultProjectMemoryMainFileContent,
   createDefaultWorkspaceMemoryMainFileContent
 } from "@meowbert/shared";
@@ -13,8 +11,7 @@ import {
 // The memory files a run reads into its prompt and points the agent at. Plain files under the
 // workspace root, so an executor reads them from its own view of the storage.
 
-export const MEMORY_MAIN_FILE_PROMPT_MAX_CHARS = 12_000;
-export const PROJECT_KEY_POINTS_PROMPT_MAX_CHARS = 16_000;
+export const MEMORY_MAIN_FILE_PROMPT_MAX_CHARS = 25_000;
 
 export interface MemoryMainFile {
   path: string;
@@ -57,9 +54,9 @@ async function ensureProjectMemoryMainFile(
   return mainFilePath;
 }
 
-async function readMemoryMainFile(mainFilePath: string, maxChars = MEMORY_MAIN_FILE_PROMPT_MAX_CHARS): Promise<MemoryMainFile> {
+async function readMemoryMainFile(mainFilePath: string): Promise<MemoryMainFile> {
   const content = await fsPromises.readFile(mainFilePath, "utf8").catch(() => "");
-  if (content.length <= maxChars) {
+  if (content.length <= MEMORY_MAIN_FILE_PROMPT_MAX_CHARS) {
     return {
       path: mainFilePath,
       content,
@@ -69,7 +66,7 @@ async function readMemoryMainFile(mainFilePath: string, maxChars = MEMORY_MAIN_F
 
   return {
     path: mainFilePath,
-    content: `${content.slice(0, maxChars)}
+    content: `${content.slice(0, MEMORY_MAIN_FILE_PROMPT_MAX_CHARS)}
 
 [Truncated for task prompt injection.]`,
     truncated: true
@@ -93,19 +90,6 @@ export async function readProjectMemoryMainFile(input: {
   await fsPromises.mkdir(projectMemoryDir, { recursive: true });
   const mainFilePath = await ensureProjectMemoryMainFile(projectMemoryDir, input.projectName);
   return readMemoryMainFile(mainFilePath);
-}
-
-async function ensureProjectKeyPointsFile(projectMemoryDir: string): Promise<string> {
-  const filePath = path.resolve(projectMemoryDir, PROJECT_MEMORY_KEY_POINTS_FILENAME);
-  await fsPromises.writeFile(filePath, createDefaultProjectKeyPointsContent(), { encoding: "utf8", flag: "wx" })
-    .catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
-  return filePath;
-}
-
-export async function readProjectKeyPointsFile(input: { workspaceRoot: string; projectId: string }): Promise<MemoryMainFile> {
-  const projectMemoryDir = getProjectMemoryDir(getWorkspaceMemoryDir(input.workspaceRoot), input.projectId);
-  await fsPromises.mkdir(projectMemoryDir, { recursive: true });
-  return readMemoryMainFile(await ensureProjectKeyPointsFile(projectMemoryDir), PROJECT_KEY_POINTS_PROMPT_MAX_CHARS);
 }
 
 export function buildWorkspaceMemoryEnvVars(

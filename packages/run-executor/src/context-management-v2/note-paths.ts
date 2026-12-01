@@ -5,7 +5,7 @@ export const CONTINUITY_NOTE_PATH = "continuity.md";
 // Windows used to label the note this way, and agents copied the path.
 export const LEGACY_CONTINUITY_NOTE_PATH = "notes/continuity.md";
 export const LOG_NOTE_PATH = "log.md";
-export const CONTINUITY_NOTE_MAX_BYTES = 32_000;
+export const CONTINUITY_NOTE_MAX_BYTES = 40_000;
 
 export function isContinuityNotePath(path: string): boolean {
   return path === CONTINUITY_NOTE_PATH || path === LEGACY_CONTINUITY_NOTE_PATH;

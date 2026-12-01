@@ -83,6 +83,7 @@ import { getTaskScheduleInfo } from "../task-schedules/service.js";
 import { loadRunHarnessState } from "../harness-settings/run-state.js";
 import { config } from "../../lib/config.js";
 import { createExecutorSnapshot } from "./executor-snapshot.js";
+import { loadRunPinnedMemoryRecords } from "../memory-records/run-records.js";
 
 type WorkspaceMemoryMainFile = Awaited<ReturnType<typeof readWorkspaceMemoryMainFile>>;
 type ProjectMemoryMainFile = Awaited<ReturnType<typeof readProjectMemoryMainFile>>;
@@ -741,6 +742,9 @@ export async function loadServerRunState(
       liveSyncFiles: tooling.liveSyncFiles,
       runtime: runtime.route,
       memoryEnabled,
+      memoryRecords: memoryEnabled
+        ? await loadRunPinnedMemoryRecords({ workspaceId: snapshot.task.workspace_id, projectId: snapshot.task.environment_id, taskId: job.taskId })
+        : null,
       embeddingFeatures,
       thoughtPersistenceEnabled: memoryEnabled && snapshot.thought_persistence_enabled === true,
       github,

@@ -34,6 +34,7 @@ import {
   isToolGroupTool
 } from "../agent-tools/index.js";
 import { READ_TASK_EVIDENCE_TOOL_NAME } from "../agent-tools/memory-evidence.js";
+import { MEMORY_QUERY_TOOL_NAME, MEMORY_RETIRE_TOOL_NAME, MEMORY_SET_TOOL_NAME } from "../agent-tools/memory-records.js";
 import { PROJECT_MAP_TOOL_NAMES } from "../agent-tools/project-map.js";
 import { PROJECT_MASTER_TOOL_NAMES } from "../agent-tools/project-master.js";
 import { SUBAGENT_TOOL_NAMES } from "../agent-tools/subagents.js";
@@ -50,6 +51,9 @@ const WARM_TOOL_NAMES = new Set<string>([
   SHELL_SESSION_TOOL_NAME,
   SEARCH_WEB_TOOL_NAME,
   MEMORY_SEARCH_TOOL_NAME,
+  MEMORY_SET_TOOL_NAME,
+  MEMORY_RETIRE_TOOL_NAME,
+  MEMORY_QUERY_TOOL_NAME,
   INDEX_LOOKUP_TOOL_NAME,
   INDEX_SAVE_TOOL_NAME,
   MARK_ARTIFACT_TOOL_NAME,

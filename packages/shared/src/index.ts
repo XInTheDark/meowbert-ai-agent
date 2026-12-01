@@ -37,6 +37,8 @@ export * from "./specialized-models.js";
 export * from "./agent-swarm-config.js";
 export * from "./harness-settings.js";
 export * from "./agent-swarm-view.js";
+export * from "./memory-records.js";
+export * from "./memory-records-store.js";
 export * from "./review.js";
 export * from "./model-slider.js";
 export * from "./personality-prompts.js";

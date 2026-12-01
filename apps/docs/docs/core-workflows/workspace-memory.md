@@ -37,16 +37,18 @@ Meowbert keeps Memory as a set of topic files rather than one long note. Each fi
 
 ## What every run sees
 
-Memory has two layers, and each task also keeps its own private notes. This is the whole picture an agent works from:
+Memory has two parts: files in `.memory`, for overviews and detail, and records, for short settled points. Each task also keeps its own private notes. This is the whole picture an agent works from:
 
 ```text
-.memory/                       workspace memory, shared by every project
+.memory/                       workspace memory files, shared by every project
 ├── MEMORY.md                  loaded into every run: workspace overview
 ├── <topic>.md                 detail, opened or searched when needed
 └── projects/<project-id>/     this project only
     ├── MEMORY.md              loaded into every run: project overview
-    ├── KEY_POINTS.md          loaded into every run: settled points
     └── <topic>.md             project detail
+Memory records                 settled points, for the workspace, a project or a task
+├── pinned                     listed in every run
+└── unpinned                   found by the agent when needed
 Task notes (private to one task)
 ├── continuity.md              the task's current state, opened by every new context window
 └── log.md                     the task's running record
@@ -54,19 +56,31 @@ Task notes (private to one task)
 
 The agent decides where something goes by who needs it next. The progress of the current task goes in its notes. What a later task in this project needs goes in Project Memory. What every project needs goes in workspace Memory. Task notes exist when the agent manages its own context windows; see [Context Compaction](/core-workflows/context-compaction#the-agent-s-notes).
 
-### KEY_POINTS.md
+### Memory records
 
-`KEY_POINTS.md` holds the settled points a project's work depends on, so they can't be lost in a long task or forgotten by the next one. Each point is one line with where it came from and when, for example:
+Records hold the settled points the work depends on, so they can't be lost in a long task or contradicted by the next one. Each record is one short point with a key that names it, for example:
 
-```md
-- Reports go to the finance team as PDF, never as spreadsheets. (User, task 4f2a message 18, 2026-11-20)
-- Agents may read the staging database but never write to it. (User, 2026-11-24)
-- Caching the pricing API was tried and ruled out: prices went stale within an hour. (Task 9c01, 2026-11-26)
-```
+| Key | Type | Value | Source |
+| --- | --- | --- | --- |
+| `report-format` | Instruction | Reports go to the finance team as PDF, never as spreadsheets. | User |
+| `staging-db-access` | Constraint | Agents may read the staging database but never write to it. | User |
+| `pricing-api-cache` | Ruled out | Caching the pricing API was tried: prices went stale within an hour. | Task |
 
-Good points are your decisions and instructions, constraints and targets, deadlines, accounts and resources the project can use, methods in use, and approaches already ruled out. When a point changes, the agent edits its line instead of adding a contradicting one, and it deletes points that no longer hold. The file is loaded in full into every run, up to 16,000 characters; beyond that the agent is told to condense it. You can edit it yourself like any Memory file.
+A record has:
 
-`MEMORY.md` stays the overview of the project and the way into its topic files. `KEY_POINTS.md` is the short list of what must not be forgotten.
+- **Key**: a short stable name, unique within its scope. Setting a key again replaces the point instead of adding a second one that contradicts it.
+- **Scope**: **Workspace** for points that hold in every project, **Project** for one project, or **Task** for one task (the lanes of an Agent Swarm share their swarm's task records).
+- **Type**: Decision, Instruction, Constraint, Resource, Fact, Procedure, Ruled out, or Open question.
+- **Source**: whether it came from you, from a task's own work, or from a check such as a test run, with the task it came from.
+- **Pinned**: pinned records are listed in every run. Decisions, instructions, constraints, resources and approaches ruled out are pinned by default; facts, procedures and open questions are not, and agents look them up when they need them.
+
+Agents save a record as soon as a point is settled, and retire it when it no longer holds. Changing or retiring a record keeps the earlier version in its history. If pinned records outgrow the space set aside for them in a run, the agent is told how many were left out and can still look them up.
+
+When an agent looks records up, it can search by meaning and by words. Meaning search uses the same embedding model as Memory search; when that is switched off, the search matches words only.
+
+You can manage records on the **Memory** page: add one, edit its value, pin or unpin it, retire it with a reason, or show **History** to see earlier versions.
+
+`MEMORY.md` stays the overview of the project and the way into its topic files. Records are the short list of what must not be forgotten.
 
 ## File index
 
@@ -119,13 +133,13 @@ See [Tool Options](/reference/tool-options) for the per-task toggle behavior.
 
 ## Refreshing Memory
 
-The workspace sidebar includes a **Memory** page. It previews the workspace `MEMORY.md` and the active Project `MEMORY.md`, and its **Open in Files** action opens the `.memory` directory in the Files browser.
+The workspace sidebar includes a **Memory** page. It lists the records for the workspace and the selected Project, previews the workspace `MEMORY.md` and the Project `MEMORY.md`, and its **Open in Files** action opens the `.memory` directory in the Files browser.
 
 Workspace owners can enable **Automatic Memory Refresh** in **Workspace Settings → Memory**. Meowbert evaluates new activity using the amount of conversation, completed work, and time since the last refresh, then queues bounded refresh tasks only when the accumulated context is likely to be useful. Automatic refreshes are spaced at least three hours apart for each Project.
 
 Each Project can opt out from **Project Settings → Memory**. Projects are enabled by default, but their automatic refresh setting only takes effect while the workspace-wide automatic-refresh setting remains enabled.
 
-You can also select a Project and choose **Refresh memory** from the Memory page. A refresh creates a regular task with its own sandbox. It receives the new conversation evidence in `inputs/memory-delta.md`, can update the workspace and Project Memory files, and is limited to 40 agent steps. If Memory has become disorganized, the refresh also reorganizes it: merging overlapping notes, splitting long files, and fixing links. It uses the normal task execution and platform usage accounting path.
+You can also select a Project and choose **Refresh memory** from the Memory page. A refresh creates a regular task with its own sandbox. It receives the new conversation evidence in `inputs/memory-delta.md`, can update the workspace and Project Memory files and records, and is limited to 40 agent steps. If Memory has become disorganized, the refresh also reorganizes it: merging overlapping notes, splitting long files, and fixing links. It uses the normal task execution and platform usage accounting path.
 
 Refreshes in the same workspace run one at a time, since they can update shared workspace notes. Other Projects' refreshes remain queued and continue after the active refresh finishes. Different workspaces can refresh independently.
 

@@ -27,7 +27,6 @@ import {
   buildWorkspaceMemoryEnvVars,
   ensureProjectMemoryDir,
   ensureWorkspaceMemoryDir,
-  readProjectKeyPointsFile,
   readProjectMemoryMainFile,
   readWorkspaceMemoryMainFile
 } from "../memory/main-files.js";
@@ -45,7 +44,7 @@ import {
   serializeGoogleWorkspaceReferences,
   type GoogleWorkspaceRuntimeReference
 } from "./google-workspace-references.js";
-import type { RunBootstrap } from "./ports/run-bootstrap.js";
+import type { RunBootstrap, RunMemoryRecords } from "./ports/run-bootstrap.js";
 import type { RunControl, RunToolCallStart } from "./ports/run-control.js";
 import { withHistoryFiles } from "../context-management-v2/history-files.js";
 import type { ModelGateway } from "./ports/model-gateway.js";
@@ -100,7 +99,8 @@ export interface PreparedAgentRunContext {
   thoughtPersistenceEnabled: boolean;
   memoryMainFile: WorkspaceMemoryMainFile | null;
   projectMemoryMainFile: ProjectMemoryMainFile | null;
-  projectKeyPointsFile: ProjectMemoryMainFile | null;
+  // Pinned Memory records for the prompt; null when Memory is off.
+  memoryRecords: RunMemoryRecords | null;
   runtimeModelPayload: Record<string, unknown>;
   runtimeQuickModel: string;
   runtimeQuickModelCompatibilityModes: PlatformModelCompatibilityMode[];
@@ -140,20 +140,17 @@ async function prepareWorkspaceMemory(
 ): Promise<{
   memoryMainFile: WorkspaceMemoryMainFile | null;
   projectMemoryMainFile: ProjectMemoryMainFile | null;
-  projectKeyPointsFile: ProjectMemoryMainFile | null;
 }> {
   let memoryMainFile: WorkspaceMemoryMainFile | null = null;
   let projectMemoryMainFile: ProjectMemoryMainFile | null = null;
-  let projectKeyPointsFile: ProjectMemoryMainFile | null = null;
   if (memoryEnabled) {
     await ensureWorkspaceMemoryDir(workspaceRoot);
     await ensureProjectMemoryDir({ workspaceRoot, projectId, projectName });
     memoryMainFile = await readWorkspaceMemoryMainFile(workspaceRoot);
     projectMemoryMainFile = await readProjectMemoryMainFile({ workspaceRoot, projectId, projectName });
-    projectKeyPointsFile = await readProjectKeyPointsFile({ workspaceRoot, projectId });
   }
   Object.assign(shellEnvOverrides, buildWorkspaceMemoryEnvVars(workspaceRoot, memoryEnabled, projectId));
-  return { memoryMainFile, projectMemoryMainFile, projectKeyPointsFile };
+  return { memoryMainFile, projectMemoryMainFile };
 }
 
 // A persistent shell outlives the run and cannot be made read-only or offline afterwards.
@@ -573,7 +570,7 @@ function assemblePreparedContext(
     thoughtPersistenceEnabled: bootstrap.thoughtPersistenceEnabled,
     memoryMainFile: state.memoryFiles.memoryMainFile,
     projectMemoryMainFile: state.memoryFiles.projectMemoryMainFile,
-    projectKeyPointsFile: state.memoryFiles.projectKeyPointsFile,
+    memoryRecords: bootstrap.memoryEnabled ? bootstrap.memoryRecords ?? null : null,
     runtimeModelPayload: runtime.modelPayload,
     runtimeQuickModel: runtime.quickModel,
     runtimeQuickModelCompatibilityModes: runtime.quickModelCompatibilityModes,
@@ -699,8 +696,7 @@ export async function prepareAgentRunContext(
         memoryMainFilePath: memoryFilesResult.memoryMainFile?.path ?? null,
         memoryMainFileTruncated: memoryFilesResult.memoryMainFile?.truncated ?? false,
         projectMemoryMainFilePath: memoryFilesResult.projectMemoryMainFile?.path ?? null,
-        projectMemoryMainFileTruncated: memoryFilesResult.projectMemoryMainFile?.truncated ?? false,
-        projectKeyPointsFileTruncated: memoryFilesResult.projectKeyPointsFile?.truncated ?? false
+        projectMemoryMainFileTruncated: memoryFilesResult.projectMemoryMainFile?.truncated ?? false
       })
     });
     return await prepareRunFromBootstrap({

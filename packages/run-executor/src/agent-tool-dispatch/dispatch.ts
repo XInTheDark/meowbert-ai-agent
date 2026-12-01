@@ -2,6 +2,8 @@ import { handleHostShell } from "./handlers/host-shell.js";
 import { handleSearchWeb } from "./handlers/web-search.js";
 import { READ_TASK_EVIDENCE_TOOL_NAME } from "../agent-tools/memory-evidence.js";
 import { handleReadTaskEvidence } from "./handlers/memory-evidence.js";
+import { MEMORY_QUERY_TOOL_NAME, MEMORY_RETIRE_TOOL_NAME, MEMORY_SET_TOOL_NAME } from "../agent-tools/memory-records.js";
+import { handleMemoryQuery, handleMemoryRetire, handleMemorySet } from "./handlers/memory-records.js";
 import { handleConversationOrganization } from "./handlers/conversation-organization.js";
 import { recordWebSearchCall } from "../agent-swarm/activity.js";
 import { deliverPlainTextAsMessage } from "./plain-text-messages.js";
@@ -290,6 +292,15 @@ async function dispatchFunctionToolCall(
 
     case READ_TASK_EVIDENCE_TOOL_NAME:
       return handleReadTaskEvidence(outputItem, ctx, state);
+
+    case MEMORY_SET_TOOL_NAME:
+      return handleMemorySet(outputItem, ctx, state);
+
+    case MEMORY_RETIRE_TOOL_NAME:
+      return handleMemoryRetire(outputItem, ctx, state);
+
+    case MEMORY_QUERY_TOOL_NAME:
+      return handleMemoryQuery(outputItem, ctx, state);
 
     case INDEX_LOOKUP_TOOL_NAME:
       return handleIndexLookup(outputItem, ctx, state);

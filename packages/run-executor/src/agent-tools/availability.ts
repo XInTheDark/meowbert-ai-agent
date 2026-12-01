@@ -1,5 +1,6 @@
 import { HOST_SHELL_TOOL } from "./host-shell.js";
 import { READ_TASK_EVIDENCE_TOOL_NAME } from "./memory-evidence.js";
+import { MEMORY_QUERY_TOOL_NAME, MEMORY_RECORD_TOOL_NAMES, MEMORY_RECORD_WRITE_TOOL_NAMES } from "./memory-records.js";
 import { ORGANIZATION_TOOLS, withOrganizationFinalResponse, withOrganizationHistory } from "./conversation-organization.js";
 import { buildCreateTaskFunctionTool, PROJECT_MASTER_TOOL_NAMES } from "./project-master.js";
 import { PROJECT_MAP_TOOL_NAMES } from "./project-map.js";
@@ -157,6 +158,11 @@ function isToolEnabled(
     return options.memorySearch === true;
   }
 
+  if ((MEMORY_RECORD_TOOL_NAMES as readonly string[]).includes(tool.name)) {
+    return availability.allowMemoryRecordTools === true
+      && (!MEMORY_RECORD_WRITE_TOOL_NAMES.includes(tool.name) || availability.allowMemoryRecordWrites === true);
+  }
+
   if (tool.name === READ_TASK_EVIDENCE_TOOL_NAME) {
     return availability.allowFileIndexTools === true && availability.allowTaskHistoryTools !== false;
   }
@@ -235,7 +241,8 @@ const PROJECT_MASTER_ALLOWED_TOOL_NAMES = new Set<string>([
   QUERY_TASKS_TOOL_NAME,
   VIEW_TASK_HISTORY_TOOL_NAME,
   FINAL_RESPONSE_TOOL_NAME,
-  MEMORY_SEARCH_TOOL_NAME
+  MEMORY_SEARCH_TOOL_NAME,
+  MEMORY_QUERY_TOOL_NAME
 ]);
 
 function isProjectMasterTool(tool: Tool): boolean {

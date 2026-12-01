@@ -6930,6 +6930,118 @@ a.managed-task-card:hover {
   overflow-wrap: anywhere;
 }
 
+.memory-record-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.memory-record-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.memory-record-row.inactive {
+  opacity: 0.7;
+}
+
+.memory-record-main {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.memory-record-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.memory-record-title code {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.memory-record-type {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.memory-record-value {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.memory-record-origin {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory-record-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.memory-record-actions .action-btn.active {
+  color: var(--brand);
+}
+
+.memory-record-retire {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.memory-record-retire input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.memory-record-editor {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--brand) 34%, var(--border));
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.memory-record-editor label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.memory-record-editor-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.6rem;
+}
+
+.memory-record-editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.memory-record-pin-toggle,
+.memory-record-editor .memory-record-pin-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 /* Viber: a flat terminal transcript treatment modeled on the Codex CLI. */
 
 /* Flat chrome: one surface, hairline rules, no shadows or corners. */

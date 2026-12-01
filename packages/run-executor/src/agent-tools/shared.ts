@@ -110,6 +110,9 @@ export interface ResponseToolAvailability {
   // The file index lives in Memory; read-only runs can look entries up but not save them.
   allowFileIndexTools?: boolean;
   allowFileIndexSave?: boolean;
+  // Memory records: queries whenever Memory is on, writes unless the task is read-only.
+  allowMemoryRecordTools?: boolean;
+  allowMemoryRecordWrites?: boolean;
   allowStopTask?: boolean;
   allowWaitTool?: boolean;
   allowSendMessage?: boolean;
