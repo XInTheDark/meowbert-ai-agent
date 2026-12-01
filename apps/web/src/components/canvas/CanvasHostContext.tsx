@@ -7,6 +7,8 @@ export interface CanvasHost {
   taskId: string | null;
   resolveSource: (view: CanvasView) => { src: string; srcKey: string } | null;
   reloadTokenFor: (view: CanvasView) => number;
+  /** The app route that shows the view full-screen in its own tab. */
+  pageRoute?: (view: CanvasView) => string | null;
   openInPanel?: (view: CanvasView) => void;
   sendPrompt?: (prompt: string) => void;
   comments?: CanvasCommentClient;

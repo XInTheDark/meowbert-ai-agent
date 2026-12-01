@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AppWindow, ExternalLink, Maximize2, RotateCw } from "lucide-react";
+import { AppWindow, Maximize2, RotateCw } from "lucide-react";
 import type { InlineArtifact } from "@meowbert/shared/inline-artifacts";
 import { MermaidDiagram } from "../taskConversation/MermaidDiagram";
 import { CanvasFrame } from "./CanvasFrame";
+import { CanvasNewTabLink } from "./CanvasNewTabLink";
 import { useCanvasHost, type CanvasHost } from "./CanvasHostContext";
 import {
   buildCanvasFixPrompt,
@@ -52,9 +53,7 @@ function CanvasInlineCard(props: { view: CanvasView; host: CanvasHost; source: {
           <button type="button" className="icon-btn" onClick={() => setReloadNonce((value) => value + 1)} title="Reload" aria-label="Reload">
             <RotateCw size={14} aria-hidden="true" />
           </button>
-          <a className="icon-btn" href={source.src} target="_blank" rel="noreferrer" title="Open in a new tab" aria-label="Open in a new tab">
-            <ExternalLink size={14} aria-hidden="true" />
-          </a>
+          <CanvasNewTabLink route={host.pageRoute?.(view) ?? null} fallbackSrc={source.src} />
         </div>
       </div>
       {view.title ? <figcaption>{view.title}</figcaption> : null}

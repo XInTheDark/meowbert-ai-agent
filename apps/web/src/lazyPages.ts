@@ -29,6 +29,7 @@ export const EnvironmentIndexPage = lazyPage(() => import("./pages/environment/E
 export const EnvironmentSettingsPage = lazyPage(() => import("./pages/environment/EnvironmentSettingsPage"), "EnvironmentSettingsPage");
 export const EnvironmentFilesPage = lazyPage(() => import("./pages/environment/EnvironmentFilesPage"), "EnvironmentFilesPage");
 export const ProjectContextPage = lazyPage(() => import("./pages/environment/ProjectContextPage"), "ProjectContextPage");
+export const CanvasPage = lazyPage(() => import("./pages/canvas/CanvasPage"), "CanvasPage");
 export const ProjectCanvasPage = lazyPage(() => import("./pages/environment/ProjectCanvasPage"), "ProjectCanvasPage");
 export const ProjectCanvasesPage = lazyPage(() => import("./pages/environment/ProjectCanvasesPage"), "ProjectCanvasesPage");
 export const ProjectMapPage = lazyPage(() => import("./pages/environment/ProjectMapPage"), "ProjectMapPage");

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { createApiClient } from "../../lib/api";
 import { TaskConversationMessages } from "../../components/taskConversation/TaskConversationMessages";
 import { CanvasHostContext, type CanvasHost } from "../../components/canvas/CanvasHostContext";
+import { buildCanvasPageRoute } from "../../components/canvas/canvasPageRoutes";
 import { getCanvasViewKey } from "../../components/canvas/canvasViews";
 import { buildPublicTaskInlineFileUrl } from "../../lib/taskInlineFiles";
 import { Project, TaskDetail, Workspace } from "../../lib/types";
@@ -23,7 +24,8 @@ export function PublicTaskPage(props: { token: string | null }) {
     resolveSource: (view) => view.canvasId || !shareId
       ? null
       : { src: buildPublicTaskInlineFileUrl(shareId, view.relativePath), srcKey: getCanvasViewKey(view) },
-    reloadTokenFor: () => 0
+    reloadTokenFor: () => 0,
+    pageRoute: (view) => view.canvasId || !shareId ? null : buildCanvasPageRoute({ kind: "public", shareId, relativePath: view.relativePath })
   }), [shareId]);
 
   const [taskDetail, setTaskDetail] = useState<TaskDetail | null>(null);

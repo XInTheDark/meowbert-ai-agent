@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { ExternalLink, FolderOpen, MessageSquare, RotateCw, X } from "lucide-react";
+import { FolderOpen, MessageSquare, RotateCw, X } from "lucide-react";
 import type { CanvasDocumentKind } from "@meowbert/shared/canvas-frame";
 import { CanvasViewportControls, type PanelViewport } from "./CanvasViewportControls";
 import { CanvasComments } from "./CanvasComments";
 import { useCanvasComments } from "./useCanvasComments";
 import { CanvasFrame } from "./CanvasFrame";
+import { CanvasNewTabLink } from "./CanvasNewTabLink";
 import { CanvasSelectButton, CanvasSelectionPrompt } from "./CanvasSelectionControls";
 import { buildCanvasSelectionPrompt } from "./canvasSelectionPrompt";
 import { useCanvasSelection } from "./useCanvasSelection";
@@ -104,11 +105,7 @@ export function CanvasPanel(props: {
               <FolderOpen size={14} aria-hidden="true" />
             </button>
           ) : null}
-          {source ? (
-            <a className="icon-btn" href={source.src} target="_blank" rel="noreferrer" title="Open in a new tab" aria-label="Open in a new tab">
-              <ExternalLink size={14} aria-hidden="true" />
-            </a>
-          ) : null}
+          {source ? <CanvasNewTabLink route={host.pageRoute?.(activeView) ?? null} fallbackSrc={source.src} /> : null}
           {props.renderActions?.(activeView)}
           <button type="button" className="icon-btn" onClick={props.onClose} title="Close" aria-label="Close canvas">
             <X size={15} aria-hidden="true" />

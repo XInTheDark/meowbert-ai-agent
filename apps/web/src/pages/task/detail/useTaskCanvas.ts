@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CanvasHost } from "../../../components/canvas/CanvasHostContext";
 import { createCanvasCommentClient } from "../../../components/canvas/canvasCommentClient";
+import { buildTaskCanvasPageRoute } from "../../../components/canvas/canvasPageRoutes";
 import { getCanvasViewKey, type CanvasView } from "../../../components/canvas/canvasViews";
 import { useProjectCanvasTickets } from "../../../components/canvas/useProjectCanvasTickets";
 import { buildProjectCanvasPreviewUrl } from "../../../lib/projectCanvases";
@@ -113,6 +114,7 @@ export function useTaskCanvas(input: {
         : null;
     },
     reloadTokenFor: (view) => revisions[getCanvasViewKey(view)] ?? 0,
+    pageRoute: (view) => buildTaskCanvasPageRoute(view, taskId, projectId),
     openInPanel: panel.open,
     sendPrompt
   }), [comments, getProjectCanvasTicket, inlineFileTicket, panel.open, projectId, revisions, sendPrompt, taskId]);

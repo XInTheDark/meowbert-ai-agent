@@ -28,6 +28,7 @@ import {
   EnvironmentFilesPage,
   ProjectContextPage,
   ProjectCanvasPage,
+  CanvasPage,
   ProjectCanvasesPage,
   ProjectMapPage,
   ProjectPersistentShellsPage,
@@ -370,6 +371,12 @@ export function App() {
           <Route path="/changelog" element={guard(<ChangelogPage themeMode={themeMode} setThemeMode={setThemeMode} />)} />
           <Route path="/announcements" element={guard(<AnnouncementsPage themeMode={themeMode} setThemeMode={setThemeMode} />)} />
           <Route path="/share/tasks/:shareId" element={guard(<PublicTaskPage token={token} />)} />
+          <Route path="/share/tasks/:shareId/canvas" element={guard(<CanvasPage kind="public" token={token} />)} />
+          <Route path="/canvas/tasks/:taskId" element={guard(token ? <CanvasPage kind="task" token={token} /> : <Navigate to="/auth" replace />)} />
+          <Route
+            path="/canvas/projects/:projectId/canvases/:canvasId"
+            element={guard(token ? <CanvasPage kind="project" token={token} /> : <Navigate to="/auth" replace />)}
+          />
           <Route
             path="/"
             element={guard(
