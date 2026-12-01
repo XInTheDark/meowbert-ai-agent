@@ -43,13 +43,34 @@ async function signalGroup(pid: number, force: boolean): Promise<void> {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
 }
 
+const TERMINATE_GRACE_MS = 5_000;
+const GROUP_POLL_MS = 100;
+
+// The launcher ignores SIGTERM so its group id stays reserved; only the other members can leave early.
+async function groupHasOtherLiveMembers(pid: number): Promise<boolean> {
+  return new Promise((resolve) => execFile("ps", ["-A", "-o", "pid=,pgid=,stat="], (error, stdout) => {
+    if (error) { resolve(true); return; }
+    resolve(stdout.split("\n").some((row) => {
+      const [member, group, stat] = row.trim().split(/\s+/);
+      return Number(group) === pid && Number(member) !== pid && !stat?.startsWith("Z");
+    }));
+  }));
+}
+
+async function waitForGroupToExit(pid: number): Promise<void> {
+  const deadline = Date.now() + TERMINATE_GRACE_MS;
+  while (Date.now() < deadline && await groupHasOtherLiveMembers(pid)) {
+    await new Promise((resolve) => setTimeout(resolve, GROUP_POLL_MS));
+  }
+}
+
 async function killHostProcessGroup(owned: OwnedProcess): Promise<void> {
   const { pid } = owned;
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new Error("Invalid host process group.");
   if (!await stillOwned(owned)) return;
   if (process.platform === "win32") { await signalGroup(pid, true); return; }
   await signalGroup(pid, false);
-  await new Promise((resolve) => setTimeout(resolve, 5_000));
+  await waitForGroupToExit(pid);
   if (await stillOwned(owned)) await signalGroup(pid, true);
 }
 

@@ -75,6 +75,24 @@ it("terminates background descendants after their launching command exits", asyn
   } finally { await processes.stop(); }
 }, 20_000);
 
+it.skipIf(process.platform === "win32")("force-kills a descendant that ignores SIGTERM once the grace period ends", async () => {
+  const { spec, runsRoot } = await fixture();
+  const processes = new HostProcesses(path.join(runsRoot, spec.runId + ".pids"));
+  const childPidFile = path.join(spec.taskDir, "stubborn.pid");
+  const script = `require('node:fs').writeFileSync(${JSON.stringify(childPidFile)},String(process.pid));
+    process.on('SIGTERM',()=>{}); setInterval(()=>{},1000);`;
+  try {
+    const attached = await processes.start({ command: [process.execPath, "-e", script], workingDir: spec.taskDir, tty: false });
+    await expect.poll(() => fs.readFile(childPidFile, "utf8").catch(() => "")).not.toBe("");
+    const pid = Number(await fs.readFile(childPidFile, "utf8"));
+    const started = Date.now();
+    await attached.close();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(4_500);
+    const status = await new Promise<string>((resolve) => execFile("ps", ["-p", String(pid), "-o", "stat="], (_error, stdout) => resolve(stdout.trim())));
+    expect(status === "" || status.startsWith("Z")).toBe(true);
+  } finally { await processes.stop(); }
+}, 20_000);
+
 it("discards a stale journal when its PID belongs to an unrelated process", async () => {
   const { spec, runsRoot } = await fixture();
   const unrelated = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
