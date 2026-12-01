@@ -38,6 +38,8 @@ const allowedHosts = getAllowedHosts();
 export default defineConfig({
   plugins: [react()],
   test: {
+    // Worker threads start faster than forked processes; no test needs its own process.
+    pool: "threads",
     maxWorkers: "50%"
   },
   define: {

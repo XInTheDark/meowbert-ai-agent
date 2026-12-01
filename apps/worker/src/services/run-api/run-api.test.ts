@@ -435,16 +435,26 @@ describe("Model proxy", () => {
     }).catch((caught) => caught);
     await vi.waitFor(() => expect(upstreamSignal).toBeDefined());
 
-    controller.abort();
-    await pending;
+    // The reconnect grace is a timer, so the test moves the clock instead of waiting it out.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      controller.abort();
+      await pending;
 
-    // Disconnection allows five seconds for transport replay. A short model timeout must
-    // not masquerade as successful disconnect cancellation while that grace is still open.
-    expect(upstreamSignal!.aborted).toBe(false);
-    await vi.waitFor(() => expect(upstreamSignal!.aborted).toBe(true), { timeout: 7_000 });
+      // Disconnection allows five seconds for transport replay. A short model timeout must
+      // not masquerade as successful disconnect cancellation while that grace is still open.
+      // vi.waitFor would advance the fake clock while polling, so poll on real ticks instead.
+      while (vi.getTimerCount() === 0) await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(upstreamSignal!.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(upstreamSignal!.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
     await vi.waitFor(() => expect(harness.chargeAbandoned).toHaveBeenCalledTimes(1));
     expect(harness.memory.reservations.size).toBe(0);
-  }, 10_000);
+  });
 });
 
 it("refuses server workflow and host tools for a device lease without applying a side effect", async () => {

@@ -160,7 +160,17 @@ describe("session history search", () => {
     embedding.gate = new Promise<void>((resolve) => { release = resolve; });
     const search = () => searchTaskHistory(state, { query: "pnpm", limit: 10, window_id: null, role: null, tool: null });
 
-    const early = await search();
+    // Search waits a few seconds for the catch-up; the test moves the clock past that wait.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let early: Awaited<ReturnType<typeof search>>;
+    try {
+      const pending = search();
+      while (vi.getTimerCount() === 0) await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(3_000);
+      early = await pending;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(early.notice).toBeTruthy();
     expect(early.items).toEqual([]);
 
@@ -170,7 +180,7 @@ describe("session history search", () => {
     const later = await search();
     expect(later.notice).toBeUndefined();
     expect(later.items.map((item) => item.item_id)).toContain("item-2");
-  }, 15_000);
+  });
 
   it("indexes nothing while session history search is switched off", async () => {
     historySearchEnabled = false;

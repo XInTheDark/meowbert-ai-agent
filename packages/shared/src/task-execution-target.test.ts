@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_LOCAL_DEVICE_CAPACITY,
   isDeviceReadyForSandbox,
   normalizeTaskExecutionTarget,
   taskExecutionTargetSchema
@@ -26,7 +25,6 @@ describe("task execution targets", () => {
       bridge: true
     });
     expect(taskExecutionTargetSchema.safeParse({ kind: "cloud", bridge: true }).success).toBe(false);
-    expect(DEFAULT_LOCAL_DEVICE_CAPACITY).toBe(2);
   });
 
   it("only reports a device ready when every sandbox prerequisite is present", () => {

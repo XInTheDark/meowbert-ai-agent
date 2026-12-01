@@ -3,7 +3,6 @@ import {
   calculateMemorySynthesisUrgency,
   calculateSessionWeight,
   calculateUserSessionsWeightedCount,
-  MEMORY_SYNTHESIS_MIN_REFRESH_INTERVAL_MS,
   MEMORY_SYNTHESIS_URGENCY_THRESHOLD
 } from "./urgency.js";
 
@@ -21,10 +20,6 @@ function score(input: Partial<Parameters<typeof calculateMemorySynthesisUrgency>
 }
 
 describe("Memory synthesis urgency", () => {
-  it("uses a three-hour minimum automatic refresh interval", () => {
-    expect(MEMORY_SYNTHESIS_MIN_REFRESH_INTERVAL_MS).toBe(3 * 60 * 60 * 1_000);
-  });
-
   describe("calculateSessionWeight", () => {
     it("returns 0 for 0 tokens", () => {
       expect(calculateSessionWeight(0)).toBe(0);

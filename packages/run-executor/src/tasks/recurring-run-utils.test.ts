@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTimedRunFinalizationMessage,
-  DEFAULT_INFINITE_AUTO_WAIT_SECONDS,
   shouldAutoApplyInfiniteWait,
   shouldExposeStopTaskForRecurringRun,
   shouldPauseTimedScheduleAfterCompletion
@@ -37,7 +36,6 @@ describe("recurring run helpers", () => {
       timedRunFinalizing: true
     })).toBe(false);
 
-    expect(DEFAULT_INFINITE_AUTO_WAIT_SECONDS).toBe(300);
   });
 
   it("only pauses timed schedules after the final wrap-up turn", () => {

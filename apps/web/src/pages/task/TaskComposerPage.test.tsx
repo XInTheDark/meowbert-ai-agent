@@ -11,13 +11,26 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(), refreshTasks: vi.fn(), input: {} as { onSubmit: () => Promise<void>; onTaskParametersChange: (value: TaskParameters) => void },
   attachments: [], catalog: { availableSkills: [], availableAgents: [], availableSources: [], attachableSources: [], defaultAgentId: null, modelSliderAgentIds: [] }
 }));
-vi.mock("../../contexts/WorkspaceContext", () => ({ useWorkspaceApp: () => ({ api: { post: mocks.post }, token: "token", user: null,
-  activeWorkspaceId: "ws", activeEnvironmentId: "project", environments: [], workspaceSettings: {}, workspaces: [], refreshTasks: mocks.refreshTasks }) }));
-vi.mock("../../contexts/AppRuntimeContext", () => ({ useAppRuntime: () => ({ capabilities: { isDesktop: false } }) }));
+// Context values are stable across renders in the app, so the mocks return the same objects every time.
+vi.mock("../../contexts/WorkspaceContext", () => {
+  const workspaceApp = { api: { post: mocks.post }, token: "token", user: null, activeWorkspaceId: "ws", activeEnvironmentId: "project",
+    environments: [], workspaceSettings: {}, workspaces: [], refreshTasks: mocks.refreshTasks };
+  return { useWorkspaceApp: () => workspaceApp };
+});
+vi.mock("../../contexts/AppRuntimeContext", () => {
+  const appRuntime = { capabilities: { isDesktop: false } };
+  return { useAppRuntime: () => appRuntime };
+});
 vi.mock("../../hooks/useTaskInputCatalog", () => ({ useTaskInputCatalog: () => mocks.catalog }));
-vi.mock("../../hooks/useFileUpload", () => ({ useFileUpload: () => ({ attachments: mocks.attachments, pendingUploads: [], isUploading: false }) }));
+vi.mock("../../hooks/useFileUpload", () => {
+  const upload = { attachments: mocks.attachments, pendingUploads: [], isUploading: false };
+  return { useFileUpload: () => upload };
+});
 vi.mock("../../subscription/usageLimits", () => ({ useSubscriptionUsageWarning: () => null }));
-vi.mock("../../project/suggestedActions/useProjectSuggestedActions", () => ({ useProjectSuggestedActions: () => [] }));
+vi.mock("../../project/suggestedActions/useProjectSuggestedActions", () => {
+  const suggestedActions: never[] = [];
+  return { useProjectSuggestedActions: () => suggestedActions };
+});
 vi.mock("../../components/taskConversation/ChatInput", () => ({ ChatInput: (props: typeof mocks.input) => { mocks.input = props; return null; } }));
 vi.mock("../../components/modals/EnvironmentFilePickerModal", () => ({ EnvironmentFilePickerModal: () => null }));
 vi.mock("../../components/modals/CanvasPickerModal", () => ({ CanvasPickerModal: () => null }));

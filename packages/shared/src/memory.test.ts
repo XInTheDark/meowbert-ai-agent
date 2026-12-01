@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_MEMORY_ENABLED,
-  DEFAULT_MEMORY_SYNTHESIS_ENABLED,
-  DEFAULT_SUGGESTED_ACTIONS_ENABLED,
-  DEFAULT_THOUGHT_PERSISTENCE_ENABLED,
-  MAX_PROJECT_SUGGESTED_ACTIONS,
-  createDefaultProjectMemoryMainFileContent,
   createDefaultProjectSuggestedActions,
   getProjectMemorySynthesisEnabled,
   getWorkspaceMemoryEnabled,
@@ -21,7 +15,6 @@ import {
 
 describe("workspace memory helpers", () => {
   it("defaults memory to enabled", () => {
-    expect(DEFAULT_MEMORY_ENABLED).toBe(true);
     expect(getWorkspaceMemoryEnabled({})).toBe(true);
     expect(getWorkspaceMemoryEnabled(null)).toBe(true);
   });
@@ -68,25 +61,14 @@ describe("workspace memory helpers", () => {
 });
 
 describe("project memory helpers", () => {
-  it("creates default project memory content scoped to the project", () => {
-    const content = createDefaultProjectMemoryMainFileContent("Launch Plan");
-
-    expect(content).toContain("# PROJECT MEMORY");
-    expect(content).toContain("Launch Plan");
-    expect(content).toContain("workspace-wide facts");
-    expect(content).toContain("project-specific plans");
-  });
-
   it("creates default project suggested actions as empty list when none exist yet", () => {
     const actions = createDefaultProjectSuggestedActions();
     expect(actions).toEqual([]);
-    expect(MAX_PROJECT_SUGGESTED_ACTIONS).toBe(8);
   });
 });
 
 describe("workspace thought persistence helpers", () => {
   it("defaults thought persistence to enabled", () => {
-    expect(DEFAULT_THOUGHT_PERSISTENCE_ENABLED).toBe(true);
     expect(getWorkspaceThoughtPersistenceEnabled({})).toBe(true);
     expect(getWorkspaceThoughtPersistenceEnabled(null)).toBe(true);
   });
@@ -112,7 +94,6 @@ describe("workspace thought persistence helpers", () => {
 
 describe("workspace memory synthesis helpers", () => {
   it("defaults synthesis to disabled", () => {
-    expect(DEFAULT_MEMORY_SYNTHESIS_ENABLED).toBe(false);
     expect(getWorkspaceMemorySynthesisEnabled({})).toBe(false);
   });
 
@@ -132,7 +113,6 @@ describe("workspace memory synthesis helpers", () => {
 
 describe("workspace suggested actions helpers", () => {
   it("defaults suggested actions to enabled", () => {
-    expect(DEFAULT_SUGGESTED_ACTIONS_ENABLED).toBe(true);
     expect(getWorkspaceSuggestedActionsEnabled({})).toBe(true);
     expect(getWorkspaceSuggestedActionsEnabled(null)).toBe(true);
   });

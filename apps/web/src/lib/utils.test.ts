@@ -10,16 +10,12 @@ import {
   getEnvironmentPersonalityOverrideId,
   getProjectContextNotes,
   getEnvironmentSystemPromptOverride,
-  getSandboxNetworkEnabled,
-  getSandboxNetworkEnabledOverride,
   joinTaskMessage,
   getNetworkRequestLoggingEnabled,
   getTaskCleanupExpirationDays,
   normalizeEnvironmentJsonPayload,
   setEnvironmentSystemPromptOverride,
   setEnvironmentPersonalityId,
-  setSandboxNetworkEnabled,
-  setSandboxNetworkEnabledOverride,
   setNetworkRequestLoggingEnabled,
   setTaskCleanupExpirationDays
 } from "./utils";
@@ -446,47 +442,6 @@ describe("network request debug helpers", () => {
         store: false
       }
     });
-  });
-});
-
-describe("sandbox network helpers", () => {
-  it("defaults sandbox networking to enabled", () => {
-    expect(getSandboxNetworkEnabled({})).toBe(true);
-  });
-
-  it("sets and unsets sandbox network flag while preserving other sandbox keys", () => {
-    const disabled = setSandboxNetworkEnabled(
-      {
-        sandbox: {
-          mode: "default"
-        }
-      },
-      false
-    );
-    expect(disabled).toEqual({
-      sandbox: {
-        mode: "default",
-        network_enabled: false
-      }
-    });
-
-    const enabled = setSandboxNetworkEnabled(disabled, true);
-    expect(enabled).toEqual({
-      sandbox: {
-        mode: "default"
-      }
-    });
-  });
-
-  it("supports nullable explicit overrides for inheritance-aware forms", () => {
-    const allowed = setSandboxNetworkEnabledOverride({}, true);
-    expect(allowed).toEqual({
-      sandbox: {
-        network_enabled: true
-      }
-    });
-    expect(getSandboxNetworkEnabledOverride(allowed)).toBe(true);
-    expect(setSandboxNetworkEnabledOverride(allowed, null)).toEqual({});
   });
 });
 

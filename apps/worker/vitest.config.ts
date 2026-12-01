@@ -10,6 +10,8 @@ export default defineConfig({
     alias: [{ find: /^@meowbert\/run-executor\/(.*)$/, replacement: `${runExecutorSrc}/$1.ts` }]
   },
   test: {
+    // Worker threads start faster than forked processes; no test needs its own process.
+    pool: "threads",
     maxWorkers: "50%",
     exclude: [...configDefaults.exclude, "dist/**"]
   }

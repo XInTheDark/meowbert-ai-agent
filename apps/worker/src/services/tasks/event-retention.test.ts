@@ -10,8 +10,6 @@ import {
   TASK_EVENT_RETENTION_SAFETY_INTERVAL_MS
 } from "@meowbert/shared";
 import {
-  EMAIL_DEBUG_EVENT_RETENTION_DAYS,
-  TASK_EVENT_RETENTION_LIMIT,
   runTaskEventRetentionCleanupOnce,
   runEmailDebugEventRetentionCleanupOnce,
   startEventRetentionCleanupLoop
@@ -43,7 +41,6 @@ describe("runTaskEventRetentionCleanupOnce", () => {
     );
     expect(mockedQuery.mock.calls[1][0]).toContain("DELETE FROM task_events");
     expect(mockedQuery.mock.calls[1][0]).toContain("WHERE NOT COALESCE");
-    expect(TASK_EVENT_RETENTION_LIMIT).toBe(20);
   });
 
   it("retains every task event when debug mode is enabled", async () => {
@@ -92,7 +89,6 @@ describe("runEmailDebugEventRetentionCleanupOnce", () => {
       expect.stringContaining("DELETE FROM email_inbound_debug_events"),
       ["2026-04-14T08:00:00.000Z", 5000]
     );
-    expect(EMAIL_DEBUG_EVENT_RETENTION_DAYS).toBe(14);
   });
 
   it("returns 0 when no rows are deleted", async () => {

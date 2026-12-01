@@ -1,4 +1,5 @@
 import { execFile as execFileCallback } from "node:child_process";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,12 +9,21 @@ import { resolveSafeOutputPath, writeSafeOutputFile } from "./persistent-shell-o
 import { persistentShellTestUtils } from "./persistent-shell-sessions.js";
 
 const execFile = promisify(execFileCallback);
+const supervisorDir = path.resolve(process.cwd(), "../sandbox-runtime/scripts/persistent_shell");
+// Each supervisor test mostly waits on real processes, so they run side by side.
+const supervisorTests = Array.from(
+  readFileSync(path.join(supervisorDir, "test_runtime.py"), "utf8").matchAll(/^ {4}def (test_\w+)\(/gm),
+  (match) => match[1]
+);
 
 describe("persistent shell sessions", () => {
-  it("supports interactive processes and reconnecting clients in the bundled supervisor", async () => {
-    await execFile("python3", ["-m", "unittest", "discover", "-s",
-      path.resolve(process.cwd(), "../sandbox-runtime/scripts/persistent_shell"), "-p", "test_*.py"],
-      { timeout: 60_000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  it("finds the bundled supervisor tests", () => {
+    expect(supervisorTests.length).toBeGreaterThan(0);
+  });
+
+  it.concurrent.each(supervisorTests)("passes the bundled supervisor test %s", async (name) => {
+    await execFile("python3", ["-m", "unittest", `test_runtime.RuntimeTests.${name}`],
+      { cwd: supervisorDir, timeout: 60_000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   }, 65_000);
 
   it("provides the normal shell environment for a project-root session", () => {

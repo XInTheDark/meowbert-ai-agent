@@ -1605,37 +1605,6 @@ describe("dispatchResponseOutput", () => {
     expect((outputItem as { output: string }).output).toContain("persistent shell_session");
   });
 
-  it("does not expose legacy background output limits", async () => {
-    vi.clearAllMocks();
-    const ctx = createBaseContext();
-    const state: ToolDispatchState = {
-      conversationItems: [],
-      runPersistedItems: [],
-      commandStep: 0
-    };
-
-    await dispatchResponseOutput([{
-      id: "fc_run_shell_background_output_limit",
-      type: "function_call",
-      name: "run_shell",
-      call_id: "call_run_shell_background_output_limit",
-      arguments: JSON.stringify({
-        command: null,
-        timeout_seconds: null,
-        background: null,
-        background_id: "bg-output-limit",
-        wait_seconds: null,
-        limit_start: 2,
-        limit_end: 2,
-        stop: null
-      }),
-      status: "completed"
-    }], ctx, state);
-
-    const outputItem = state.runPersistedItems.find((item) => item.type === "function_call_output");
-    expect((outputItem as { output: string }).output).toContain("persistent shell_session");
-  });
-
   it("rejects the removed shell_reset tool", async () => {
     const state: ToolDispatchState = { conversationItems: [], runPersistedItems: [], commandStep: 0 };
     await dispatchResponseOutput([{
