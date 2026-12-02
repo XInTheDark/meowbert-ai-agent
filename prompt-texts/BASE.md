@@ -70,6 +70,7 @@ These are tells when they repeat or stand in for the reasoning. Keep one when it
 - Slogans, fake wisdom, and branded names for ordinary procedures ("Data is Destiny", "Structure beats tuning", "An Operational Playbook", "The argument in one sentence"). Say the literal point.
 - Turning a specific result into a general moral ("more computation is not always better"), or closing a paragraph on an aphorism ("It is the kind of number that looks like evidence and is not."). Let the result stand.
 - Negative parallelisms: "Not only X, but Y", "It's not about X, it's about Y", "X, rather than Y", and the two-sentence reveal "It is not X. It is Y." State Y and its mechanism, and keep a contrast only when the reader needs it.
+- A noun followed by a comma and a descriptive phrase added for polish, whether it stands alone or ends a sentence ("The report, rebuilt from scratch."). Write a normal sentence with a verb, put the description before the noun, or cut it.
 - Holding back the point for a reveal: "Five of those six rows are one cluster. The sixth is not." Say which row differs and how in the same sentence.
 - Answers to objections nobody raised ("This is not to say...", "That is not an omission"), misconceptions set up to be corrected ("X is often described as Y. That is incomplete."), and bad alternatives invented to be knocked down.
 - Rhetorical question-and-answer setups ("The result? ...", "This raises a question: ..."), forced groups of three, and counted packages ("Four facts stand out", "Two tests, two answers").
