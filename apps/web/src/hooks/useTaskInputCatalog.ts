@@ -16,7 +16,16 @@ interface TaskInputCatalog {
   attachableSources: WorkspaceSourceSummary[];
   defaultAgentId: string | null;
   modelSliderAgentIds?: string[];
+  // The platform's model routers, offered as the Agent Swarm lane router.
+  modelRouterIds: string[];
 }
+
+type AgentCatalogResponse = {
+  agents: AgentSummary[];
+  defaultAgentId: string | null;
+  modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
+};
 
 export function useTaskInputCatalog(api: ApiClient | null, workspaceId: string | null, isSuperAdmin = false): TaskInputCatalog {
   const [availableAgents, setAvailableAgents] = useState<AgentSummary[]>([]);
@@ -24,6 +33,7 @@ export function useTaskInputCatalog(api: ApiClient | null, workspaceId: string |
   const [availableSources, setAvailableSources] = useState<WorkspaceSourceSummary[]>([]);
   const [defaultAgentId, setDefaultAgentId] = useState<string | null>(null);
   const [modelSliderAgentIds, setModelSliderAgentIds] = useState<string[] | undefined>(undefined);
+  const [modelRouterIds, setModelRouterIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!api) {
@@ -46,31 +56,25 @@ export function useTaskInputCatalog(api: ApiClient | null, workspaceId: string |
       setAvailableAgents([]);
       setDefaultAgentId(null);
       setModelSliderAgentIds(undefined);
+      setModelRouterIds([]);
       return;
     }
 
     const agentsPath = workspaceId ? `/api/agents?workspaceId=${encodeURIComponent(workspaceId)}` : "/api/agents";
-    const snapshot = api.cachedGet?.<{ agents: AgentSummary[]; defaultAgentId: string | null; modelSliderAgentIds?: string[] }>(
-      agentsPath,
-      { ttlMs: API_CACHE_TTLS.catalog }
-    );
+    const applyCatalog = (catalog: AgentCatalogResponse) => {
+      setAvailableAgents(catalog.agents);
+      setDefaultAgentId(catalog.defaultAgentId);
+      setModelSliderAgentIds(isSuperAdmin ? catalog.modelSliderAgentIds : undefined);
+      setModelRouterIds(catalog.modelRouterIds ?? []);
+    };
+    const snapshot = api.cachedGet?.<AgentCatalogResponse>(agentsPath, { ttlMs: API_CACHE_TTLS.catalog });
     if (snapshot?.data) {
-      setAvailableAgents(snapshot.data.agents);
-      setDefaultAgentId(snapshot.data.defaultAgentId);
-      setModelSliderAgentIds(isSuperAdmin ? snapshot.data.modelSliderAgentIds : undefined);
+      applyCatalog(snapshot.data);
     }
 
-    void (snapshot?.promise ?? api.get<{ agents: AgentSummary[]; defaultAgentId: string | null; modelSliderAgentIds?: string[] }>(agentsPath))
-      .then((response) => {
-        setAvailableAgents(response.agents);
-        setDefaultAgentId(response.defaultAgentId);
-        setModelSliderAgentIds(isSuperAdmin ? response.modelSliderAgentIds : undefined);
-      })
-      .catch(() => {
-        setAvailableAgents([]);
-        setDefaultAgentId(null);
-        setModelSliderAgentIds(undefined);
-      });
+    void (snapshot?.promise ?? api.get<AgentCatalogResponse>(agentsPath))
+      .then(applyCatalog)
+      .catch(() => applyCatalog({ agents: [], defaultAgentId: null }));
   }, [api, isSuperAdmin, workspaceId]);
 
   useEffect(() => {
@@ -101,6 +105,7 @@ export function useTaskInputCatalog(api: ApiClient | null, workspaceId: string |
     availableSources,
     attachableSources,
     defaultAgentId,
-    modelSliderAgentIds
+    modelSliderAgentIds,
+    modelRouterIds
   };
 }

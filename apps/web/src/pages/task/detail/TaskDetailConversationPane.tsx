@@ -112,6 +112,7 @@ interface TaskDetailConversationPaneProps {
   selectedAgentId: string | null;
   defaultAgentId: string | null;
   modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
   onAgentChange: (agentId: string | null) => void;
   masterTaskAgentPicker?: MasterTaskAgentPicker;
   onSourceSetupRequested?: (source: WorkspaceSourceSummary) => void;
@@ -364,6 +365,7 @@ export function TaskDetailConversationPane(props: TaskDetailConversationPaneProp
                 selectedAgentId={props.selectedAgentId}
                 defaultAgentId={props.defaultAgentId}
                 modelSliderAgentIds={props.modelSliderAgentIds}
+                modelRouterIds={props.modelRouterIds}
                 onAgentChange={props.onAgentChange}
                 masterTaskAgentPicker={props.masterTaskAgentPicker}
                 onSourceSetupRequested={props.onSourceSetupRequested}

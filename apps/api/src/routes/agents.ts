@@ -14,14 +14,12 @@ import { assertWorkspaceMember } from "../services/workspaces/workspace-access.j
 import { loadWorkspaceDefaultAgentId } from "../services/workspaces/workspace-default-agent.js";
 
 // The swarm defaults the composer prefills when a swarm preset is selected. Budget figures are sent
-// even while budgets are off, so switching budgets on shows the preset's numbers. The platform's
-// routers are listed so the composer can offer a router only when there is one.
-function buildSwarmAgentSummary(preset: PlatformAgentPreset, routerOptions: string[]) {
+// even while budgets are off, so switching budgets on shows the preset's numbers.
+function buildSwarmAgentSummary(preset: PlatformAgentPreset) {
   return {
     leaderAgentId: preset.leaderAgentId ?? null,
     routerId: preset.routerId ?? null,
     spawnEffort: preset.spawnEffort ?? DEFAULT_AGENT_SWARM_SPAWN_EFFORT,
-    routerOptions,
     budgetsEnabled: preset.budgetsEnabled === true,
     tokenBudget: preset.tokenBudget ?? null,
     timeBudgetMinutes: preset.timeBudgetMinutes ?? null,
@@ -50,7 +48,7 @@ export const agentRoutes: FastifyPluginAsync = async (fastify) => {
         name: preset.name,
         description: preset.description,
         mode,
-        ...(mode === "agent_swarm" ? { swarm: buildSwarmAgentSummary(preset, modelRouterIds ?? []) } : {})
+        ...(mode === "agent_swarm" ? { swarm: buildSwarmAgentSummary(preset) } : {})
       };
     });
 
@@ -59,6 +57,9 @@ export const agentRoutes: FastifyPluginAsync = async (fastify) => {
       agents,
       defaultAgentId: resolveWorkspaceDefaultAgentId(pickerPresets, workspaceDefaultAgentId),
       platformDefaultAgentId: resolveDefaultPlatformAgentId(pickerPresets),
+      // Listed on their own so the Agent Swarm form can offer a lane router even when no swarm
+      // preset is in the picker (Agent Swarm can be switched on from the task type menu).
+      modelRouterIds: modelRouterIds ?? [],
       ...(actorIsSuperAdmin ? { modelSliderAgentIds } : {})
     };
   });

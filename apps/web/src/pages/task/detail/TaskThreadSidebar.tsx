@@ -318,6 +318,7 @@ function ThreadComposerPanel(props: {
   availableAgents: Array<{ id: string; name: string; description: string }>;
   defaultAgentId: string | null;
   modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
   selectedAgentId: string | null;
   showAgentSwitcher: boolean;
   submitWithShiftEnter: boolean;
@@ -543,6 +544,7 @@ function ThreadComposerPanel(props: {
           selectedAgentId={selectedAgentId}
           defaultAgentId={props.defaultAgentId}
           modelSliderAgentIds={props.modelSliderAgentIds}
+          modelRouterIds={props.modelRouterIds}
           onAgentChange={setSelectedAgentId}
           onSourceSetupRequested={props.onSourceSetupRequested}
           onOpenSourceFiles={(source) => setSelectedSource(source)}
@@ -592,6 +594,7 @@ function ThreadConversationPanel(props: {
   availableAgents: Array<{ id: string; name: string; description: string }>;
   defaultAgentId: string | null;
   modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
   selectedAgentId: string | null;
   showAgentSwitcher: boolean;
   enableThreadSelectionPopup: boolean;
@@ -1053,6 +1056,7 @@ function ThreadConversationPanel(props: {
               selectedAgentId={effectiveSelectedAgentId}
               defaultAgentId={props.defaultAgentId}
               modelSliderAgentIds={props.modelSliderAgentIds}
+              modelRouterIds={props.modelRouterIds}
               onAgentChange={handleAgentChange}
               onSourceSetupRequested={props.onSourceSetupRequested}
               onOpenSourceFiles={(source) => setSelectedSource(source)}
@@ -1095,6 +1099,7 @@ export function TaskThreadSidebar(props: {
   availableAgents: Array<{ id: string; name: string; description: string }>;
   defaultAgentId: string | null;
   modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
   selectedAgentId: string | null;
   showAgentSwitcher: boolean;
   enableThreadSelectionPopup: boolean;
@@ -1154,6 +1159,7 @@ export function TaskThreadSidebar(props: {
           availableAgents={props.availableAgents}
           defaultAgentId={props.defaultAgentId}
           modelSliderAgentIds={props.modelSliderAgentIds}
+          modelRouterIds={props.modelRouterIds}
           selectedAgentId={props.selectedAgentId}
           showAgentSwitcher={props.showAgentSwitcher}
           submitWithShiftEnter={props.submitWithShiftEnter}
@@ -1182,6 +1188,7 @@ export function TaskThreadSidebar(props: {
           availableAgents={props.availableAgents}
           defaultAgentId={props.defaultAgentId}
           modelSliderAgentIds={props.modelSliderAgentIds}
+          modelRouterIds={props.modelRouterIds}
           selectedAgentId={props.selectedAgentId}
           showAgentSwitcher={props.showAgentSwitcher}
           enableThreadSelectionPopup={props.enableThreadSelectionPopup}

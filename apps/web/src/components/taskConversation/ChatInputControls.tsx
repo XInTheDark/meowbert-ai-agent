@@ -44,6 +44,7 @@ interface ChatInputControlsProps {
   selectedAgentId?: string | null;
   defaultAgentId?: string | null;
   modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
   onAgentChange?: (agentId: string) => void;
   masterTaskAgentPicker?: MasterTaskAgentPicker;
   shouldShowAgentSwitcher: boolean;
@@ -135,6 +136,7 @@ export function ChatInputControls(props: ChatInputControlsProps) {
             availableAgents={props.availableAgents}
             selectedAgentId={props.selectedAgentId}
             defaultAgentId={props.defaultAgentId}
+            modelRouterIds={props.modelRouterIds}
             popoverPlacement={props.popoverPlacement}
           />
         ) : null}

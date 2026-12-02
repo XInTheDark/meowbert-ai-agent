@@ -54,6 +54,7 @@ interface ChatInputProps {
   selectedAgentId?: string | null;
   defaultAgentId?: string | null;
   modelSliderAgentIds?: string[];
+  modelRouterIds?: string[];
   onAgentChange?: (agentId: string) => void;
   masterTaskAgentPicker?: MasterTaskAgentPicker;
   onSourceSetupRequested?: (source: WorkspaceSourceSummary) => void;
@@ -187,6 +188,7 @@ export function ChatInput({
   selectedAgentId,
   defaultAgentId,
   modelSliderAgentIds,
+  modelRouterIds,
   onAgentChange,
   masterTaskAgentPicker,
   onSourceSetupRequested,
@@ -431,6 +433,7 @@ export function ChatInput({
         selectedAgentId={selectedAgentId}
         defaultAgentId={defaultAgentId}
         modelSliderAgentIds={modelSliderAgentIds}
+        modelRouterIds={modelRouterIds}
         onAgentChange={onAgentChange}
         masterTaskAgentPicker={masterTaskAgentPicker}
         shouldShowAgentSwitcher={shouldShowAgentSwitcher}

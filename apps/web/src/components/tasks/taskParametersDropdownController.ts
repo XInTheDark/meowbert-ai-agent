@@ -47,6 +47,8 @@ export interface TaskParametersDropdownProps {
   availableAgents?: AgentSummary[];
   selectedAgentId?: string | null;
   defaultAgentId?: string | null;
+  // The platform's model routers, offered as the Agent Swarm lane router.
+  modelRouterIds?: string[];
   popoverPlacement?: ChatToolsPopoverPlacement;
 }
 
@@ -119,14 +121,6 @@ function buildWorkflowSummary(config: TaskWorkflowComposerConfig | undefined): s
     normalizeAgentSwarmTimeBudgetMinutes(config.timeBudgetMinutes)
   ].flatMap((value, index) => value === null ? [] : [index === 0 ? `${formatTokenBudgetCompact(value)} tokens` : `${value}m`]);
   return `Agent Swarm · ${budgetParts.join(" · ")}`;
-}
-
-// The platform's model routers, which a swarm can pick lane models from. Every swarm preset carries
-// the same list, so any of them will do when the task's own preset is not in the picker.
-function resolveSwarmRouterOptions(props: TaskParametersDropdownProps): string[] {
-  const agents = props.availableAgents ?? [];
-  const selected = agents.find((agent) => agent.id === props.selectedAgentId)?.swarm;
-  return selected?.routerOptions ?? agents.find((agent) => agent.swarm)?.swarm?.routerOptions ?? [];
 }
 
 // Returns an error message for an invalid swarm budget, or null when the value can be applied.
@@ -478,7 +472,7 @@ export function useTaskParametersDropdown(props: TaskParametersDropdownProps) {
     canEditWorkflow: typeof props.onWorkflowChange === "function" && Boolean(props.workflowConfig),
     showScheduleControls: true,
     applySwarmUpdate,
-    swarmRouterOptions: resolveSwarmRouterOptions(props),
+    swarmRouterOptions: props.modelRouterIds ?? [],
     applySwarmAdvanced(next: AgentSwarmAdvancedDraft) {
       const parsed = parseAgentSwarmAdvancedDraft(next);
       if (parsed.error !== null) {

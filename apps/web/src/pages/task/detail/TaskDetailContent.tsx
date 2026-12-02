@@ -345,6 +345,7 @@ function TaskConversationMain({ model }: ModelProps) {
         selectedAgentId={model.composer.selectedAgentId}
         defaultAgentId={model.context.catalog.defaultAgentId}
         modelSliderAgentIds={model.context.catalog.modelSliderAgentIds}
+        modelRouterIds={model.context.catalog.modelRouterIds}
         onAgentChange={model.composer.handleAgentChange}
         masterTaskAgentPicker={task.is_project_master ? {
           selectedAgentId: model.composer.selectedMasterTaskAgentId,
@@ -437,6 +438,7 @@ function TaskThreadsSidebar({ model }: ModelProps) {
       availableAgents={model.context.catalog.availableAgents}
       defaultAgentId={model.context.catalog.defaultAgentId}
       modelSliderAgentIds={model.context.catalog.modelSliderAgentIds}
+      modelRouterIds={model.context.catalog.modelRouterIds}
       selectedAgentId={model.composer.selectedAgentId}
       showAgentSwitcher={canSelectTaskModel(model.context.workspace.user)}
       enableThreadSelectionPopup={model.context.taskUiPreferences.enableThreadsPopup}

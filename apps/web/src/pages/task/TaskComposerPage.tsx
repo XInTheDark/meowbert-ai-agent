@@ -101,7 +101,8 @@ export function TaskComposerPage() {
     availableSources,
     attachableSources,
     defaultAgentId,
-    modelSliderAgentIds
+    modelSliderAgentIds,
+    modelRouterIds
   } = useTaskInputCatalog(api, activeWorkspaceId, user?.is_super_admin === true);
   const fileHost = normalizeWorkspaceFileHost(workspaces?.find((workspace) => workspace.id === activeWorkspaceId)?.fileHost);
   const fileFeatures = workspaceFileFeatures(fileHost);
@@ -580,6 +581,7 @@ export function TaskComposerPage() {
             selectedAgentId={selectedAgentId}
             defaultAgentId={defaultAgentId}
             modelSliderAgentIds={modelSliderAgentIds}
+            modelRouterIds={modelRouterIds}
             onAgentChange={(nextAgentId) => {
               updateDraft((current) => {
                 const workflow = resolveWorkflowForAgentChange({

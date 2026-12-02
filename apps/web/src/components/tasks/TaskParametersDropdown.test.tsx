@@ -238,12 +238,10 @@ describe("TaskParametersDropdown", () => {
     });
   });
 
+  // No swarm preset is in the picker here: Agent Swarm is switched on from the task type menu, and the
+  // router list still has to reach the form.
   it("offers the platform's routers and applies an advanced lane limit for an Agent Swarm", async () => {
     const onWorkflowChange = vi.fn();
-    const swarm = {
-      leaderAgentId: "luna", routerId: null, routerOptions: ["router-v1"], spawnEffort: 3, budgetsEnabled: false,
-      tokenBudget: null, timeBudgetMinutes: null, advanced: DEFAULT_AGENT_SWARM_ADVANCED_SETTINGS
-    };
     await act(async () => {
       root.render(
         <TaskParametersDropdown
@@ -253,8 +251,9 @@ describe("TaskParametersDropdown", () => {
           workflowConfig={{ type: "agent_swarm", routerId: null, budgetsEnabled: false, tokenBudget: null,
             advanced: DEFAULT_AGENT_SWARM_ADVANCED_SETTINGS }}
           onWorkflowChange={onWorkflowChange}
-          availableAgents={[{ id: "research", name: "Research", description: "", mode: "agent_swarm", swarm }]}
-          selectedAgentId="research"
+          availableAgents={[{ id: "luna", name: "Luna", description: "", mode: "standard" }]}
+          selectedAgentId="luna"
+          modelRouterIds={["router-v1"]}
         />
       );
     });

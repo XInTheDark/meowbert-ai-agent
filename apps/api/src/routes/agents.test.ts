@@ -68,7 +68,8 @@ describe("agentRoutes", () => {
     expect(response.json()).toEqual({
       agents: [{ id: "visible", name: "Visible", description: "Visible preset", mode: "standard" }],
       defaultAgentId: "visible",
-      platformDefaultAgentId: "visible"
+      platformDefaultAgentId: "visible",
+      modelRouterIds: []
     });
 
     await app.close();
@@ -112,6 +113,7 @@ describe("agentRoutes", () => {
       ],
       defaultAgentId: "default",
       platformDefaultAgentId: "default",
+      modelRouterIds: [],
       modelSliderAgentIds: ["deep", "default"]
     });
 
@@ -145,7 +147,6 @@ describe("agentRoutes", () => {
       swarm: {
         leaderAgentId: "luna-xhigh",
         routerId: null,
-        routerOptions: ["router-v1"],
         spawnEffort: 3,
         budgetsEnabled: false,
         tokenBudget: 20_000_000,
@@ -153,6 +154,32 @@ describe("agentRoutes", () => {
         advanced: { ...DEFAULT_AGENT_SWARM_ADVANCED_SETTINGS, maxDepth: 1 }
       }
     });
+    await app.close();
+  });
+
+  it("lists the platform's routers even when no swarm preset is in the picker", async () => {
+    platformAgentsMock.getVisiblePlatformAgentsForUser.mockResolvedValue({
+      actorIsSuperAdmin: false,
+      modelSliderAgentIds: [],
+      presets: [
+        { id: "luna-xhigh", name: "Luna", description: "Luna", requiresSuperAdmin: false, payload: {} },
+        { id: "research", name: "Research", description: "Swarm", requiresSuperAdmin: false, payload: {},
+          mode: "agent_swarm", leaderAgentId: "luna-xhigh", hidden: true }
+      ],
+      defaultAgentId: "luna-xhigh",
+      modelRouterIds: ["router-v1", "router-v1-admin"]
+    });
+
+    const app = Fastify();
+    app.decorate("authenticate", async (request) => {
+      request.user = { id: "user-1", email: "user@example.com" };
+    });
+    await app.register(agentRoutes);
+
+    const response = await app.inject({ method: "GET", url: "/api/agents" });
+
+    expect(response.json().agents.some((agent: { swarm?: unknown }) => agent.swarm)).toBe(false);
+    expect(response.json().modelRouterIds).toEqual(["router-v1", "router-v1-admin"]);
     await app.close();
   });
 

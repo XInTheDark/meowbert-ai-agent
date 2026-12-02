@@ -69,7 +69,8 @@ export function QuickAgentPage(props: {
     availableSources,
     attachableSources,
     defaultAgentId,
-    modelSliderAgentIds
+    modelSliderAgentIds,
+    modelRouterIds
   } = useTaskInputCatalog(api, selectedWorkspaceId, user?.is_super_admin === true);
 
   useEffect(() => platform.onQuickAgentActivated(() => setFocusToken((current) => current + 1)), [platform]);
@@ -477,6 +478,7 @@ export function QuickAgentPage(props: {
               selectedAgentId={selectedAgentId}
               defaultAgentId={defaultAgentId}
               modelSliderAgentIds={modelSliderAgentIds}
+              modelRouterIds={modelRouterIds}
               onAgentChange={setSelectedAgentId}
               onSourceSetupRequested={() => {
                 if (!selectedWorkspaceId) {
