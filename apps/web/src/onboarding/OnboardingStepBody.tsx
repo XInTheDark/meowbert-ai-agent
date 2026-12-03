@@ -18,7 +18,7 @@ export function OnboardingStepBody(props: {
   return (
     <div style={{ display: "grid", gap: "0.6rem", maxWidth: "350px" }}>
       <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.82rem" }}>
-        {sectionTitle} · Step {props.stepIndex + 1} of {props.steps.length}
+        {sectionTitle}, step {props.stepIndex + 1} of {props.steps.length}
       </p>
       <p style={{ margin: 0, fontSize: "0.92rem", lineHeight: 1.5 }}>{step.summary}</p>
       <OnboardingChecklist steps={props.steps} currentIndex={props.stepIndex} maxHeight="160px" />

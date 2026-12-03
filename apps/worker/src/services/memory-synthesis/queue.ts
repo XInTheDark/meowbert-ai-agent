@@ -24,7 +24,7 @@ export async function claimNextMemorySynthesisRequest(input?: { workspaceId: str
     );
     if (!workspace.rows[0]) return null;
     const result = await client.query<SynthesisRequestRow>(
-      `SELECT id, workspace_id, environment_id, initiator_user_id, source_through_at
+      `SELECT id, workspace_id, environment_id, initiator_user_id, source_through_at::text AS source_through_at
          FROM memory_synthesis_requests
         WHERE workspace_id = $1 AND status = 'queued'
           AND NOT EXISTS (SELECT 1 FROM memory_synthesis_requests running WHERE running.workspace_id = $1 AND running.status = 'running')

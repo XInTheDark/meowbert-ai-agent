@@ -465,7 +465,7 @@ describe("TaskDetailPage", () => {
     expect(
       (lastConversationPaneProps?.buildInlineArtifactUrl as ((relativePath: string) => string | null))("reports/summary.html")
     ).toBe("https://example.test/task-1/ticket-inline/reports/summary.html");
-    expect(document.title).toBe("Route-loaded task · Route project · Meowbert AI");
+    expect(document.title).toBe("Route-loaded task - Route project - Meowbert AI");
     expect(navigateMock).not.toHaveBeenCalled();
   });
 

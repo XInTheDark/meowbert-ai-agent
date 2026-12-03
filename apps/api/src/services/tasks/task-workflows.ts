@@ -393,7 +393,7 @@ async function createLongHorizonWorkflowRecords(
         workspaceId: input.workspaceId,
         environmentId: input.environmentId,
         initiatorUserId: input.initiatorUserId,
-        title: `${workflowTitle} · Reviewer ${index + 1}`,
+        title: `${workflowTitle}, Reviewer ${index + 1}`,
         message: input.message,
         attachments: input.attachments,
         defaultTimezone: input.defaultTimezone,

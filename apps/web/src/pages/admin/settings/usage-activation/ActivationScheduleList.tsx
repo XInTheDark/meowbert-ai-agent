@@ -10,7 +10,7 @@ import { weekdayOptions } from "./ActivationRuleEditor";
 function formatRule(rule: UsageActivationRule): string {
   const days = rule.days.length === 7 ? "Every day" : weekdayOptions.filter((day) => rule.days.includes(day.value)).map((day) => day.label).join(", ");
   return rule.kind === "at" ? `${days} at ${rule.time}`
-    : `${days}, every ${rule.everyMinutes} min · ${rule.windows.map((window) => `${window.start}–${window.end}`).join(", ")}`;
+    : `${days}, every ${rule.everyMinutes} min, ${rule.windows.map((window) => `${window.start}–${window.end}`).join(", ")}`;
 }
 function utc(value: string | null): string {
   return value ? new Date(value).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "—";
@@ -62,11 +62,11 @@ export function ActivationScheduleList({
                 onClick={() => onRemove(schedule.id)}><Trash2 size={16} /></button>
             </div>
           </div>
-          <p className="activation-target">{schedule.model} · {formatTargetLabel(schedule, providers, antigravityCredentials)}</p>
+          <p className="activation-target">{schedule.model}, {formatTargetLabel(schedule, providers, antigravityCredentials)}</p>
           {schedule.rules.map((rule, index) => <p className="muted-text" key={index}>{formatRule(rule)} UTC</p>)}
           <div className="activation-results muted-text">
             <span>Next: {schedule.enabled && valid ? utc(schedule.nextRunAt) : "Paused"}</span>
-            <span>Last: {schedule.lastStatus ?? "Never run"}{schedule.lastRunAt ? ` · ${utc(schedule.lastRunAt)}` : ""}</span>
+            <span>Last: {schedule.lastStatus ?? "Never run"}{schedule.lastRunAt ? `, ${utc(schedule.lastRunAt)}` : ""}</span>
           </div>
           {schedule.lastError ? <p className={schedule.lastStatus === "failed" ? "error-text" : "muted-text"}>{schedule.lastError}</p> : null}
         </li>

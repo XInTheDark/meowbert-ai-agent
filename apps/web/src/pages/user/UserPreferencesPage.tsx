@@ -1,12 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { SettingToggle } from "../../components/settings/SettingToggle";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import {
   getTaskAssistantMessageDisplayPreferencesForUser,
   getTaskUiPreferencesForUser
 } from "../../task/taskPagePreferences";
-
-type PreferencesTab = "ui";
 
 export function UserPreferencesPage() {
   const {
@@ -22,7 +21,6 @@ export function UserPreferencesPage() {
     () => getTaskAssistantMessageDisplayPreferencesForUser(user),
     [user?.task_page_preferences]
   );
-  const [activeTab, setActiveTab] = useState<PreferencesTab>("ui");
   const [enableThreadsPopup, setEnableThreadsPopup] = useState(taskUiPreferences.enableThreadsPopup);
   const [sendWithShiftEnter, setSendWithShiftEnter] = useState(taskUiPreferences.sendWithShiftEnter);
   const [collapseLongMessages, setCollapseLongMessages] = useState(
@@ -86,99 +84,49 @@ export function UserPreferencesPage() {
     <section className="page-content settings-page">
       <article className="section-card">
         <div className="section-head">
-          <div>
-            <h3>Preferences</h3>
-            <p className="muted-text">Personal UI settings for how Meowbert behaves in your task views.</p>
-          </div>
+          <h3>Preferences</h3>
           <button className="btn ghost" onClick={() => navigate(`/app/${activeWorkspaceId}/projects`)}>
             Back to Workspace
           </button>
         </div>
 
-        <div className="tab-row" style={{ marginTop: "1rem" }}>
-          <button
-            className={`tab-btn ${activeTab === "ui" ? "active" : ""}`}
-            type="button"
-            onClick={() => setActiveTab("ui")}
-          >
-            UI
-          </button>
-        </div>
-
-        <form className="stack-form" onSubmit={savePreferences} style={{ marginTop: "1rem" }}>
-          {activeTab === "ui" ? (
-            <div className="stack-form">
-              <label style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
-                <input
-                  type="checkbox"
-                  checked={enableThreadsPopup}
-                  onChange={(event) => setEnableThreadsPopup(event.target.checked)}
-                  disabled={isSaving}
-                  style={{ marginTop: "0.2rem" }}
-                />
-                <div>
-                  <strong>Enable selection actions</strong>
-                  <p className="hint-text" style={{ marginTop: "0.3rem" }}>
-                    Shows quote and thread actions when you select text inside an assistant reply.
-                  </p>
-                </div>
-              </label>
-
-              <label style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
-                <input
-                  type="checkbox"
-                  checked={sendWithShiftEnter}
-                  onChange={(event) => setSendWithShiftEnter(event.target.checked)}
-                  disabled={isSaving}
-                  style={{ marginTop: "0.2rem" }}
-                />
-                <div>
-                  <strong>Require Cmd/Ctrl+Enter to send</strong>
-                  <p className="hint-text" style={{ marginTop: "0.3rem" }}>
-                    Plain <kbd>Enter</kbd> inserts a newline. Use <kbd>Cmd</kbd> + <kbd>Enter</kbd> on macOS or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> on Windows/Linux to send.
-                  </p>
-                </div>
-              </label>
-
-              <label style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
-                <input
-                  type="checkbox"
-                  checked={collapseLongMessages}
-                  onChange={(event) => setCollapseLongMessages(event.target.checked)}
-                  disabled={isSaving}
-                  style={{ marginTop: "0.2rem" }}
-                />
-                <div>
-                  <strong>Collapse long messages</strong>
-                  <p className="hint-text" style={{ marginTop: "0.3rem" }}>
-                    Long user and assistant messages start shortened, with a <em>Read more</em> control to expand them.
-                  </p>
-                </div>
-              </label>
-
-              <label style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
-                <input
-                  type="checkbox"
-                  checked={showThoughts}
-                  onChange={(event) => setShowThoughts(event.target.checked)}
-                  disabled={isSaving}
-                  style={{ marginTop: "0.2rem" }}
-                />
-                <div>
-                  <strong>Show thoughts</strong>
-                  <p className="hint-text" style={{ marginTop: "0.3rem" }}>
-                    Displays reasoning summaries returned by the Responses API, plus the live thinking indicator while a task is running.
-                  </p>
-                </div>
-              </label>
-            </div>
-          ) : null}
+        <form className="stack-form" onSubmit={savePreferences}>
+          <div className="setting-toggle-list">
+            <SettingToggle
+              label="Selection actions"
+              description="Shows quote and thread actions when you select text inside an assistant reply."
+              checked={enableThreadsPopup}
+              disabled={isSaving}
+              onChange={setEnableThreadsPopup}
+            />
+            <SettingToggle
+              label="Send with Cmd/Ctrl+Enter"
+              description={<>Plain <kbd>Enter</kbd> then inserts a newline.</>}
+              checked={sendWithShiftEnter}
+              disabled={isSaving}
+              onChange={setSendWithShiftEnter}
+            />
+            <SettingToggle
+              label="Collapse long messages"
+              description="Long messages start shortened, with a Read more control to expand them."
+              checked={collapseLongMessages}
+              disabled={isSaving}
+              onChange={setCollapseLongMessages}
+            />
+            <SettingToggle
+              label="Show thoughts"
+              description="Shows reasoning summaries, and the live thinking indicator while a task is running."
+              checked={showThoughts}
+              disabled={isSaving}
+              onChange={setShowThoughts}
+            />
+          </div>
 
           {error ? <p className="error-text">{error}</p> : null}
 
           <div className="row-actions" style={{ justifyContent: "flex-end" }}>
             <button className="btn primary" type="submit" disabled={isSaving}>
-              {isSaving ? "Saving..." : "Save Preferences"}
+              {isSaving ? "Saving…" : "Save"}
             </button>
           </div>
         </form>

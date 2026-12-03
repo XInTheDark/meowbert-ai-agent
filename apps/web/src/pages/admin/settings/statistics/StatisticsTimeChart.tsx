@@ -69,10 +69,10 @@ function ChartTooltip(props: {
         {labelForMetric(props.metric)}: {formatMetricValue(valueForMetric(props.row, props.metric), props.metric, false)}
       </span>
       <small>
-        {formatNumber(props.row.inputTokens)} in · {formatNumber(props.row.cachedInputTokens)} cached · {formatNumber(props.row.outputTokens)} out
+        {formatNumber(props.row.inputTokens)} in, {formatNumber(props.row.cachedInputTokens)} cached, {formatNumber(props.row.outputTokens)} out
       </small>
       <small>
-        {formatNumber(props.row.weightedTokens)} weighted · {formatRatioPercent(computeCacheHitRate(props.row))} cache hit · {formatNumber(props.row.requestCount)} req
+        {formatNumber(props.row.weightedTokens)} weighted, {formatRatioPercent(computeCacheHitRate(props.row))} cache hit, {formatNumber(props.row.requestCount)} req
       </small>
     </div>
   );

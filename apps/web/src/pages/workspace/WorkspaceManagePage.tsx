@@ -76,7 +76,6 @@ export function WorkspaceManagePage({ token, setFlash }: WorkspaceManagePageProp
       <div className="workspace-manage-header">
         <div>
           <h2>Workspaces</h2>
-          <p className="muted-text">Switch, sort out access, and keep shared work areas tidy.</p>
         </div>
         <form className="workspace-create-inline" onSubmit={(event) => void handleCreate(event)}>
           <input

@@ -20,7 +20,7 @@ export function LocalExecutionPreferences() {
       <div className="desktop-execution-status" data-state={runIssues.length ? "error" : status?.state ?? "starting"}>
         <span className="desktop-preferences-status-dot" />
         <div role="status">
-          <strong>{runIssues.length ? "Task startup needs attention" : status?.state === "running" ? "Ready for local tasks" : status?.state === "error" ? (status.hostReady && !status.sandboxReady ? "Host ready · Sandbox needs attention" : "Local execution needs attention") : status?.state === "checking" ? "Checking for updates…" : status?.state === "downloading" ? "Downloading sandbox…" : status?.state === "disabled" ? "Local execution is off" : "Connecting…"}</strong>
+          <strong>{runIssues.length ? "Task startup needs attention" : status?.state === "running" ? "Ready for local tasks" : status?.state === "error" ? (status.hostReady && !status.sandboxReady ? "Host ready, sandbox needs attention" : "Local execution needs attention") : status?.state === "checking" ? "Checking for updates…" : status?.state === "downloading" ? "Downloading sandbox…" : status?.state === "disabled" ? "Local execution is off" : "Connecting…"}</strong>
           {runIssues.length ? runIssues.map((issue) => <p key={issue.taskId}>{issue.message}</p>)
             : status?.message ? <p>{status.message}</p> : null}
         </div>

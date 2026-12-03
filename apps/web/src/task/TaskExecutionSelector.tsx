@@ -45,7 +45,7 @@ export function TaskExecutionSelector(props: {
           {selectedDeviceId && !devices.some((device) => device.id === selectedDeviceId) ? (
             <option value={selectedDeviceId}>Local (unavailable)</option>
           ) : null}
-          {devices.map((device) => <option key={device.id} value={device.id}>Local · {device.name}</option>)}
+          {devices.map((device) => <option key={device.id} value={device.id}>{device.name} (local)</option>)}
         </select>
       ) : null}
       {props.target.kind === "local" ? (

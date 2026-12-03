@@ -107,7 +107,7 @@ function CompactionMessageBubble(props: {
           : "");
   const branchSwitcher = renderBranchSwitcher?.(message);
   const compactionTitle = backend === "native" ? "Context carried forward" : "Conversation summary saved";
-  const compactionMetaLabel = `${trigger} · ${backend}`;
+  const compactionMetaLabel = `${trigger}, ${backend}`;
 
   return (
     <div key={message.id} className="chat-bubble system compaction-message" data-message-id={message.id}>
@@ -117,7 +117,7 @@ function CompactionMessageBubble(props: {
             <span className="compaction-marker" aria-hidden="true" />
             <div className="compaction-copy">
               <strong>{compactionTitle}</strong>
-              <span>{compactionMetaLabel} · {formatRelative(message.created_at)}</span>
+              <span>{compactionMetaLabel}, {formatRelative(message.created_at)}</span>
             </div>
           </div>
           {beforeTokens !== null && afterTokens !== null ? (
@@ -179,7 +179,7 @@ function ContextCheckpointMessageBubble(props: {
             <span className="compaction-marker" aria-hidden="true" />
             <div className="compaction-copy">
               <strong>{title}</strong>
-              <span>{detail} · {formatRelative(props.message.created_at)}</span>
+              <span>{detail}, {formatRelative(props.message.created_at)}</span>
             </div>
           </div>
           <button type="button" className="compaction-toggle" onClick={() => setIsDialogOpen(true)}>

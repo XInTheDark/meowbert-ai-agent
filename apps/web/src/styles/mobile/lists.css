@@ -32,17 +32,30 @@
     background: transparent;
   }
 
-  /* Selection tools fit on one quiet row above the list. */
-  .task-bulk-bar {
-    display: flex;
+  .task-command-panel .project-command-header {
+    flex-direction: row;
     align-items: center;
-    gap: var(--space-sm);
-    padding: 0.2rem 0.25rem 0.2rem 0.75rem;
   }
 
-  .task-bulk-bar .task-bulk-actions {
+  .task-command-panel .project-command-header .workbench-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
     width: auto;
     margin-left: auto;
+  }
+
+  .task-command-panel .project-command-header .workbench-actions > * {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  .task-selection-bar {
+    flex-wrap: wrap;
+  }
+
+  .task-folder-row {
+    padding-block: 0.2rem;
   }
 
   /* Row checkboxes are 2.5rem touch targets (see forms.css); the select column is widened to match. */

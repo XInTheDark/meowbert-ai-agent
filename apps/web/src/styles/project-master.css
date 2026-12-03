@@ -295,7 +295,8 @@ body.is-resizing-split iframe {
   align-items: start;
 }
 
-.project-task-pane .task-folder-row {
+.project-task-pane .task-folder-row,
+.project-task-pane .task-item:not(:hover, .is-active) {
   background: transparent;
 }
 

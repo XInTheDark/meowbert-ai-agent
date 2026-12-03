@@ -50,7 +50,7 @@ function TaskArtifactList(props: {
         const isCanvas = entry.kind === "canvas";
         const title = isCanvas ? entry.canvas.name : getArtifactName(entry.artifact.relative_path);
         const detail = isCanvas
-          ? `Canvas · ${entry.canvas.entryPath}`
+          ? `Canvas: ${entry.canvas.entryPath}`
           : entry.artifact.relative_path;
         return (
           <button
@@ -134,7 +134,7 @@ export function TaskDetailArtifactsPane(props: TaskDetailArtifactsPaneProps) {
           <div className="task-artifact-preview-title">
             <strong>{selectedCanvas?.name ?? selectedEntry?.name}</strong>
             <span className="muted-text">
-              {selectedCanvas ? `Canvas · ${selectedCanvas.entryPath}` : selectedArtifact?.relative_path}
+              {selectedCanvas ? `Canvas: ${selectedCanvas.entryPath}` : selectedArtifact?.relative_path}
             </span>
           </div>
           {selectedCanvas ? (

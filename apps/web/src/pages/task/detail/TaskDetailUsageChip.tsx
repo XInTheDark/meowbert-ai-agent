@@ -163,8 +163,8 @@ export function TaskDetailUsageChip(props: {
           {usage.cacheHitPercent !== null && usage.cachedTokens !== null ? (
             <div className="muted-text" style={{ fontSize: "0.75rem" }}>
               Cache hit {usage.cacheHitPercent}% ({formatTokenCount(usage.cachedTokens)} cached)
-              {usage.promptRevision ? ` · ${usage.promptRevision}` : ""}
-              {usage.prefixHash ? ` · ${usage.prefixHash}` : ""}
+              {usage.promptRevision ? `, ${usage.promptRevision}` : ""}
+              {usage.prefixHash ? `, ${usage.prefixHash}` : ""}
             </div>
           ) : null}
           {idleCompactionLabel ? (

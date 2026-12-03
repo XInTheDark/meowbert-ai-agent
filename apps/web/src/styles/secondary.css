@@ -1550,12 +1550,20 @@
 }
 /* Settings share one reading column while preserving wide data tables. */
 .settings-page > .section-card {
+  width: 100%;
+  max-width: 56rem;
+  margin-inline: auto;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   padding: .5rem;
   min-width: 0;
+}
+
+/* Admin tabs hold wide tables and charts, so they use the full page width. */
+.settings-page.admin-page > .section-card {
+  max-width: none;
 }
 
 .settings-page .section-head {
@@ -1582,7 +1590,7 @@
 
 .settings-page .stack-form > label:has(> input[type="checkbox"]) {
   padding: .85rem 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .settings-page .stack-form > label strong {
@@ -1602,7 +1610,7 @@
 }
 
 .settings-page form > .row-actions:last-child {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
   padding-top: 1rem;
 }
 

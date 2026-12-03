@@ -46,7 +46,7 @@ export function ActivationRuleEditor({ rule, index, removable, onChange, onRemov
 }) {
   return (
     <fieldset className="activation-rule">
-      <legend>Rule {index + 1} · UTC</legend>
+      <legend>Rule {index + 1} (UTC)</legend>
       <div className="activation-rule-head">
         <label>Frequency<select value={rule.kind} onChange={(event) => onChange(event.target.value === "at"
           ? { kind: "at", days: rule.days, time: "03:00" }

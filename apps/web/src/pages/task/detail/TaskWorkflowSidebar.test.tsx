@@ -42,7 +42,7 @@ describe("TaskWorkflowSidebar", () => {
             workflow_agent_id: "reviewer-agent-1",
             task_id: "reviewer-task-1",
             slot_index: 0,
-            title: "Long Horizon Task · Reviewer 1",
+            title: "Long Horizon Task, Reviewer 1",
             status: "running",
             updated_at: "2026-08-28T00:01:00Z"
           }

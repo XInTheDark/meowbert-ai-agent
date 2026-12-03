@@ -145,7 +145,7 @@ export function formatBridgeControlTitle(input: {
   if (input.disabledReason) return input.disabledReason;
   if (input.active && input.target.kind === "local") {
     const modeLabel = input.target.mode === "host" ? "Host" : "Sandbox";
-    return `Bridge mode: On (Local · ${modeLabel}) — click to disable`;
+    return `Bridge mode: On (local, ${modeLabel}) — click to disable`;
   }
   return "Bridge mode: Off — drive this task from an external MCP harness";
 }

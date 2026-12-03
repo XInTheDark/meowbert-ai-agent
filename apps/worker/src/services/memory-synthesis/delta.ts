@@ -26,7 +26,7 @@ function formatEntry(message: MemoryDeltaMessage): string | null {
     return null;
   }
   const author = message.role === "user" ? "User" : "Agent";
-  const heading = `## ${author} · ${new Date(message.created_at).toISOString()}${message.task_title ? ` · ${message.task_title}` : ""}`;
+  const heading = `## ${author}, ${new Date(message.created_at).toISOString()}${message.task_title ? `, ${message.task_title}` : ""}`;
   const body = text.length > MAX_DELTA_MESSAGE_CHARS
     ? `${text.slice(0, MAX_DELTA_MESSAGE_CHARS)}\n\n[Truncated]`
     : text;

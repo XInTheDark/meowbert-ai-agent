@@ -40,7 +40,7 @@ describe("Utilities scheduled usage activation", () => {
     await act(async () => root.render(<UtilitiesTab models={["model-a"]} />));
     await act(async () => (container.querySelector<HTMLButtonElement>('button[aria-label="Refresh schedules"]')!.parentElement!.querySelector("button.btn.primary") as HTMLButtonElement).click());
     expect(container.textContent).toContain("New schedule");
-    expect(container.textContent).toContain("Rule 1 · UTC");
+    expect(container.textContent).toContain("Rule 1 (UTC)");
     expect(container.querySelector(".activation-rule select")?.textContent).toContain("Every interval");
   });
 });

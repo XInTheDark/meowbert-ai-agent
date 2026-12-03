@@ -33,8 +33,8 @@ function ReindexProgress({ job }: { job: MemoryReindexJob }) {
         <strong>{STATUS_LABELS[job.status]}</strong>
         <span className="muted-text">
           {processed} / {job.totalWorkspaces} workspaces
-          {job.failedWorkspaces > 0 ? ` · ${job.failedWorkspaces} failed` : ""}
-          {` · ${job.concurrency} at a time`}
+          {job.failedWorkspaces > 0 ? `, ${job.failedWorkspaces} failed` : ""}
+          {`, ${job.concurrency} at a time`}
         </span>
       </div>
       <progress max={100} value={percent} aria-label="Re-index progress" />

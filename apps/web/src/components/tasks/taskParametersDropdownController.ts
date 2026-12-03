@@ -113,14 +113,14 @@ function buildWorkflowSummary(config: TaskWorkflowComposerConfig | undefined): s
     if (timeBudget) {
       parts.push(`${timeBudget}m`);
     }
-    return parts.length > 0 ? `${label} · ${parts.join(" · ")}` : label;
+    return parts.length > 0 ? `${label}, ${parts.join(", ")}` : label;
   }
   if (!config.budgetsEnabled) return "Agent Swarm";
   const budgetParts = [
     normalizeAgentSwarmTokenBudget(config.tokenBudget) ?? AGENT_SWARM_DEFAULT_TOKEN_BUDGET,
     normalizeAgentSwarmTimeBudgetMinutes(config.timeBudgetMinutes)
   ].flatMap((value, index) => value === null ? [] : [index === 0 ? `${formatTokenBudgetCompact(value)} tokens` : `${value}m`]);
-  return `Agent Swarm · ${budgetParts.join(" · ")}`;
+  return `Agent Swarm, ${budgetParts.join(", ")}`;
 }
 
 // Returns an error message for an invalid swarm budget, or null when the value can be applied.

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import type { ProjectCanvasListResponse, ProjectCanvasSummary } from "../../lib/types";
 import { ProjectCanvasOverviewTab } from "./overview/ProjectCanvasOverviewTab";
+import { ProjectUnavailable } from "./ProjectUnavailable";
 
 export function ProjectCanvasesPage() {
   const workspaceApp = useWorkspaceApp();
@@ -51,11 +52,7 @@ export function ProjectCanvasesPage() {
   }, [api, projectId, refreshNonce]);
 
   if (!projectId || !project) {
-    return (
-      <section className="workbench-page">
-        <article className="workbench-empty">Select a project to view canvases.</article>
-      </section>
-    );
+    return <ProjectUnavailable purpose="view canvases" />;
   }
 
   return (
@@ -63,7 +60,6 @@ export function ProjectCanvasesPage() {
       <article className="workbench-panel padded task-command-panel">
         <div className="project-command-header">
           <div className="project-command-title">
-            <span className="workbench-kicker">{project.name}</span>
             <h2>Canvases</h2>
           </div>
           <div className="workbench-actions">

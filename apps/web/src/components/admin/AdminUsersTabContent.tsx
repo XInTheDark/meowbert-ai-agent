@@ -209,7 +209,7 @@ function UserDetailsCells({ user }: { user: AdminUser }) {
         {user.subscriptions.length > 0 ? (
           <div className="admin-user-subscriptions">
             {user.subscriptions.map((plan) => (
-              <span key={plan.id} className="admin-user-subscription-pill">{plan.name}{!plan.isActive ? " · inactive" : ""}</span>
+              <span key={plan.id} className="admin-user-subscription-pill">{plan.name}{!plan.isActive ? ", inactive" : ""}</span>
             ))}
           </div>
         ) : <span className="muted-text" style={{ fontSize: "0.85em" }}>None</span>}

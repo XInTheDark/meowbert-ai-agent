@@ -344,7 +344,7 @@ async function addLongHorizonReviewersInTx(
       workspaceId: input.task.workspace_id,
       environmentId: input.task.environment_id,
       initiatorUserId: input.userId,
-      title: `${input.task.title?.trim() || "Long Horizon Task"} · Reviewer ${index + 1}`,
+      title: `${input.task.title?.trim() || "Long Horizon Task"}, Reviewer ${index + 1}`,
       message: buildLongHorizonReviewerBootstrapMessage(input.prompt),
       defaultTimezone: input.task.default_timezone,
       allowWaiting: false,

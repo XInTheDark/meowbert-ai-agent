@@ -2,11 +2,10 @@ import { deviceWorkspaceRoutes } from "./routes/device-workspaces.js";
 import { workspaceFileLocationRoutes } from "./routes/workspace-file-locations.js";
 import { installWorkspaceFileGates } from "./services/workspaces/workspace-file-gates.js";
 import fs from "node:fs";
-import Fastify, { type FastifyError, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyError } from "fastify";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import multipart from "@fastify/multipart";
-import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import { warmStorageBackendsOnStartup } from "@meowbert/shared";
 import { ZodError } from "zod";
@@ -15,6 +14,7 @@ import { pool, query, queryWithRetry } from "./lib/db.js";
 import { assertSchemaMigrationsTableExists, ensureDatabase, runMigrations } from "./lib/migrate.js";
 import { closeQueue } from "./lib/queue.js";
 import { redis } from "./lib/redis.js";
+import { registerRequestLimits, TRUSTED_PROXIES } from "./lib/request-limits.js";
 import { authRoutes } from "./routes/auth.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { workspaceFileRoutes } from "./routes/workspace-files.js";
@@ -41,6 +41,7 @@ import { ensureListmonkTemplatesSynced } from "./services/connectors/email/templ
 import { storageBackendRegistry } from "./services/storage/backend-registry.js";
 import { startApiSandboxCleanupLoop } from "./services/runtime/sandbox-cleanup.js";
 import { apiSandboxManager } from "./services/runtime/sandbox.js";
+import { closeChannelHub } from "./services/streaming/redis-channel-hub.js";
 import { startTaskSearchSyncLoop } from "./services/task-search/sync.js";
 import { recordAuthenticatedUserSeen } from "./services/auth/user-activity.js";
 import { detachStaleSourceFolderMounts } from "./services/source-file-links/service.js";
@@ -50,19 +51,6 @@ import {
 } from "./services/auth/session-tokens.js";
 
 const DEFAULT_DOCS_URL = "http://localhost:4173";
-
-async function getRateLimitKey(request: FastifyRequest): Promise<string> {
-  try {
-    const payload = await request.jwtVerify<SessionTokenPayload>();
-    if (typeof payload.id === "string" && payload.id.length > 0) {
-      return `user:${payload.id}`;
-    }
-  } catch {
-    // Invalid or absent auth still falls back to the client IP bucket.
-  }
-
-  return `ip:${request.ip}`;
-}
 
 function summarizeDbTarget(dbUrl: string):
   | {
@@ -278,11 +266,7 @@ async function registerCoreServerPlugins(app: Fastify.FastifyInstance): Promise<
   await app.register(multipart);
   await app.register(jwt, { secret: secrets.jwtSecret });
   await app.register(websocket);
-  await app.register(rateLimit, {
-    max: 200,
-    timeWindow: "1 minute",
-    keyGenerator: getRateLimitKey
-  });
+  await registerRequestLimits(app);
   app.decorate("authenticate", async (request, reply) => {
     try {
       // Session tokens are only read from the Authorization header. URLs end up in access logs,
@@ -398,7 +382,7 @@ async function registerApplicationRoutes(app: Fastify.FastifyInstance): Promise<
 }
 
 async function buildServer() {
-  const app = Fastify({ logger: true, trustProxy: true });
+  const app = Fastify({ logger: true, trustProxy: TRUSTED_PROXIES });
   const stopTelegramPolling = startTelegramPollingLoop(app.log);
   const stopDiscordGateway = startDiscordGatewayLoop(app.log);
   const sandboxCleanupLoop = startApiSandboxCleanupLoop();
@@ -414,6 +398,7 @@ async function buildServer() {
     await sandboxCleanupLoop.stop();
     taskSearchSyncLoop.stop();
     await closeQueue();
+    await closeChannelHub();
     await redis.quit();
     await pool.end();
   });

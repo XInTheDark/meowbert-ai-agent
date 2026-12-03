@@ -223,9 +223,11 @@ async function queueAutomaticRequest(input: MemorySynthesisEvent): Promise<boole
   return (inserted.rowCount ?? 0) > 0;
 }
 
+// Read as text: a JavaScript Date drops microseconds, which would put the last message of every
+// refresh into the next one as well.
 async function loadLatestCompletedCursor(environmentId: string): Promise<string | null> {
   const result = await query<{ source_through_at: string | null }>(
-    `SELECT source_through_at
+    `SELECT source_through_at::text AS source_through_at
        FROM memory_synthesis_requests
       WHERE environment_id = $1
         AND status = 'succeeded'

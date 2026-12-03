@@ -13,6 +13,8 @@ const id = "11111111-1111-4111-8111-111111111111";
 const path = "/api/admin/utilities/usage-activation";
 const headers = { authorization: "Bearer admin" };
 const input = { name: "Morning", providerId: id, model: "model-a", enabled: false, rules: [{ kind: "at", days: [1], time: "03:00" }] };
+// Requests that predate Antigravity schedules leave these out; the route fills them in.
+const saved = { ...input, targetType: "ai_provider", antigravityCredentialIds: [] };
 let app: ReturnType<typeof Fastify>;
 beforeEach(() => {
   vi.resetAllMocks();
@@ -38,9 +40,9 @@ describe("admin usage activation routes", () => {
     vi.mocked(service.listUsageActivationSchedules).mockResolvedValue([]);
     expect((await app.inject({ method: "GET", url: path, headers })).json()).toEqual({ schedules: [] });
     expect((await app.inject({ method: "POST", url: path, headers, payload: input })).statusCode).toBe(201);
-    expect(service.saveUsageActivationSchedule).toHaveBeenCalledWith(input);
+    expect(service.saveUsageActivationSchedule).toHaveBeenCalledWith(saved);
     await app.inject({ method: "PATCH", url: `${path}/${id}`, headers, payload: { ...input, enabled: true } });
-    expect(service.saveUsageActivationSchedule).toHaveBeenCalledWith({ ...input, enabled: true }, id);
+    expect(service.saveUsageActivationSchedule).toHaveBeenCalledWith({ ...saved, enabled: true }, id);
     expect((await app.inject({ method: "DELETE", url: `${path}/${id}`, headers })).statusCode).toBe(204);
     expect(service.removeUsageActivationSchedule).toHaveBeenCalledWith(id);
   });

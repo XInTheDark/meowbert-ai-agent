@@ -1,10 +1,10 @@
-import type { ServerResponse } from "node:http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { WORKSPACE_NOTIFICATION_CHANNEL_PREFIX, type TaskEventPayload } from "@meowbert/shared";
 import { z } from "zod";
 import { query } from "../../lib/db.js";
-import { createRedisSubscriber } from "../../lib/redis.js";
 import { issueScopedAccessTicket, verifyScopedAccessTicket } from "../../services/auth/scoped-access-tickets.js";
+import { subscribeToChannel } from "../../services/streaming/redis-channel-hub.js";
+import { openServerSentEvents, type ServerSentEventStream } from "../../services/streaming/server-sent-events.js";
 import { assertWorkspaceMember } from "../../services/workspaces/workspace-access.js";
 import { personalityDefaultId, personalityOptions } from "../../services/environments/personality-options.js";
 import {
@@ -29,15 +29,6 @@ interface WorkspaceNotificationRow {
   task_type: "standard" | "scheduled" | "infinite" | "timed" | "long_horizon" | "agent_swarm";
   payload_json: Record<string, unknown>;
   created_at: string;
-}
-
-function writeWorkspaceNotificationStreamEvent(stream: ServerResponse, eventName: string, data: unknown): void {
-  if (stream.destroyed || stream.writableEnded) {
-    return;
-  }
-
-  stream.write(`event: ${eventName}\n`);
-  stream.write(`data: ${JSON.stringify(data)}\n\n`);
 }
 
 function mapWorkspaceNotificationRow(row: WorkspaceNotificationRow) {
@@ -169,35 +160,17 @@ export async function registerWorkspaceSettingsAuxRoutes(fastify: FastifyInstanc
     const params = workspaceParamsSchema.parse(request.params);
     await assertWorkspaceMember(params.wsId, request.user.id);
 
-    reply.hijack();
-    const stream = reply.raw;
-    stream.setHeader("Content-Type", "text/event-stream");
-    stream.setHeader("Cache-Control", "no-cache");
-    stream.setHeader("Connection", "keep-alive");
-
-    const origin = request.headers.origin;
-    if (origin) {
-      stream.setHeader("Access-Control-Allow-Origin", origin);
-      stream.setHeader("Access-Control-Allow-Credentials", "true");
-    }
-    stream.flushHeaders();
-
-    const subscriber = createRedisSubscriber();
-    const channel = `${WORKSPACE_NOTIFICATION_CHANNEL_PREFIX}${params.wsId}`;
-    const messageHandler = (incomingChannel: string, message: string): void => {
-      if (incomingChannel !== channel) {
-        return;
-      }
-
+    let stream: ServerSentEventStream | null = null;
+    const forward = (message: string): void => {
       const event = parsePotentialWorkspaceNotification(message);
-      if (!event || stream.destroyed || stream.writableEnded) {
+      if (!event || !stream?.isOpen()) {
         return;
       }
 
       void loadWorkspaceNotificationEvent(params.wsId, event)
         .then((notification) => {
           if (notification) {
-            writeWorkspaceNotificationStreamEvent(stream, "notification", notification);
+            stream?.send("notification", notification);
           }
         })
         .catch((error) => {
@@ -205,26 +178,14 @@ export async function registerWorkspaceSettingsAuxRoutes(fastify: FastifyInstanc
         });
     };
 
-    const teardown = (): void => {
-      subscriber.off("message", messageHandler);
-      void subscriber.unsubscribe(channel).catch(() => undefined);
-      void subscriber.quit().catch(() => undefined);
-      if (!stream.writableEnded) {
-        stream.end();
-      }
-    };
-
-    request.raw.on("close", teardown);
-
-    try {
-      writeWorkspaceNotificationStreamEvent(stream, "ready", { workspaceId: params.wsId });
-      await subscriber.subscribe(channel);
-      subscriber.on("message", messageHandler);
-    } catch (error) {
-      request.log.error({ err: error, workspaceId: params.wsId }, "Failed to initialize workspace notification stream");
-      writeWorkspaceNotificationStreamEvent(stream, "error", { message: "Failed to initialize workspace notification stream." });
-      teardown();
+    const unsubscribe = await subscribeToChannel(`${WORKSPACE_NOTIFICATION_CHANNEL_PREFIX}${params.wsId}`, forward);
+    if (request.raw.destroyed) {
+      unsubscribe();
+      return reply;
     }
+    reply.raw.on("close", unsubscribe);
+    stream = openServerSentEvents(request, reply);
+    stream.send("ready", { workspaceId: params.wsId });
   });
 
   fastify.get("/api/workspaces/:wsId/personalities", { preHandler: fastify.authenticate }, async (request, reply) => {

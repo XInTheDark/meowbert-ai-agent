@@ -4,7 +4,6 @@ import type { PersistentShellSessionSummary } from "../../../lib/types";
 import { formatDateTime } from "../../../lib/utils";
 
 interface PersistentShellsPanelProps {
-  kicker?: string;
   title: string;
   description: string;
   items: PersistentShellSessionSummary[];
@@ -78,7 +77,6 @@ export function PersistentShellsPanel(props: PersistentShellsPanelProps) {
     <article className="workbench-panel padded task-command-panel">
       <div className="project-command-header">
         <div className="project-command-title">
-          {props.kicker ? <span className="workbench-kicker">{props.kicker}</span> : null}
           <h2>{props.title}</h2>
           <p className="muted-text persistent-shells-description">{props.description}</p>
         </div>

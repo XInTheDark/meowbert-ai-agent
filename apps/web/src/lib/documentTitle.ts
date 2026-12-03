@@ -16,7 +16,7 @@ export function buildDocumentTitle(...parts: Array<string | null | undefined>): 
     .map(normalizeTitlePart)
     .filter((part): part is string => part !== null);
 
-  return normalized.length > 0 ? `${normalized.join(" · ")} · ${APP_TITLE}` : APP_TITLE;
+  return normalized.length > 0 ? `${normalized.join(" - ")} - ${APP_TITLE}` : APP_TITLE;
 }
 
 export function useDocumentTitle(...parts: Array<string | null | undefined>): void {

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from "react";
+import { openLiveEventStream } from "../../../lib/liveEventStream";
 import { appendStreamTicket, fetchTaskEventStreamTicket } from "../../../lib/stream-tickets";
 import { appendEventsWithCap } from "../../../task/taskDetailWindowing";
 import { EVENT_MAX_WINDOW_ITEMS } from "./taskDetailConstants";
@@ -149,94 +150,22 @@ function useTaskDetailEventStreamEffect(
     }
 
     const authToken = options.token;
-    let isDisposed = false;
-    let source: EventSource | null = null;
-    let reconnectDelayMs = 1_000;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearReconnectTimer = () => {
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-    };
-
-    const scheduleReconnect = () => {
-      if (isDisposed || reconnectTimer) {
-        return;
-      }
-
-      const delay = reconnectDelayMs;
-      reconnectDelayMs = Math.min(60_000, reconnectDelayMs * 2);
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        void connect();
-      }, delay);
-    };
-
-    const attachReplayListeners = (targetSource: EventSource) => {
-      targetSource.addEventListener("open", () => {
-        if (isDisposed || source !== targetSource) {
-          return;
-        }
-        reconnectDelayMs = 1_000;
-        void catchUpMissedEvents();
-      });
-
-      targetSource.addEventListener("update", (event) => {
-        try {
-          const data = JSON.parse((event as MessageEvent).data);
-          appendLiveEvent(data);
-        } catch {
-          // Ignore malformed event payloads.
-        }
-      });
-
-      for (const eventName of REPLAY_EVENT_NAMES) {
-        targetSource.addEventListener(eventName, (event) => {
-          try {
-            const data = JSON.parse((event as MessageEvent).data);
-            appendLiveEvent(data, eventName);
-          } catch {
-            // Ignore malformed replay payloads.
-          }
-        });
-      }
-
-      targetSource.addEventListener("error", () => {
-        if (source !== targetSource) {
-          return;
-        }
-        targetSource.close();
-        source = null;
-        scheduleReconnect();
-      });
-    };
-
-    const connect = async () => {
+    const listener = (fallbackType?: string) => (data: string) => {
       try {
-        const ticket = await fetchTaskEventStreamTicket(options.taskId, authToken);
-        if (isDisposed) {
-          return;
-        }
-
-        const ticketedUrl = appendStreamTicket(streamUrl, ticket);
-        const nextSource = new EventSource(ticketedUrl, { withCredentials: false });
-        source = nextSource;
-        attachReplayListeners(nextSource);
+        appendLiveEvent(JSON.parse(data), fallbackType);
       } catch {
-        scheduleReconnect();
+        // Ignore malformed event payloads.
       }
     };
 
-    void connect();
-
-    return () => {
-      isDisposed = true;
-      clearReconnectTimer();
-      source?.close();
-      source = null;
-    };
+    return openLiveEventStream({
+      resolveUrl: async () => appendStreamTicket(streamUrl, await fetchTaskEventStreamTicket(options.taskId, authToken)),
+      onOpen: () => void catchUpMissedEvents(),
+      listeners: {
+        update: listener(),
+        ...Object.fromEntries(REPLAY_EVENT_NAMES.map((eventName) => [eventName, listener(eventName)]))
+      }
+    });
   }, [appendLiveEvent, catchUpMissedEvents, options.taskId, options.token, streamUrl]);
 }
 

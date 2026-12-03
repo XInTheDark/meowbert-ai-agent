@@ -115,7 +115,7 @@ export function BridgeHandoffCard(props: { taskId: string }) {
           <Plug size={15} />
           <strong>{isWaiting ? "Waiting for external harness" : "Connected via Bridge"}</strong>
           <span className="muted-text">
-            {modeLabel} · <code>{handoff.sessionCode}</code>
+            {modeLabel}, <code>{handoff.sessionCode}</code>
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>

@@ -31,7 +31,7 @@ function formatStepCount(progress: TaskProgress): string | null {
 
 function GoalTitle(props: { goal: string; title: string; count: number; progress: TaskProgress; secondaryLabel?: string | null }): JSX.Element {
   const meta = [props.title, formatCallCount(props.count), formatStepCount(props.progress), props.secondaryLabel]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(", ");
   return (
     <span className="tool-activity-card-goal">
       <span className="tool-activity-card-goal-title">{props.goal}</span>

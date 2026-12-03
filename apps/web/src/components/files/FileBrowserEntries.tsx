@@ -15,6 +15,8 @@ import { getFileEntryIcon } from "./fileEntryIcons";
 
 interface FileBrowserEntriesProps {
   isLoadingList: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   entries: EnvironmentFileEntry[];
   sortedEntries: EnvironmentFileEntry[];
   viewMode: "list" | "grid";
@@ -29,6 +31,23 @@ interface FileBrowserEntriesProps {
   onCheckboxClick: (entry: EnvironmentFileEntry, index: number, event: MouseEvent<HTMLInputElement>) => void;
 }
 
+function EmptyListing(props: Pick<FileBrowserEntriesProps, "loadError" | "onRetry">) {
+  if (props.loadError) {
+    return (
+      <div className="file-browser-empty" role="alert">
+        <div className="file-browser-empty-title">Couldn't load this folder</div>
+        <p className="empty-hint">{props.loadError}</p>
+        {props.onRetry ? <button type="button" className="btn ghost" onClick={props.onRetry}>Try again</button> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="file-browser-empty">
+      <div className="file-browser-empty-title">Folder is empty</div>
+    </div>
+  );
+}
+
 export function FileBrowserEntries(props: FileBrowserEntriesProps) {
   const isEmpty = !props.isLoadingList && props.entries.length === 0;
   return (
@@ -37,12 +56,7 @@ export function FileBrowserEntries(props: FileBrowserEntriesProps) {
         <InlineProgressBar pin="top" />
       ) : null}
 
-      {isEmpty ? (
-        <div className="file-browser-empty">
-          <div className="file-browser-empty-title">Folder is empty</div>
-          <p className="empty-hint">Add files, docs, or notes to get started.</p>
-        </div>
-      ) : null}
+      {isEmpty ? <EmptyListing loadError={props.loadError} onRetry={props.onRetry} /> : null}
 
       {!props.isLoadingList && !isEmpty && props.viewMode === "list" ? (
         <ExplorerTable className="file-list-table" columns="var(--file-list-columns)">

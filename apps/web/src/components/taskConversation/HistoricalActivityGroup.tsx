@@ -47,7 +47,7 @@ export function HistoricalActivityGroup(props: HistoricalConversationItemsProps 
             onClick={() => props.onToolGroupInspectorRequested({ groupKey, toolGroup: [], notices: group.notices, view: "notices" })}>
             <AlertTriangle size={14} aria-hidden="true" />
             <span>{group.notices.length} error{group.notices.length === 1 ? "" : "s"} &amp; recovery notice{group.notices.length === 1 ? "" : "s"}</span>
-            {activeRetry ? <span className="activity-notices-retry">Retrying · attempt {activeRetry.attempt}/{activeRetry.maxAttempts}</span> : null}
+            {activeRetry ? <span className="activity-notices-retry">Retrying, attempt {activeRetry.attempt}/{activeRetry.maxAttempts}</span> : null}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>

@@ -57,7 +57,7 @@ function StatisticsSummaryCards(props: { usage: AdminUsageStatistics }) {
       <MetricCard
         label="Total tokens"
         value={formatCompactNumber(summary.totalTokens)}
-        detail={`${formatCompactNumber(summary.inputTokens)} in · ${formatCompactNumber(summary.cachedInputTokens)} cached · ${formatCompactNumber(summary.outputTokens)} out`}
+        detail={`${formatCompactNumber(summary.inputTokens)} in, ${formatCompactNumber(summary.cachedInputTokens)} cached, ${formatCompactNumber(summary.outputTokens)} out`}
       />
       <MetricCard label="Weighted" value={formatCompactNumber(summary.weightedTokens)} detail="quota-adjusted usage" />
       <MetricCard

@@ -24,7 +24,7 @@ export function ConversationMapNode(props: {
     <button className="conversation-map-summary" onClick={props.onToggleSummary} aria-expanded={expanded}
       title={expanded ? "Collapse summary" : "Expand summary"} aria-current={props.active ? "location" : undefined}>
       <span className="conversation-map-node-heading">
-        <span className="conversation-turn-number">{item.turn.index}{!item.turn.completed ? " · In progress" : ""}</span>
+        <span className="conversation-turn-number">{item.turn.index}{!item.turn.completed ? ", in progress" : ""}</span>
         {expanded ? <Minimize2 size={12} aria-hidden="true" /> : <Maximize2 size={12} aria-hidden="true" />}
       </span>
       <span>{item.turn.summary || "Conversation turn"}</span>

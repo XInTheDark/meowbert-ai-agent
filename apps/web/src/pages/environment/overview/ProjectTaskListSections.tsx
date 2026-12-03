@@ -111,6 +111,7 @@ export function ProjectTaskTree(props: ProjectTaskListSectionProps & { activeTas
       onToggleFolderCollapsed={actions.toggleFolderCollapsed}
       onOpenMenuChange={actions.setOpenMenuId}
       onToggleTaskSelection={actions.toggleTaskSelection}
+      onToggleSelectAll={actions.toggleSelectAllVisible}
       onPrefetchTask={taskList.prefetchTaskRoute}
       getTaskHref={(task) => `/app/${activeWorkspaceId}/projects/${project.id}/tasks/${task.id}`}
       onOpenTaskFiles={(task) => navigate(`/app/${activeWorkspaceId}/projects/${project.id}/files?path=${encodeURIComponent(

@@ -50,7 +50,25 @@
 
 .btn.ghost {
   background: transparent;
-  border-color: var(--border);
+  border-color: var(--border-subtle);
+}
+
+.btn.ghost.icon-btn {
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.tab-btn:focus-visible,
+.project-tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.tab-btn:focus-visible,
+.project-tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .btn.ghost:hover:not(:disabled) {
@@ -481,7 +499,8 @@
 }
 
 .badge {
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
   border-radius: 999px;
   padding: 0.15rem 0.55rem;
   font-size: 0.75rem;
@@ -489,18 +508,18 @@
 }
 
 .badge.good {
-  border-color: color-mix(in srgb, var(--success) 42%, var(--border));
-  color: var(--success);
+  background: color-mix(in srgb, var(--success) 13%, transparent);
+  color: color-mix(in srgb, var(--success) 78%, var(--text));
 }
 
 .badge.warning {
-  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
-  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: color-mix(in srgb, var(--warning) 78%, var(--text));
 }
 
 .badge.danger {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
-  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: color-mix(in srgb, var(--danger) 78%, var(--text));
 }
 
 .badge.muted {
@@ -564,6 +583,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.4rem;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -741,4 +761,77 @@
 
 .token-usage--output {
   background: var(--warning);
+}
+
+/* On/off settings: name and explanation on the left, switch on the right. */
+.setting-toggle-list {
+  display: grid;
+}
+
+.stack-form .setting-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.95rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+
+.stack-form .setting-toggle:last-child {
+  border-bottom: 0;
+}
+
+.setting-toggle-copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.setting-toggle-copy strong {
+  font-weight: 550;
+}
+
+.page-content input.switch[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 1.3rem;
+  padding: 0.15rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-muted) 42%, transparent);
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.switch::before {
+  content: "";
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 150ms var(--ease-standard);
+}
+
+.page-content input.switch[type="checkbox"]:checked {
+  background: var(--brand-fill, var(--brand));
+}
+
+.switch:checked::before {
+  background: var(--brand-contrast, var(--button-text));
+  transform: translateX(0.95rem);
+}
+
+.switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::before {
+    transition: none;
+  }
 }

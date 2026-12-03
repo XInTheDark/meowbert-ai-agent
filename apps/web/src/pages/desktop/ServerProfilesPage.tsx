@@ -340,7 +340,7 @@ export function ServerProfilesPage() {
           <strong>{activeProfile ? "Current connection" : "No connection selected"}</strong>
           <p className="muted-text" style={{ margin: "0.35rem 0 0" }}>
             {activeProfile
-              ? `${activeProfile.label} · ${activeProfile.baseUrl}`
+              ? `${activeProfile.label} (${activeProfile.baseUrl})`
               : "Choose a saved connection below, or create one now."}
           </p>
         </div>

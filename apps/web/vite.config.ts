@@ -35,6 +35,20 @@ function getAllowedHosts(): string[] {
 
 const allowedHosts = getAllowedHosts();
 
+// Libraries change far less often than the app, so they get their own files and stay cached when a
+// release only touches app code. Math packages are left out: they would pull KaTeX, which loads on
+// demand, into the first download.
+const VENDOR_CHUNKS: Array<{ name: string; packages: RegExp }> = [
+  { name: "vendor-react", packages: /node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\// },
+  { name: "vendor-editor", packages: /node_modules\/(lexical|@lexical)\// },
+  { name: "vendor-markdown", packages: /node_modules\/(react-markdown|unified|vfile|vfile-message|micromark(?!-extension-math)[^/]*|mdast-util-(?!math)[^/]*|remark-(parse|rehype|gfm)|property-information|hast-util-to-jsx-runtime)\// },
+  { name: "vendor-schema", packages: /node_modules\/zod\// }
+];
+
+function vendorChunk(id: string): string | undefined {
+  return VENDOR_CHUNKS.find((chunk) => chunk.packages.test(id))?.name;
+}
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -49,6 +63,11 @@ export default defineConfig({
   resolve: {
     alias: {
       "@meowbert/shared": path.resolve(__dirname, "../../packages/shared/src")
+    }
+  },
+  build: {
+    rollupOptions: {
+      output: { manualChunks: vendorChunk }
     }
   },
   server: {

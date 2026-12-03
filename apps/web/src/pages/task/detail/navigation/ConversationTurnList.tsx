@@ -18,7 +18,7 @@ export function ConversationTurnList(props: { data: ConversationNavigation; summ
         className={`conversation-turn-row${props.activeId === item.id ? " current" : ""}`}
         style={{ top: (start + index) * ROW_HEIGHT, height: ROW_HEIGHT }}
         onClick={() => props.onJump(item.target)} aria-current={props.activeId === item.id ? "location" : undefined} title={item.text}>
-        <span className="conversation-turn-number">{item.index} · {item.label}</span>
+        <span className="conversation-turn-number">{item.index}. {item.label}</span>
         <span>{item.text || "Conversation turn"}</span>
       </button>)}
     </div>

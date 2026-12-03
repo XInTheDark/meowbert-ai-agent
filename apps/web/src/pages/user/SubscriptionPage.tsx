@@ -4,6 +4,13 @@ import { ChatGptDeviceAuthModal } from "./components/ChatGptDeviceAuthModal";
 import { ChatGptByoSection } from "./components/ChatGptByoSection";
 import { CustomApiByoSection } from "./components/CustomApiByoSection";
 
+const ACCESS_MODE_LABELS = {
+  admin_exempt: "Admin, no limits",
+  byo: "Your own provider",
+  subscription: "Subscription",
+  free: "Free messages"
+} as const;
+
 interface AssignedPlan {
   id: string;
   name: string;
@@ -226,7 +233,7 @@ export function SubscriptionPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.75rem", marginTop: "1rem" }}>
           <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)" }}>
             <strong>Current mode</strong>
-            <p className="muted-text" style={{ margin: "0.4rem 0 0" }}>{summary.mode}</p>
+            <p className="muted-text" style={{ margin: "0.4rem 0 0" }}>{ACCESS_MODE_LABELS[summary.mode]}</p>
           </div>
           {summary.usage.limits.length > 0 ? summary.usage.limits.map((limit) => (
             <div key={limit.durationDays} className="subscription-usage-limit-card">

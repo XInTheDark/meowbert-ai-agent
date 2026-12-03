@@ -34,7 +34,7 @@ export function MemoryRecordsSection(props: MemoryRecordsSectionProps) {
       <div className="section-head">
         <div>
           <h4 style={{ margin: 0 }}>Records</h4>
-          <p className="hint-text" style={{ margin: "0.2rem 0 0" }}>Settled points such as decisions, instructions and constraints, and the boards of Agent Swarm tasks. Pinned records are shown to every run; tasks find the rest when they need them.</p>
+          <p className="hint-text" style={{ margin: "0.2rem 0 0" }}>Decisions, instructions and constraints. Pinned records are shown to every run; tasks find the rest when they need them.</p>
         </div>
         <div className="row-actions">
           <label className="memory-record-pin-toggle">

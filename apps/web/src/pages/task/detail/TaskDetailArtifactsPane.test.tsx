@@ -127,7 +127,7 @@ describe("TaskDetailArtifactsPane", () => {
     });
 
     expect(container.textContent).toContain("Quadratics Lab");
-    expect(container.textContent).toContain("Canvas · index.html");
+    expect(container.textContent).toContain("Canvas: index.html");
     expect(container.querySelector<HTMLIFrameElement>('iframe[title="Quadratics Lab preview"]')?.src).toContain("/canvas-preview");
 
     await act(async () => {

@@ -26,7 +26,7 @@ export function CompletedActivityDisclosure(props: {
   }, [props.expansionKey]);
 
   const showBody = isExpanded || props.forceExpanded === true;
-  const meta = [`${props.count} call${props.count === 1 ? "" : "s"}`, props.secondaryLabel].filter(Boolean).join(" · ");
+  const meta = [`${props.count} call${props.count === 1 ? "" : "s"}`, props.secondaryLabel].filter(Boolean).join(", ");
 
   return (
     <div className={`activity-disclosure${showBody ? " expanded" : ""}`}>

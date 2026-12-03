@@ -16,19 +16,9 @@ import { ProjectContextPreviewPane } from "./context/ProjectContextPreviewPane";
 import { ProjectContextToolbar } from "./context/ProjectContextToolbar";
 import { useProjectContextActions } from "./context/useProjectContextActions";
 import { useProjectContextListing } from "./context/useProjectContextListing";
+import { ProjectUnavailable } from "./ProjectUnavailable";
 
 const DRAG_OVER_STYLE = { borderColor: "var(--brand)", boxShadow: "0 0 0 1px color-mix(in srgb, var(--brand) 30%, transparent)" };
-
-function NoProjectSelected() {
-  return (
-    <section className="page-content">
-      <article className="section-card empty-card">
-        <h3>No project selected</h3>
-        <p>Select a project to manage shared context.</p>
-      </article>
-    </section>
-  );
-}
 
 // Files in a project's context folder, shared with every new task in the project.
 export function ProjectContextPage() {
@@ -69,7 +59,7 @@ export function ProjectContextPage() {
   }, [activeProjectId, listing.loadEntries]);
 
   if (!activeProjectId || !project || !scope) {
-    return <NoProjectSelected />;
+    return <ProjectUnavailable purpose="manage shared context" />;
   }
 
   return (
@@ -98,6 +88,8 @@ export function ProjectContextPage() {
         <div className="files-main">
           <FileBrowserEntries
             isLoadingList={listing.isLoading}
+            loadError={listing.loadError}
+            onRetry={() => void listing.loadEntries(listing.requestedPath)}
             entries={listing.entries}
             sortedEntries={selection.sortedEntries}
             viewMode={selection.viewMode}
@@ -124,7 +116,7 @@ export function ProjectContextPage() {
             onClose={selection.resetSelection}
           />
         </div>
-        {error ? <div className="error-banner" style={{ borderRadius: 0 }}>{error}</div> : null}
+        {error && !(listing.entries.length === 0 && error === listing.loadError) ? <div className="error-banner" style={{ borderRadius: 0 }}>{error}</div> : null}
       </article>
 
       <ProjectContextMenu

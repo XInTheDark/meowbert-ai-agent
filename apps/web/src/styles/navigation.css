@@ -50,7 +50,15 @@
 
   /* Leave the top-left corner to the reveal button. */
   .product-shell:has(> .sidebar.floating) > .main-column:not(.task-detail-route) {
-    padding-top: max(var(--page-pad), 3.5rem);
+    padding-top: .75rem;
+  }
+
+  .product-shell:has(> .sidebar.floating) > .main-column:not(.task-detail-route) > .project-navigation {
+    padding-left: max(0px, calc(3rem - var(--page-pad)));
+  }
+
+  .product-shell:has(> .sidebar.floating) > .main-column:not(.task-detail-route, :has(> .project-navigation)) {
+    padding-top: max(var(--page-pad), 3.25rem);
   }
 
   .product-shell:has(> .sidebar.floating) .chat-task-topbar {
@@ -744,9 +752,10 @@
 
 .project-navigation {
   min-width: 0;
+  min-height: 2.75rem;
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
+  align-items: center;
+  gap: 2rem;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -756,8 +765,9 @@
   gap: .65rem;
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: 1.125rem;
+  font-size: .9375rem;
   min-width: 0;
+  max-width: 18rem;
 }
 
 .project-navigation-identity span {
@@ -768,6 +778,7 @@
 
 .project-tabs {
   display: flex;
+  align-self: stretch;
   gap: 1.25rem;
   overflow-x: auto;
   min-width: 0;
@@ -775,7 +786,9 @@
 
 .project-tab {
   flex-shrink: 0;
-  padding: .15rem 0 .75rem;
+  display: inline-flex;
+  align-items: center;
+  padding: .15rem 0;
   border-bottom: 2px solid transparent;
   text-decoration: none;
   color: var(--text-muted);

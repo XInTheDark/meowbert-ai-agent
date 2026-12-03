@@ -6,7 +6,6 @@ import type { TaskSearchDocument } from "./types.js";
 
 const MAX_INDEXED_MESSAGES_PER_TASK = 100;
 const MAX_INDEXED_CONTENT_CHARS = 1_000_000;
-const MAX_INDEXING_TASKS_PER_CHUNK = 5;
 
 interface TaskIndexRow extends QueryResultRow {
   id: string;
@@ -242,20 +241,20 @@ export async function syncTaskSearchDocuments(taskIds: string[]): Promise<void> 
   }
 
   const index = client.index<TaskSearchDocument>(getTaskSearchIndexUid());
-  for (let start = 0; start < uniqueTaskIds.length; start += MAX_INDEXING_TASKS_PER_CHUNK) {
-    const taskIdChunk = uniqueTaskIds.slice(start, start + MAX_INDEXING_TASKS_PER_CHUNK);
-    const { documents, deleteIds } = await buildTaskSearchDocuments(taskIdChunk);
-    const tasks = [];
+  const { documents, deleteIds } = await buildTaskSearchDocuments(uniqueTaskIds);
+  const enqueued = [];
+  if (documents.length > 0) {
+    enqueued.push(index.addDocuments(documents, { primaryKey: "id" }));
+  }
+  if (deleteIds.length > 0) {
+    enqueued.push(index.deleteDocuments(deleteIds));
+  }
 
-    if (documents.length > 0) {
-      tasks.push(index.addDocuments(documents, { primaryKey: "id" }));
-    }
-    if (deleteIds.length > 0) {
-      tasks.push(index.deleteDocuments(deleteIds));
-    }
-
-    for (const task of tasks) {
-      await client.tasks.waitForTask(await task);
+  for (const pending of enqueued) {
+    // Meilisearch reports a rejected document on the finished task instead of throwing.
+    const finished = await client.tasks.waitForTask(await pending);
+    if (finished.status === "failed") {
+      throw new Error(finished.error?.message ?? "Meilisearch could not index the documents.");
     }
   }
 }

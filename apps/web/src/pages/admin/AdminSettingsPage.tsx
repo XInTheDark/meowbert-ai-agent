@@ -53,7 +53,7 @@ export function AdminSettingsPage() {
 
   if (!user?.is_super_admin) {
     return (
-      <section className="page-content settings-page">
+      <section className="page-content settings-page admin-page">
         <article className="section-card empty-card">
           <h3>Admin panel unavailable</h3>
           <p>You need super admin access to view platform settings.</p>
@@ -64,7 +64,7 @@ export function AdminSettingsPage() {
 
   if (isLoading) {
     return (
-      <section className="page-content settings-page">
+      <section className="page-content settings-page admin-page">
         <article className="section-card empty-card">
           <h3>Loading admin settings...</h3>
         </article>
@@ -73,7 +73,7 @@ export function AdminSettingsPage() {
   }
 
   return (
-    <section className="page-content settings-page">
+    <section className="page-content settings-page admin-page">
       <article className="section-card" style={{ minWidth: 0 }}>
         <div className="section-head">
           <div>

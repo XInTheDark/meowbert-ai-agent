@@ -290,9 +290,7 @@ export function useWorkspaceLayoutController(
             clearLastWorkspaceId();
             input.navigate("/app", { replace: true });
           } else {
-            const message = error instanceof Error ? error.message : "Could not load your workspace right now.";
-            setNavError(message);
-            input.setFlash({ tone: "error", text: message });
+            setNavError(error instanceof Error ? error.message : "Could not load your workspace right now.");
           }
         }
       } finally {

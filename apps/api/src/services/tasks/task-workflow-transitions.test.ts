@@ -134,7 +134,7 @@ describe("applyWorkflowTransitionInTx", () => {
       expect.any(String),
       "workspace-1",
       "environment-1",
-      "Task · Reviewer 1",
+      "Task, Reviewer 1",
       "user-1",
       "UTC",
       false,

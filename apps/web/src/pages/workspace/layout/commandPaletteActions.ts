@@ -1,6 +1,8 @@
 import type { NavigateFunction } from "react-router-dom";
 import type { CommandPaletteAction } from "../../../components/navigation/CommandPalette";
+import { getTaskStatusDisplay } from "../../../components/tasks/TaskStatusBadge";
 import type { Project, TaskSummary, Workspace } from "../../../lib/types";
+import { formatRelative } from "../../../lib/utils";
 import { dispatchDesktopUploadRequest } from "./utils";
 
 interface DesktopPlatform {
@@ -172,7 +174,7 @@ export function buildWorkspaceCommandPaletteActions(
     actions.push({
       id: `task-${task.id}`,
       title: task.title || "Untitled task",
-      subtitle: `${task.status} · ${task.updated_at}`,
+      subtitle: `${getTaskStatusDisplay(task.status).label}, updated ${formatRelative(task.updated_at)}`,
       section: "Recent Tasks",
       keywords: [task.status, task.task_type ?? "standard"],
       onSelect: () => input.navigate(`/app/${input.activeWorkspaceId}/projects/${input.activeProjectId}/tasks/${task.id}`)
@@ -207,7 +209,7 @@ export function buildWorkspaceCommandPaletteActions(
       id: "desktop-servers",
       title: "Desktop Server Profiles",
       subtitle: input.activeServerProfile
-        ? `${input.activeServerProfile.label} · ${input.activeServerProfile.baseUrl}`
+        ? `${input.activeServerProfile.label} (${input.activeServerProfile.baseUrl})`
         : "Choose a server",
       section: "Desktop",
       keywords: ["server", "local", "remote", "profiles"],

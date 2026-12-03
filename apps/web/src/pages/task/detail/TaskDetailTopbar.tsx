@@ -300,7 +300,7 @@ function TaskDetailScheduleChip(props: {
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={`${recurringSchedule.state} · ${isTimedTask ? "next wake-up" : "next run"} ${nextRunLabel}`}
+        title={`${recurringSchedule.state}, ${isTimedTask ? "next wake-up" : "next run"} ${nextRunLabel}`}
       >
         <CalendarClock size={13} aria-hidden="true" />
         <span>{recurringSchedule.state}</span>

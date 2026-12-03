@@ -33,7 +33,7 @@ function LaneRow(props: Omit<SwarmLaneTracksProps, "group"> & { node: SwarmLaneN
         <span className="swarm-lane-title" title={lane.direction ?? lane.title}>{lane.title}</span>
         <span className={badgeClass(laneBadgeStatus(lane.status))}>{lane.status}</span>
         <span className="swarm-lane-meta">
-          {lane.steps} steps{props.budgetsEnabled ? ` · ${formatTokenCount(lane.spentTokens)} tokens` : ""}
+          {lane.steps} steps{props.budgetsEnabled ? `, ${formatTokenCount(lane.spentTokens)} tokens` : ""}
         </span>
         <span className="swarm-lane-actions">
           <button type="button" className="icon-btn-subtle" title="Open lane" aria-label={`Open lane ${lane.title}`}

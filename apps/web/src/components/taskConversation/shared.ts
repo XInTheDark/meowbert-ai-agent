@@ -192,7 +192,7 @@ function buildPreviewLabel(names: string[]): string | null {
   const uniqueNames = Array.from(new Set(names));
   const visibleNames = uniqueNames.slice(0, 3);
   const extraCount = uniqueNames.length - visibleNames.length;
-  const preview = visibleNames.join(" · ");
+  const preview = visibleNames.join(", ");
   return extraCount > 0 ? `${preview} +${extraCount}` : preview;
 }
 

@@ -58,7 +58,7 @@ export function AiProvidersTab() {
                       onChange={() => void state.selectProvider(provider.id)} aria-label={`Use ${provider.baseUrl}`} />
                     <span className="admin-ai-provider-details">
                       <span className="admin-ai-provider-url">{provider.baseUrl}</span>
-                      <span className="muted-text">API key: ••••••••{provider.selected ? " · Selected" : ""}</span>
+                      <span className="muted-text">API key: ••••••••{provider.selected ? ", selected" : ""}</span>
                     </span>
                   </label>
                   <button type="button" className="btn ghost icon-btn" disabled={disabled}

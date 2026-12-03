@@ -414,28 +414,28 @@ export function AuthPage(props: { onToken: (token: string) => void; setFlash: (f
         <button className="btn primary full" disabled={isSubmitting} type="submit">
           {isSubmitting ? "Please wait..." : isRegister ? "Create account" : "Sign in"}
         </button>
-        <button
-          className="btn ghost full"
-          type="button"
-          onClick={() => {
-            if (screen === "login") {
-              if (!canRegister) {
-                setError("New user sign ups are currently disabled.");
+        {screen !== "login" || canRegister ? (
+          <button
+            className="btn ghost full"
+            type="button"
+            onClick={() => {
+              if (screen === "login") {
+                if (!canRegister) {
+                  setError("New user sign ups are currently disabled.");
+                  return;
+                }
+                setScreen("register");
                 return;
               }
-              setScreen("register");
-              return;
-            }
-            setScreen("login");
-          }}
-          disabled={isSubmitting || (screen === "login" && !canRegister)}
-        >
-          {screen === "login"
-            ? canRegister
+              setScreen("login");
+            }}
+            disabled={isSubmitting}
+          >
+            {screen === "login"
               ? "Don't have an account? Sign up"
-              : "New sign ups are disabled"
-            : "Already have an account? Sign in"}
-        </button>
+              : "Already have an account? Sign in"}
+          </button>
+        ) : null}
         {screen === "login" && forgotPasswordEnabled ? (
           <button className="btn ghost full" type="button" onClick={() => setScreen("forgot")} disabled={isSubmitting}>
             Forgot password?
@@ -448,7 +448,7 @@ export function AuthPage(props: { onToken: (token: string) => void; setFlash: (f
               : "New accounts need admin approval before they can sign in."}
           </p>
         ) : null}
-        {!canRegister ? <p className="muted-text">Only existing users can sign in right now.</p> : null}
+        {!canRegister ? <p className="muted-text">New sign ups are disabled.</p> : null}
       </form>
     );
   }
@@ -515,7 +515,7 @@ export function AuthPage(props: { onToken: (token: string) => void; setFlash: (f
           <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)", marginBottom: "1rem" }}>
             <strong>Server</strong>
             <p className="muted-text" style={{ margin: "0.35rem 0 0" }}>
-              {activeServerProfile ? `${activeServerProfile.label} · ${activeServerProfile.baseUrl}` : "Choose a desktop server profile."}
+              {activeServerProfile ? `${activeServerProfile.label} (${activeServerProfile.baseUrl})` : "Choose a desktop server profile."}
             </p>
             <button className="btn ghost" type="button" style={{ marginTop: "0.75rem" }} onClick={() => navigate("/servers")}>
               Server Profiles

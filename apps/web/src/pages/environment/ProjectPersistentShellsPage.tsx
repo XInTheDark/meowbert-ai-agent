@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { PersistentShellsPanel } from "./overview/PersistentShellsPanel";
 import { useProjectPersistentShellSessions } from "./overview/useProjectPersistentShellSessions";
+import { ProjectUnavailable } from "./ProjectUnavailable";
 
 export function ProjectPersistentShellsPage() {
   const workspaceApp = useWorkspaceApp();
@@ -17,17 +18,12 @@ export function ProjectPersistentShellsPage() {
   });
 
   if (!projectId || !project) {
-    return (
-      <section className="workbench-page">
-        <article className="workbench-empty">Select a project to view background shells.</article>
-      </section>
-    );
+    return <ProjectUnavailable purpose="view background shells" />;
   }
 
   return (
     <section className="workbench-page">
       <PersistentShellsPanel
-        kicker={project.name}
         title="Background shells"
         description="Read-only live output from active project shell sessions."
         items={shells.items}

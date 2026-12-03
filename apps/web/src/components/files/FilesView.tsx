@@ -36,6 +36,8 @@ interface FilesViewProps {
 // The workspace and project file browsers: toolbar, file list, preview pane and context menu.
 export function FilesView(props: FilesViewProps) {
   const { browser } = props;
+  const { listing } = browser;
+  const showsLoadErrorInList = listing.entries.length === 0 && browser.error === listing.loadError;
   return (
     <section className="page-content" onClick={browser.closeMenus}>
       <article className="section-card files-layout-card">
@@ -43,7 +45,7 @@ export function FilesView(props: FilesViewProps) {
         {props.topPanel}
         <FileUploadInputs browser={browser} />
         <FilesMain {...props} />
-        {browser.error ? <div className="error-banner project-files-error">{browser.error}</div> : null}
+        {browser.error && !showsLoadErrorInList ? <div className="error-banner project-files-error">{browser.error}</div> : null}
       </article>
       <FileBrowserContextMenu
         contextMenu={browser.selection.contextMenu}
@@ -129,6 +131,8 @@ function FilesMain(props: FilesViewProps) {
     <div className="files-main">
       <FileBrowserEntries
         isLoadingList={listing.isLoading}
+        loadError={listing.loadError}
+        onRetry={() => void listing.loadFiles(listing.requestedPath)}
         entries={listing.entries}
         sortedEntries={selection.sortedEntries}
         viewMode={selection.viewMode}

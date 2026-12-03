@@ -10,17 +10,7 @@ import { ProjectCleanupMenu } from "./files/ProjectCleanupMenu";
 import { ProjectCleanupPanel } from "./files/ProjectCleanupPanel";
 import { useProjectFileCleanup } from "./files/useProjectFileCleanup";
 import { useProjectFileLiveSync } from "./files/useProjectFileLiveSync";
-
-function NoProjectSelected() {
-  return (
-    <section className="page-content">
-      <article className="section-card empty-card">
-        <h3>No project selected</h3>
-        <p>Select a project to browse files.</p>
-      </article>
-    </section>
-  );
-}
+import { ProjectUnavailable } from "./ProjectUnavailable";
 
 export function ProjectFilesPage() {
   const workspaceApp = useWorkspaceApp();
@@ -63,7 +53,7 @@ export function ProjectFilesPage() {
   };
 
   if (!activeProjectId || !scope) {
-    return <NoProjectSelected />;
+    return <ProjectUnavailable purpose="browse files" />;
   }
 
   return (

@@ -11,6 +11,15 @@
 	handle /api/* {
 		# User and agent files served from here must not run with the web app's origin and storage.
 		header Content-Security-Policy "sandbox allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
+		# Conversations are large and compress several times over. Live event streams and files are
+		# passed through untouched, so nothing is held back in a compression buffer.
+		encode {
+			zstd
+			gzip
+			match {
+				header Content-Type application/json*
+			}
+		}
 		reverse_proxy {$MEOWBERT_API_UPSTREAM:api:4000}
 	}
 

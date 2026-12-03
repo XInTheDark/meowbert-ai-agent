@@ -10,6 +10,7 @@ vi.mock("../../lib/db.js", async () => {
 });
 vi.mock("../tasks/task-history-reader.js", () => ({ readTaskPayloads: async (_taskId: string, _kind: string, rows: object[]) => rows }));
 import { pool, query } from "../../lib/db.js";
+import { buildMemoryDelta } from "./delta.js";
 import { loadDelta } from "./delta-source.js";
 import { readTaskEvidence } from "./evidence.js";
 
@@ -56,6 +57,16 @@ describe.skipIf(!process.env.MEMORY_DELTA_TEST_DATABASE_URL)("memory delta sourc
     expect(delta[0].task_id).toBe(planning);
     const original = await readTaskEvidence({ task_id: planning, message_id: delta[0].message_id, before_message_id: null, offset_chars: null }, environmentId);
     expect(original.items).toEqual([expect.objectContaining({ message_id: delta[0].message_id, content: "Planning message", role: "user" })]);
+  });
+
+  it("resumes after the last message without including it again", async () => {
+    await addTask("First");
+    const through = buildMemoryDelta(await loadDelta({ environmentId, sourceAfter: null })).throughAt as string;
+    await addTask("Second");
+
+    const next = await loadDelta({ environmentId, sourceAfter: through });
+
+    expect(next.map((message) => message.task_title)).toEqual(["Second"]);
   });
 
   it("denies evidence from other projects, incognito descendants and refresh descendants", async () => {

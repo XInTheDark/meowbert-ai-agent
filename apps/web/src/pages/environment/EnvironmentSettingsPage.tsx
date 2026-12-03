@@ -283,7 +283,7 @@ export function ProjectSettingsPage() {
         <div className="section-head">
           <div>
             <h3>Project Settings</h3>
-            <p className="muted-text">{project.name} · Configure project-specific overrides.</p>
+            <p className="muted-text">These override the workspace settings for this project.</p>
           </div>
           <div className="row-actions">
             <button className="btn ghost" onClick={() => navigate(`/app/${activeWorkspaceId}/settings`)}>

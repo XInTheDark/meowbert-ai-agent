@@ -32,7 +32,7 @@ function buildReviewSummary(input: {
   } else {
     for (const review of input.reviews) {
       lines.push(
-        `- Reviewer ${review.slotIndex !== null ? review.slotIndex + 1 : "?"} · ${review.approved ? "approved" : "requested changes"} · ${review.createdAt}`,
+        `- Reviewer ${review.slotIndex !== null ? review.slotIndex + 1 : "?"}, ${review.approved ? "approved" : "requested changes"}, ${review.createdAt}`,
         review.review.trim().length > 0 ? review.review.trim() : "(No review text provided.)"
       );
     }

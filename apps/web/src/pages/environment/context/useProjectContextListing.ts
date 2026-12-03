@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ApiClient } from "../../../lib/api";
 import type { ProjectFileEntry, ProjectFileListResponse } from "../../../lib/types";
 import { buildProjectContextPath } from "../../../lib/utils";
@@ -18,12 +18,24 @@ export function useProjectContextListing(options: UseProjectContextListingOption
   const [parentPath, setParentPath] = useState<string | null>(null);
   const [entries, setEntries] = useState<ProjectFileEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [requestedPath, setRequestedPath] = useState("");
+
+  // Another project's context must not stay on screen when the new one fails to load.
+  useEffect(() => {
+    setCwd("");
+    setParentPath(null);
+    setEntries([]);
+    setLoadError(null);
+  }, [projectId]);
 
   const loadEntries = useCallback(async (nextPath = ""): Promise<void> => {
     if (!projectId) {
       return;
     }
     setIsLoading(true);
+    setRequestedPath(nextPath);
+    setLoadError(null);
     setError(null);
     onLoadStart();
     try {
@@ -41,6 +53,7 @@ export function useProjectContextListing(options: UseProjectContextListingOption
         setEntries([]);
         return;
       }
+      setLoadError(message);
       setError(message);
     } finally {
       setIsLoading(false);
@@ -57,7 +70,7 @@ export function useProjectContextListing(options: UseProjectContextListingOption
     setEntries((current) => current.map((entry) => (entry.relativePath === relativePath ? { ...entry, note } : entry)));
   }, []);
 
-  return { cwd, parentPath, entries, isLoading, loadEntries, removeEntries, setEntryNote };
+  return { cwd, parentPath, entries, isLoading, loadError, requestedPath, loadEntries, removeEntries, setEntryNote };
 }
 
 export type ProjectContextListing = ReturnType<typeof useProjectContextListing>;

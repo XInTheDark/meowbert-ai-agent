@@ -20,7 +20,7 @@ export function WastedTurnsReportView({ report }: { report: WastedTurnsReport })
     <div className="debug-tool__report">
       <p className="muted-text">
         {report.title ?? report.taskId}
-        {report.scopeTaskCount > 1 ? ` · includes ${report.scopeTaskCount - 1} spawned agents` : ""}
+        {report.scopeTaskCount > 1 ? `, includes ${report.scopeTaskCount - 1} spawned agents` : ""}
       </p>
       {!report.hasTurnDiagnostics ? (
         <p role="status" className="error-text">

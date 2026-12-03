@@ -61,7 +61,7 @@ export function AdminSetupWizard(props: {
       <div className="legal-modal admin-setup-modal" role="dialog" aria-modal="true" aria-label="Set up Meowbert">
         <div className="legal-modal-header">
           <div>
-            <span className="muted-text admin-setup-kicker">{stepNumber > 0 ? `Admin setup · Step ${stepNumber} of ${NUMBERED_STEPS.length}` : "Admin setup"}</span>
+            <span className="muted-text admin-setup-kicker">{stepNumber > 0 ? `Admin setup, step ${stepNumber} of ${NUMBERED_STEPS.length}` : "Admin setup"}</span>
             <h2>{STEP_TITLES[step]}</h2>
           </div>
           {step !== "done" ? (

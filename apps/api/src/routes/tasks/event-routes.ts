@@ -1,11 +1,11 @@
-import type { ServerResponse } from "node:http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { TASK_EVENT_CHANNEL_PREFIX } from "@meowbert/shared";
 import { z } from "zod";
 import { query } from "../../lib/db.js";
-import { createRedisSubscriber } from "../../lib/redis.js";
 import { getAdminSettings } from "../../services/admin/admin-settings.js";
 import { issueScopedAccessTicket, verifyScopedAccessTicket } from "../../services/auth/scoped-access-tickets.js";
+import { subscribeToChannel } from "../../services/streaming/redis-channel-hub.js";
+import { openServerSentEvents, type ServerSentEventStream } from "../../services/streaming/server-sent-events.js";
 import { sanitizeTaskEventPayloadForDebugMode } from "../../services/tasks/task-debug-visibility.js";
 import { readTaskPayloads } from "../../services/tasks/task-history-reader.js";
 import { trackTaskViewer } from "../../services/tasks/task-viewers.js";
@@ -30,15 +30,6 @@ function toTaskEventResponse(event: TaskEventRow, debugMode: boolean) {
     payload: sanitizeTaskEventPayloadForDebugMode(event.type, event.payload_json, debugMode),
     createdAt: event.created_at
   };
-}
-
-function writeEvent(stream: ServerResponse, eventName: string, data: unknown): void {
-  if (stream.destroyed || stream.writableEnded) {
-    return;
-  }
-
-  stream.write(`event: ${eventName}\n`);
-  stream.write(`data: ${JSON.stringify(data)}\n\n`);
 }
 
 function sanitizeStreamPayload(message: string, debugMode: boolean): string {
@@ -115,7 +106,7 @@ async function handleGetTaskEvents(request: FastifyRequest, reply: FastifyReply)
   return { direction: "newer", hasMore, items: pageItems.map((event) => toTaskEventResponse(event, debugMode)) };
 }
 
-async function replayRecentEvents(taskId: string, replayLimit: number, debugMode: boolean, stream: ServerResponse): Promise<void> {
+async function replayRecentEvents(taskId: string, replayLimit: number, debugMode: boolean, stream: ServerSentEventStream): Promise<void> {
   if (replayLimit <= 0) {
     return;
   }
@@ -130,7 +121,7 @@ async function replayRecentEvents(taskId: string, replayLimit: number, debugMode
   );
 
   for (const event of await readTaskPayloads(taskId, "events", [...replayEvents.rows].reverse())) {
-    writeEvent(stream, event.type, toTaskEventResponse(event, debugMode));
+    stream.send(event.type, toTaskEventResponse(event, debugMode));
   }
 }
 
@@ -140,52 +131,37 @@ async function handleStreamTaskEvents(request: FastifyRequest, reply: FastifyRep
   await assertTaskMember(params.taskId, request.user.id);
   const debugMode = (await getAdminSettings()).debugMode;
 
-  reply.hijack();
-  const stream = reply.raw;
-  stream.setHeader("Content-Type", "text/event-stream");
-  stream.setHeader("Cache-Control", "no-cache");
-  stream.setHeader("Connection", "keep-alive");
-
-  const origin = request.headers.origin;
-  if (origin) {
-    stream.setHeader("Access-Control-Allow-Origin", origin);
-    stream.setHeader("Access-Control-Allow-Credentials", "true");
-  }
-  stream.flushHeaders();
-
-  const subscriber = createRedisSubscriber();
-  const channel = `${TASK_EVENT_CHANNEL_PREFIX}${params.taskId}`;
-  const messageHandler = (incomingChannel: string, message: string): void => {
-    if (incomingChannel !== channel || stream.destroyed || stream.writableEnded) {
-      return;
-    }
-
-    stream.write("event: update\n");
-    stream.write(`data: ${sanitizeStreamPayload(message, debugMode)}\n\n`);
+  // The browser catches up on missed events as soon as the stream opens, so the subscription has to
+  // be live before then. Events that arrive during the replay wait until it has been sent.
+  let stream: ServerSentEventStream | null = null;
+  let waiting: string[] | null = [];
+  const forward = (message: string): void => {
+    if (waiting) waiting.push(message);
+    else stream?.sendRaw("update", sanitizeStreamPayload(message, debugMode));
   };
+  const unsubscribe = await subscribeToChannel(`${TASK_EVENT_CHANNEL_PREFIX}${params.taskId}`, forward);
+  if (request.raw.destroyed) {
+    unsubscribe();
+    return reply;
+  }
 
   const stopViewing = trackTaskViewer(params.taskId);
-  const teardown = (): void => {
+  reply.raw.on("close", () => {
     stopViewing();
-    subscriber.off("message", messageHandler);
-    void subscriber.unsubscribe(channel).catch(() => undefined);
-    void subscriber.quit().catch(() => undefined);
-    if (!stream.writableEnded) {
-      stream.end();
-    }
-  };
-
-  request.raw.on("close", teardown);
+    unsubscribe();
+  });
+  stream = openServerSentEvents(request, reply);
 
   try {
-    writeEvent(stream, "ready", { taskId: params.taskId });
+    stream.send("ready", { taskId: params.taskId });
     await replayRecentEvents(params.taskId, queryInput.replayLimit, debugMode, stream);
-    await subscriber.subscribe(channel);
-    subscriber.on("message", messageHandler);
+    const arrived = waiting;
+    waiting = null;
+    arrived.forEach(forward);
   } catch (error) {
     request.log.error({ err: error, taskId: params.taskId }, "Failed to initialize task event stream");
-    writeEvent(stream, "error", { message: "Failed to initialize task event stream." });
-    teardown();
+    stream.send("error", { message: "Failed to initialize task event stream." });
+    stream.close();
   }
 }
 

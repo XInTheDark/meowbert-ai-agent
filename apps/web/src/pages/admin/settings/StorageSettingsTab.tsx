@@ -170,7 +170,7 @@ function ConfiguredBackendCard(props: {
         </div>
         <div>
           <p className="muted-text" style={{ marginTop: 0, marginBottom: 0 }}>
-            {formatBackendTypeLabel(props.backend.type)} · {props.backend.workspaceCount} workspace
+            {formatBackendTypeLabel(props.backend.type)}, {props.backend.workspaceCount} workspace
             {props.backend.workspaceCount === 1 ? "" : "s"}
           </p>
           <p className="muted-text" style={{ marginTop: "0.35rem", marginBottom: 0 }}>
@@ -436,10 +436,10 @@ function WorkspaceStorageCard(props: {
                 </span>
               </div>
               <p className="muted-text" style={{ margin: 0 }}>
-                Created: {formatTimestamp(latestMigration.createdAt)} · Started: {formatTimestamp(latestMigration.startedAt)}
+                Created: {formatTimestamp(latestMigration.createdAt)}, Started: {formatTimestamp(latestMigration.startedAt)}
               </p>
               <p className="muted-text" style={{ margin: 0 }}>
-                Last update: {formatTimestamp(latestMigration.updatedAt)} · Completed: {formatTimestamp(latestMigration.completedAt)}
+                Last update: {formatTimestamp(latestMigration.updatedAt)}, Completed: {formatTimestamp(latestMigration.completedAt)}
               </p>
               <p className="muted-text" style={{ margin: 0 }}>
                 {formatStorageMigrationRequestSource(latestMigration.requestSource)}

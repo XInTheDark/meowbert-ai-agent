@@ -140,7 +140,7 @@ export function NewsletterTab(props: NewsletterTabProps) {
                 <AdminTableCell>{campaign.status}</AdminTableCell>
                 <AdminTableCell>
                   <span>{campaign.sentCount} sent</span>
-                  <span className="muted-text"> · {campaign.failedCount} failed · {campaign.queuedCount} queued</span>
+                  <span className="muted-text">, {campaign.failedCount} failed, {campaign.queuedCount} queued</span>
                 </AdminTableCell>
                 <AdminTableCell>{new Date(campaign.createdAt).toLocaleString()}</AdminTableCell>
               </AdminTableRow>

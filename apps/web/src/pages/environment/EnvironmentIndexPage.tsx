@@ -138,7 +138,6 @@ export function ProjectIndexPage() {
     <section className="workbench-page">
       <div className="workbench-header">
         <div className="workbench-title-block">
-          <span className="workbench-kicker">Workspace</span>
           <h1 className="workbench-title">Projects</h1>
         </div>
         <form data-onboarding-id="create-project-form" onSubmit={createFromPage} className="env-create-inline">

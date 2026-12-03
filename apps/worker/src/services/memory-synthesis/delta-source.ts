@@ -35,7 +35,7 @@ export async function loadDelta(input: {
             tm.id AS message_id,
             tm.role,
             COALESCE(tm.content_json->>'text', '') AS text,
-            tm.created_at,
+            tm.created_at::text AS created_at,
             t.title AS task_title
        FROM task_messages tm
        JOIN tasks t ON t.id = tm.task_id

@@ -264,7 +264,7 @@ describe("EnvironmentOverviewPage", () => {
 
     expect(container.textContent).toContain("Launch");
     expect(container.textContent).toContain("Write launch notes");
-    expect(container.textContent).toContain("1 tasks");
+    expect(container.textContent).toContain("1 task");
   });
 
   it("shows the active background shell count only when a project has one", async () => {

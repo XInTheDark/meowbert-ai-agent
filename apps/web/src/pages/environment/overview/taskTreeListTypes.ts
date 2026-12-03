@@ -1,0 +1,40 @@
+import type { TaskFolderSummary, TaskSummary } from "../../../lib/types";
+import type { TaskFolderFilter, TaskFolderViewMode, TaskSortBy, TaskSortDir } from "./projectOverviewTypes";
+
+export interface TaskTreeListProps {
+  folders: TaskFolderSummary[];
+  tasks: TaskSummary[];
+  filtered: boolean;
+  folderFilter: TaskFolderFilter;
+  sortBy: TaskSortBy;
+  sortDir: TaskSortDir;
+  folderViewMode: TaskFolderViewMode;
+  collapsedFolderIds: Set<string>;
+  selectedTaskIdSet: Set<string>;
+  activeTaskId?: string | null;
+  openMenuId: string | null;
+  isAnyTaskActionRunning: boolean;
+  activeTaskActionId: string | null;
+  forkingTaskId: string | null;
+  gridColumns: string;
+  onToggleFolderCollapsed: (folderId: string) => void;
+  onOpenMenuChange: (menuId: string | null) => void;
+  onToggleTaskSelection: (taskId: string, checked: boolean) => void;
+  onToggleSelectAll: (checked: boolean) => void;
+  onPrefetchTask: (task: TaskSummary) => void;
+  getTaskHref: (task: TaskSummary) => string;
+  onOpenTaskFiles: (task: TaskSummary) => void;
+  onShareTask: (task: TaskSummary) => void;
+  onUnshareTask: (task: TaskSummary) => void;
+  onRenameTask: (task: TaskSummary) => void;
+  onForkTask: (task: TaskSummary) => void;
+  onCancelTask: (task: TaskSummary) => void;
+  onToggleTrashTask: (task: TaskSummary) => void;
+  onPermanentDeleteTask: (task: TaskSummary) => void;
+  onMoveTask: (task: TaskSummary) => void;
+  onCreateSubfolder: (folder: TaskFolderSummary | null) => void;
+  onRenameFolder: (folder: TaskFolderSummary) => void;
+  onMoveFolder: (folder: TaskFolderSummary) => void;
+  onDeleteFolder: (folder: TaskFolderSummary) => void;
+  onDropTasksToFolder: (taskIds: string[], folderId: string | null) => void;
+}

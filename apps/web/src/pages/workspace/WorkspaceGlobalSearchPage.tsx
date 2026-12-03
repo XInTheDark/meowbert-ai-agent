@@ -73,8 +73,8 @@ function GlobalSearchResultRow(props: {
         <span className="global-search-title">{props.item.title || "Untitled Task"}</span>
         <span className="global-search-meta">
           {props.item.workspace_name} / {props.item.project_name}
-          {props.item.task_type && props.item.task_type !== "standard" ? ` · ${formatTaskTypeLabel(props.item.task_type)}` : ""}
-          {" · updated "}
+          {props.item.task_type && props.item.task_type !== "standard" ? `, ${formatTaskTypeLabel(props.item.task_type)}` : ""}
+          {", updated "}
           {formatRelative(props.item.updated_at)}
         </span>
         <TaskSearchPreview preview={props.item.searchPreview} />
@@ -211,7 +211,7 @@ export function WorkspaceGlobalSearchPage() {
 
   return (
     <section className="workbench-page">
-      <article className="workbench-panel padded">
+      <article className="workbench-panel padded task-command-panel">
         <div className="section-head" style={{ marginBottom: "1rem" }}>
           <h3 style={{ margin: 0 }}>Search</h3>
         </div>
@@ -222,7 +222,7 @@ export function WorkspaceGlobalSearchPage() {
               value={searchDraft}
               onChange={setSearchDraft}
               onSubmit={submitSearch}
-              placeholder="Search tasks across workspaces..."
+              placeholder="Search task titles and conversations..."
             />
             <div className="task-toolbar-actions">
               <button
@@ -305,8 +305,7 @@ export function WorkspaceGlobalSearchPage() {
 
         {error ? <div className="error-banner" style={{ marginBottom: "1rem" }}>{error}</div> : null}
         {isLoading ? <InlineProgressBar pin="top" /> : null}
-        {!isLoading && !hasSearched ? <div className="task-list-empty">Search tasks by title or conversation text.</div> : null}
-        {!isLoading && hasSearched && results.length === 0 ? (
+        {!isLoading && !error && hasSearched && results.length === 0 ? (
           <div className="task-list-empty">
             {activeFilterCount > 0 ? "No tasks match your search and filters." : <>No tasks match &ldquo;{searchTerm}&rdquo;.</>}
           </div>

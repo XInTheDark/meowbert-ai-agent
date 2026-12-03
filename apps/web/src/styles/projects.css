@@ -270,33 +270,35 @@
   min-height: 2.25rem;
 }
 
-.task-bulk-bar {
+.task-selection-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.6rem;
   margin-bottom: var(--space-sm);
-  padding: 0.45rem 0.55rem;
-}
-
-.task-bulk-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   font-size: 0.85rem;
 }
 
-.task-bulk-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.task-selection-bar strong {
+  font-weight: 550;
+  white-space: nowrap;
 }
 
-.task-bulk-actions-trigger {
-  min-height: 2rem;
-  padding: 0.28rem 0.7rem;
-  font-size: 0.82rem;
+.task-selection-bar .btn.ghost {
+  border-color: transparent;
+}
+
+.project-command-header .task-actions-dropdown {
+  white-space: nowrap;
+}
+
+.task-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
 }
 
 .task-list-container {
@@ -363,7 +365,7 @@
   border-bottom: 1px solid var(--border);
   gap: 0.65rem;
   align-items: center;
-  background: color-mix(in srgb, var(--surface-muted) 72%, var(--surface));
+  background: transparent;
   transition: background 0.15s;
   position: relative;
   z-index: 0;
@@ -449,6 +451,18 @@
 
 .task-item:hover {
   background: var(--surface-soft);
+}
+
+.task-item.is-selected {
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+}
+
+/* Row menus stay out of the way until a row is pointed at or focused. */
+@media (hover: hover) and (min-width: 1121px) {
+  .task-item:not(:hover, :focus-within, .menu-open) .task-actions-cell,
+  .task-folder-row:not(:hover, :focus-within, .menu-open) .task-actions-cell {
+    opacity: 0;
+  }
 }
 
 .task-item.trashed {
@@ -739,15 +753,6 @@
   gap: var(--space-xs);
 }
 
-.workbench-kicker {
-  color: var(--text-muted);
-  font-size: 0.74rem;
-  font-weight: 550;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
 .workbench-title {
   margin: 0;
   color: var(--text);
@@ -990,15 +995,13 @@
 
 .task-command-panel .project-command-header {
   padding-bottom: var(--space-sm);
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .task-command-panel .project-command-title {
-  gap: 0.25rem;
-}
-
-.task-command-panel .workbench-kicker {
-  font-size: 0.68rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
 }
 
 .task-command-panel .project-command-title h2 {
@@ -1194,8 +1197,7 @@
 }
 
 .task-toolbar-shell,
-.task-filter-panel,
-.task-bulk-bar {
+.task-filter-panel {
   min-width: 0;
   max-width: 100%;
   border-radius: var(--radius-md);

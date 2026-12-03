@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { ApiClient } from "../../../lib/api";
 import { apiBaseUrl } from "../../../lib/api";
+import { openLiveEventStream } from "../../../lib/liveEventStream";
 import {
   claimSeenWorkspaceNotificationId,
   markWorkspaceNotificationRead,
@@ -133,31 +134,6 @@ export function useWorkspaceNotificationStream(input: UseWorkspaceNotificationSt
       return;
     }
 
-    let disposed = false;
-    let source: EventSource | null = null;
-    let reconnectDelayMs = 1_000;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearReconnectTimer = () => {
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-    };
-
-    const scheduleReconnect = () => {
-      if (disposed || reconnectTimer) {
-        return;
-      }
-
-      const delay = reconnectDelayMs;
-      reconnectDelayMs = Math.min(60_000, reconnectDelayMs * 2);
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        void connect();
-      }, delay);
-    };
-
     const showNotificationIfNeeded = async (notification: WorkspaceNotification): Promise<void> => {
       if (!await claimSeenWorkspaceNotificationId(notification.id)) {
         return;
@@ -190,7 +166,7 @@ export function useWorkspaceNotificationStream(input: UseWorkspaceNotificationSt
       const body =
         notification.preview && notification.preview.trim().length > 0
           ? notification.preview
-          : `${notification.environment_name} · ${formatTaskTypeLabel(notification.task_type)}`;
+          : `${notification.environment_name}, ${formatTaskTypeLabel(notification.task_type)}`;
 
       await input.platform.showNotification({
         title,
@@ -201,53 +177,22 @@ export function useWorkspaceNotificationStream(input: UseWorkspaceNotificationSt
       markWorkspaceNotificationRead(notification.id);
     };
 
-    const connect = async () => {
-      try {
-        const ticket = await input.api.post<ScopedAccessTicket>(
+    return openLiveEventStream({
+      resolveUrl: async () => {
+        const { ticket } = await input.api.post<ScopedAccessTicket>(
           `/api/workspaces/${input.activeWorkspaceId}/notifications/stream-ticket`
         );
-        if (disposed) {
-          return;
-        }
-
-        const nextSource = new EventSource(buildWorkspaceNotificationStreamUrl(input.activeWorkspaceId, ticket.ticket), {
-          withCredentials: false
-        });
-        source = nextSource;
-        nextSource.addEventListener("open", () => {
-          if (disposed || source !== nextSource) {
-            return;
-          }
-          reconnectDelayMs = 1_000;
-        });
-        nextSource.addEventListener("notification", (event) => {
+        return buildWorkspaceNotificationStreamUrl(input.activeWorkspaceId, ticket);
+      },
+      listeners: {
+        notification: (data) => {
           try {
-            const notification = JSON.parse((event as MessageEvent).data) as WorkspaceNotification;
-            void showNotificationIfNeeded(notification);
+            void showNotificationIfNeeded(JSON.parse(data) as WorkspaceNotification);
           } catch {
             // Ignore malformed notification payloads.
           }
-        });
-        nextSource.addEventListener("error", () => {
-          if (source !== nextSource) {
-            return;
-          }
-          nextSource.close();
-          source = null;
-          scheduleReconnect();
-        });
-      } catch {
-        scheduleReconnect();
+        }
       }
-    };
-
-    void connect();
-
-    return () => {
-      disposed = true;
-      clearReconnectTimer();
-      source?.close();
-      source = null;
-    };
+    });
   }, [activityRef, input.activeWorkspaceId, input.api, input.platform, input.token]);
 }

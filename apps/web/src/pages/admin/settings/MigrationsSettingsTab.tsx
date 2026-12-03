@@ -81,15 +81,15 @@ export function MigrationsSettingsTab(props: MigrationsSettingsTabProps) {
                 ) : null}
                 {latestRun ? (
                   <p className="muted-text" style={{ marginTop: "0.45rem", marginBottom: 0, whiteSpace: "pre-wrap" }}>
-                    Latest run: {latestRun.status} · {formatTimestamp(latestRun.updatedAt)}
-                    {latestRun.errorSummary ? ` · ${latestRun.errorSummary}` : ""}
+                    Latest run: {latestRun.status}, {formatTimestamp(latestRun.updatedAt)}
+                    {latestRun.errorSummary ? `, ${latestRun.errorSummary}` : ""}
                   </p>
                 ) : null}
               </div>
 
               <div className="row-actions" style={{ justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
                 <div className="muted-text" style={{ margin: 0, minWidth: 0, flex: "1 1 18rem", overflowWrap: "anywhere" }}>
-                  Started: {formatTimestamp(latestRun?.startedAt ?? null)} · Completed: {formatTimestamp(latestRun?.completedAt ?? null)}
+                  Started: {formatTimestamp(latestRun?.startedAt ?? null)}, Completed: {formatTimestamp(latestRun?.completedAt ?? null)}
                 </div>
                 <button
                   className="btn primary"

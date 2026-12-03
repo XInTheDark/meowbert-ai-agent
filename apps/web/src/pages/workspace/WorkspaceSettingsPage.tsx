@@ -748,7 +748,7 @@ export function WorkspaceSettingsPage() {
         <div className="section-head">
           <div>
             <h3>Workspace Settings</h3>
-            <p className="muted-text">{activeWorkspace.name} · Agent defaults, memory, requests, sandbox runtime, and workspace-wide experiments.</p>
+            <p className="muted-text">Defaults for every project in {activeWorkspace.name}.</p>
           </div>
           <button className="btn ghost" onClick={() => navigate(`/app/${activeWorkspaceId}/projects`)}>
             Back to Workspace

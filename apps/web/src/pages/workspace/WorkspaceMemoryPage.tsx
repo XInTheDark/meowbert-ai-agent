@@ -152,10 +152,7 @@ export function WorkspaceMemoryPage() {
 function MemoryFileSection(props: { title: string; file: MemoryFile | null; emptyText?: string }) {
   return (
     <section className="stack-form" style={{ gap: "0.7rem" }}>
-      <div>
-        <h4 style={{ margin: 0 }}>{props.title}</h4>
-        {props.file ? <p className="hint-text" style={{ margin: "0.2rem 0 0" }}>{props.file.path}</p> : null}
-      </div>
+      <h4 style={{ margin: 0 }}>{props.title}</h4>
       {props.file ? <pre className="memory-file-preview">{props.file.content}</pre> : <p className="muted-text">{props.emptyText ?? "Memory is unavailable."}</p>}
     </section>
   );

@@ -639,7 +639,7 @@ function SourceFilePickerFileModal(props: SourceFilePickerModalProps) {
                     ? currentFolderName
                     : lookupMode === "path"
                       ? "Path result"
-                      : `Search results in ${currentFolderName}${sortColumn === "relevance" ? " · sorted by relevance" : ""}`}
+                      : `Search results in ${currentFolderName}${sortColumn === "relevance" ? ", sorted by relevance" : ""}`}
                 </div>
               </div>
 

@@ -275,7 +275,7 @@ function LongHorizonPanel(props: {
       {selectedReview ? (
         <WorkflowTextModal
           title={`Reviewer ${typeof selectedReview.reviewer_slot_index === "number" ? selectedReview.reviewer_slot_index + 1 : "?"}`}
-          subtitle={`${selectedReview.approved ? "Approved" : "Changes requested"} · ${formatDateTime(selectedReview.created_at)}`}
+          subtitle={`${selectedReview.approved ? "Approved" : "Changes requested"}, ${formatDateTime(selectedReview.created_at)}`}
           content={selectedReview.review}
           emptyLabel="No review notes."
           onClose={() => setSelectedReviewId(null)}

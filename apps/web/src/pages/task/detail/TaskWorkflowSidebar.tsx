@@ -50,7 +50,7 @@ function resolvePanelHeaderInfo(panel: TaskWorkflowSidebarPanel | null, workflow
   }
   return {
     title: `Reviewer ${typeof panel.reviewerSlot === "number" ? panel.reviewerSlot + 1 : "?"}`,
-    subtitle: `${panel.approved ? "Approved" : "Changes requested"} · ${formatDateTime(panel.createdAt)}`
+    subtitle: `${panel.approved ? "Approved" : "Changes requested"}, ${formatDateTime(panel.createdAt)}`
   };
 }
 
