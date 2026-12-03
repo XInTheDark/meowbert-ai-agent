@@ -5,13 +5,13 @@ import path from "node:path";
 import type {
   AntigravityConfigOptionChoice,
   AntigravityCredentialModelsResult,
-  AntigravityCredentialUsageResult,
-  AntigravityUsageGroup
+  AntigravityCredentialUsageResult
 } from "@meowbert/shared";
 import {
   loadDecryptedAntigravityCredential,
   updateAntigravityCredentialTier
 } from "./antigravity-credentials.js";
+import { parseAntigravityUsageOutput } from "./antigravity-usage-parser.js";
 
 const PROBE_TIMEOUT_MS = 25_000;
 
@@ -129,7 +129,7 @@ export async function probeAntigravityCredentialModels(credentialId: string): Pr
 
 export async function probeAntigravityCredentialUsage(credentialId: string): Promise<AntigravityCredentialUsageResult> {
   return withHydratedProfile(credentialId, (homeDir, cwdDir) => new Promise((resolve, reject) => {
-    const child = spawn(resolveAgyBinary(), ["-p", "/usage", "--output-format", "json"], {
+    const child = spawn(resolveAgyBinary(), ["usage", "--json"], {
       cwd: cwdDir,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
@@ -151,17 +151,7 @@ export async function probeAntigravityCredentialUsage(credentialId: string): Pro
         return reject(new Error(`Antigravity usage command failed (code ${code ?? "unknown"}): ${stderr.slice(0, 300)}`));
       }
       try {
-        const parsed = JSON.parse(stdout.trim()) as Record<string, unknown>;
-        const rawGroups = ((parsed.command as { data?: { groups?: unknown } } | undefined)?.data?.groups);
-        const groups: AntigravityUsageGroup[] = Array.isArray(rawGroups)
-          ? rawGroups
-            .filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null)
-            .map((entry, idx) => ({
-              name: typeof entry.name === "string" && entry.name.trim() ? entry.name : `Group ${idx + 1}`,
-              raw: entry
-            }))
-          : [];
-        resolve({ groups, raw: parsed });
+        resolve(parseAntigravityUsageOutput(stdout));
       } catch (error) {
         reject(new Error(`Failed to parse Antigravity usage output: ${error instanceof Error ? error.message : String(error)}`));
       }

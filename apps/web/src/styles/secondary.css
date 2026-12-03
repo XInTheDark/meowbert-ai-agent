@@ -47,6 +47,75 @@
   font-weight: 550;
 }
 
+.agy-quota-panel {
+  display: grid;
+  gap: .5rem;
+}
+
+.agy-quota-groups {
+  display: grid;
+  gap: .6rem;
+}
+
+.agy-quota-group {
+  display: grid;
+  gap: .35rem;
+  padding: .55rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.agy-quota-group-name {
+  font-weight: 600;
+  font-size: .85rem;
+}
+
+.agy-quota-buckets {
+  display: grid;
+  gap: .4rem;
+}
+
+.agy-quota-bucket {
+  display: grid;
+  gap: .25rem;
+}
+
+.agy-quota-bucket-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: .82rem;
+}
+
+.agy-quota-bucket-meta {
+  white-space: nowrap;
+}
+
+.agy-quota-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.agy-quota-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+}
+
+.agy-quota-bar-fill.is-low {
+  background: #d9534f;
+}
+
+.agy-quota-raw {
+  margin: .35rem 0 0;
+  font-size: .75rem;
+  overflow-x: auto;
+}
+
 .admin-ai-provider-form {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;

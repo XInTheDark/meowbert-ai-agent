@@ -11,7 +11,8 @@ import {
   extractToolResultsFromRequestDelta,
   normalizeBridgeTools,
   type BridgeMcpToolDefinition,
-  type BridgeMcpToolResult
+  type BridgeMcpToolResult,
+  type BridgePromptOptions
 } from "./bridge-mcp-translation.js";
 
 export class BridgeSessionError extends Error {
@@ -40,6 +41,7 @@ export interface BridgeSessionOptions {
   connectTimeoutMs?: number;
   idleTimeoutMs?: number;
   coalesceWindowMs?: number;
+  promptOptions?: BridgePromptOptions;
   onStatusChange?: (status: BridgeSessionStatus, detail?: { message?: string }) => void;
 }
 
@@ -64,6 +66,7 @@ export class BridgeSession {
   private readonly connectTimeoutMs: number;
   private readonly idleTimeoutMs: number;
   private readonly coalesceWindowMs: number;
+  private readonly promptOptions?: BridgePromptOptions;
   private readonly onStatusChange?: BridgeSessionOptions["onStatusChange"];
   connectedAt: string | null = null;
   lastActivityAt: string | null = null;
@@ -72,6 +75,7 @@ export class BridgeSession {
     this.connectTimeoutMs = options.connectTimeoutMs ?? BRIDGE_CONNECT_TIMEOUT_MS;
     this.idleTimeoutMs = options.idleTimeoutMs ?? BRIDGE_IDLE_TIMEOUT_MS;
     this.coalesceWindowMs = options.coalesceWindowMs ?? DEFAULT_COALESCE_WINDOW_MS;
+    this.promptOptions = options.promptOptions;
     this.onStatusChange = options.onStatusChange;
   }
 
@@ -244,7 +248,7 @@ export class BridgeSession {
         }, this.idleTimeoutMs);
       }
     }
-    return extractInitialPromptBundle(body);
+    return extractInitialPromptBundle(body, this.promptOptions);
   }
 
   listAvailableTools(): BridgeMcpToolDefinition[] {

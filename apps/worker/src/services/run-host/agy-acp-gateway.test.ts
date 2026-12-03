@@ -5,7 +5,9 @@ type DriverBehavior = (session: BridgeSession) => void;
 
 const mocks = vi.hoisted(() => ({
   behaviors: [] as Array<(session: unknown) => void>,
-  hydrateCalls: 0
+  hydrateCalls: 0,
+  hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
+  driverOptions: [] as Array<{ webSearch?: boolean }>
 }));
 
 vi.mock("../../lib/db.js", () => ({ query: vi.fn(async () => ({ rows: [] })) }));
@@ -13,8 +15,9 @@ vi.mock("../agent-swarm/budget.js", () => ({ chargeSwarmStep: vi.fn() }));
 vi.mock("../agent-swarm/config.js", () => ({ loadSwarmRunContext: vi.fn(async () => null) }));
 vi.mock("../tasks/platform-usage.js", () => ({ platformUsageRecorder: {} }));
 vi.mock("../agy-acp/agy-profile-dir.js", () => ({
-  hydrateSelectedAgyProfile: vi.fn(async () => {
+  hydrateSelectedAgyProfile: vi.fn(async (options?: { taskId?: string; webSearch?: boolean }) => {
     mocks.hydrateCalls += 1;
+    mocks.hydrateOptions.push(options);
     return {};
   })
 }));
@@ -34,7 +37,9 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
 });
 vi.mock("../agy-acp/agy-acp-driver.js", () => ({
   AgyAcpDriver: class {
-    constructor(private readonly options: { bridgeSession: unknown }) {}
+    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean }) {
+      mocks.driverOptions.push({ webSearch: options.webSearch });
+    }
     getLatestContextUsage() { return null; }
     start() {
       const behavior = mocks.behaviors.shift();
@@ -52,11 +57,15 @@ const callTool: DriverBehavior = (session) => {
   void session.claimStart().then(() => session.invokeTool("read_file", { path: "a.txt" }));
 };
 
-function createGateway() {
+function createGateway(webSearch = false) {
   const run = {
-    job: { runId: "run-1", taskId: "task-1" },
-    bootstrap: { runtime: { modelType: "agy_acp", model: "gemini" } },
-    snapshot: { platform_model_metadata: {} }
+    job: {
+      runId: "run-1",
+      taskId: "task-1",
+      toolOptionsOverride: { webSearch, enabledSkills: [], enabledSources: [] }
+    },
+    bootstrap: { memoryEnabled: false, runtime: { modelType: "agy_acp", model: "gemini" } },
+    snapshot: { platform_model_metadata: {}, messages: [], task: {}, interactive_canvas: null }
   };
   return createAgyAwareModelGateway({
     job: run.job as never,
@@ -77,6 +86,18 @@ describe("createAgyAwareModelGateway", () => {
   beforeEach(() => {
     mocks.behaviors.length = 0;
     mocks.hydrateCalls = 0;
+    mocks.hydrateOptions.length = 0;
+    mocks.driverOptions.length = 0;
+  });
+
+  it("forwards the task webSearch flag into the hydrated profile and ACP driver", async () => {
+    mocks.behaviors.push(callTool);
+    const { models } = createGateway(true);
+
+    await models.create(turnRequest());
+
+    expect(mocks.hydrateOptions).toEqual([{ taskId: "task-1", webSearch: true }]);
+    expect(mocks.driverOptions).toEqual([{ webSearch: true }]);
   });
 
   it("replays the turn on a fresh ACP session when the current one fails", async () => {

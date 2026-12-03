@@ -6,6 +6,7 @@ import type {
   AntigravityCredentialUsageResult
 } from "@meowbert/shared";
 import { useAdminAntigravity } from "./useAdminAntigravity";
+import { AntigravityQuotaDetails } from "./AntigravityQuotaDetails";
 
 function AntigravityLoginPanel(props: {
   disabled: boolean;
@@ -104,14 +105,7 @@ function CredentialDetailsPanel(props: {
           ) : null}
         </div>
       ) : null}
-      {props.usage ? (
-        <div>
-          <strong>Quota:</strong>{" "}
-          {props.usage.groups.length > 0
-            ? props.usage.groups.map((g) => g.name).join(", ")
-            : "No quota groups reported"}
-        </div>
-      ) : null}
+      {props.usage ? <AntigravityQuotaDetails usage={props.usage} /> : null}
     </div>
   );
 }

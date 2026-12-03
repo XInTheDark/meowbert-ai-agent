@@ -27,7 +27,7 @@ function modelPolicy(state: ServerRunState): RunModelPolicy {
     maxContextTokens: runtime.maxContextTokens,
     modelPayload: runtime.modelPayload,
     allowHostedWebSearch,
-    allowBridgeWebSearch: (isBridgeTaskExecutionTarget(state.job.executionTarget) || runtime.modelType === "agy_acp") && allowHostedWebSearch
+    allowBridgeWebSearch: isBridgeTaskExecutionTarget(state.job.executionTarget) && allowHostedWebSearch
   };
 }
 

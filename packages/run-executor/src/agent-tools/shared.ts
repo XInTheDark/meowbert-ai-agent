@@ -83,6 +83,8 @@ export const TASK_TITLE_SYSTEM_PROMPT = [
 export interface ResponseToolAvailability {
   // Claude models cannot use the hosted web_search tool on a subscription; they get search_web instead.
   useClaudeWebSearch?: boolean;
+  // External runtimes with native web tools (such as agy_acp) expose their own search_web/read_url_content directly.
+  nativeExternalWebSearch?: boolean;
   newMessageOrganizationEnabled?: boolean;
   allowFinalResponse?: boolean;
   allowScheduleTools?: boolean;

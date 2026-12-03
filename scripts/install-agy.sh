@@ -4,18 +4,18 @@
 # https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_<amd64|arm64>.json
 set -euo pipefail
 
-AGY_VERSION="1.5.18"
-AGY_RELEASE_BASE="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.18-6386224290725888"
+AGY_VERSION="1.5.22"
+AGY_RELEASE_BASE="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.22-5241614164164608"
 target_dir="${1:-/usr/local/bin}"
 
 case "$(uname -m)" in
   x86_64|amd64)
     url="$AGY_RELEASE_BASE/linux-x64/cli_linux_x64.tar.gz"
-    sha512="ef379ec869719112f696e8c7cfddf776618712e58fc38e53df80801d6528abb4677782c7c8778f9c09c9123fa44c2c32675d228c06f2a8f7a8f4214e75f5bb26"
+    sha512="eeaee801572073a8fa8c1b9faaac62fd2d7e9b76e8b9bd27d5f14707cfa5c64ee8661e08e57ebba8a25efe0714c5fe9d029a29e0412c352eb6714c9699d1fb35"
     ;;
   arm64|aarch64)
     url="$AGY_RELEASE_BASE/linux-arm/cli_linux_arm64.tar.gz"
-    sha512="6c59cbce5a7632083dd4ef594296e52ce0abdc12f8b4ecb55523e093748cf178f8f8383d7e51e9ed7859ea6e46c83a43a7b46364b0e033dd13afb24d6bfbe4c8"
+    sha512="c42f8dbf045f4041634155bcc42ad8297cbe34bf6c3e08da87cb31d9b857556496dc6bb06c57ada81e6010457c750008bacd7a4d6d599b3c951870681a857f2b"
     ;;
   *)
     echo "Unsupported architecture for agy: $(uname -m)" >&2

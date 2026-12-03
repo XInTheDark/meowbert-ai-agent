@@ -6,7 +6,11 @@ import { BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AgyAcpDriver } from "./agy-acp-driver.js";
 import { ensureWorkerBridgeHost, stopWorkerBridgeHost } from "./agy-bridge-host.js";
 import { decideAcpPermission, parseAgyUsageCounts } from "./agy-acp-protocol.js";
-import type { HydratedAgyProfile } from "./agy-profile-dir.js";
+import {
+  buildIsolatedSettingsJson,
+  buildMcpOnlyAgentMarkdown,
+  type HydratedAgyProfile
+} from "./agy-profile-dir.js";
 
 const FAKE_ACP_SERVER_SCRIPT = `
 const readline = require("node:readline");
@@ -138,8 +142,10 @@ async function createTempProfile(): Promise<{ profile: HydratedAgyProfile; scrip
   const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "meowbert-agy-test-"));
   const homeDir = path.join(rootDir, "home");
   const cwdDir = path.join(rootDir, "cwd");
+  const mediaDir = path.join(rootDir, "media");
   await fs.mkdir(homeDir, { recursive: true });
   await fs.mkdir(cwdDir, { recursive: true });
+  await fs.mkdir(mediaDir, { recursive: true });
   const scriptPath = path.join(rootDir, "fake-acp.cjs");
   await fs.writeFile(scriptPath, FAKE_ACP_SERVER_SCRIPT, "utf8");
   const cleanupSync = vi.fn(async () => {
@@ -155,6 +161,7 @@ async function createTempProfile(): Promise<{ profile: HydratedAgyProfile; scrip
       rootDir,
       homeDir,
       cwdDir,
+      mediaDir,
       logFilePath: path.join(rootDir, "acp.log"),
       tokenPath: path.join(homeDir, "token"),
       cleanupAndSync: cleanupSync
@@ -218,6 +225,35 @@ describe("agy-acp protocol helpers", () => {
     });
     expect(denied.allowed).toBe(false);
     expect(denied.response).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
+  });
+
+  it("toggles search_web, read_url_content, and read_url permissions while scoping read_file to mediaDir", () => {
+    const offAgent = buildMcpOnlyAgentMarkdown({ webSearch: false });
+    expect(offAgent).toContain("tools: [send_message, read_file]");
+    expect(offAgent).not.toContain("search_web");
+
+    const onAgent = buildMcpOnlyAgentMarkdown({ webSearch: true });
+    expect(onAgent).toContain("tools: [send_message, read_file, search_web, read_url_content]");
+
+    const offSettings = JSON.parse(buildIsolatedSettingsJson({
+      mediaDir: "/tmp/run/media",
+      tokenPath: "/tmp/run/home/token",
+      cacheDir: "/tmp/run/home/cache",
+      webSearch: false
+    })) as { permissions: { allow: string[]; deny: string[] } };
+    expect(offSettings.permissions.allow).toContain("read_file(/tmp/run/media)");
+    expect(offSettings.permissions.deny).toContain("read_url(*)");
+    expect(offSettings.permissions.deny).toContain("read_file(/tmp/run/home/token)");
+    expect(offSettings.permissions.deny).not.toContain("read_file(*)");
+
+    const onSettings = JSON.parse(buildIsolatedSettingsJson({
+      mediaDir: "/tmp/run/media",
+      tokenPath: "/tmp/run/home/token",
+      cacheDir: "/tmp/run/home/cache",
+      webSearch: true
+    })) as { permissions: { allow: string[]; deny: string[] } };
+    expect(onSettings.permissions.allow).toContain("read_url(*)");
+    expect(onSettings.permissions.deny).not.toContain("read_url(*)");
   });
 });
 

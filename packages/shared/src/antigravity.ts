@@ -44,12 +44,25 @@ export interface AntigravityCredentialModelsResult {
   tierId: string | null;
 }
 
+export interface AntigravityUsageBucket {
+  id: string;
+  label: string;
+  window: string | null;
+  remainingPercent: number | null;
+  resetTime: string | null;
+}
+
 export interface AntigravityUsageGroup {
   name: string;
+  remainingPercent: number | null;
+  resetTime: string | null;
+  buckets: AntigravityUsageBucket[];
+  models: string[];
   raw: Record<string, unknown>;
 }
 
 export interface AntigravityCredentialUsageResult {
   groups: AntigravityUsageGroup[];
+  creditsRemaining?: number | null;
   raw: Record<string, unknown>;
 }

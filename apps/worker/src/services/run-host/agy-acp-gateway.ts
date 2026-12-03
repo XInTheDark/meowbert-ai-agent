@@ -4,6 +4,7 @@ import {
   type TaskExecutionJob
 } from "@meowbert/shared";
 import { BridgeSession } from "@meowbert/run-executor/bridge/index";
+import { resolveRunToolOptions } from "@meowbert/run-executor/agent/runtime";
 import type { ModelGateway } from "@meowbert/run-executor/agent/ports/model-gateway";
 import type { RunFinishedOutcome } from "@meowbert/run-executor/agent/ports/run-environment";
 import { query } from "../../lib/db.js";
@@ -26,6 +27,7 @@ interface ActiveAgyRuntime {
   driver: AgyAcpDriver;
   bridgeHost: WorkerBridgeHost;
   lastInputLength: number;
+  webSearch: boolean;
 }
 
 export interface AgyAwareModelGatewayOptions {
@@ -103,10 +105,16 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
   }
 
   async function ensureActive(run: ServerRunState, currentInputLength: number): Promise<ActiveAgyRuntime> {
+    const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
     if (active && currentInputLength < active.lastInputLength) {
       retireActive({
         status: "completed",
         message: "Context window rolled over after prompt cache expiry; continuing in a fresh ACP session."
+      });
+    } else if (active && active.webSearch !== webSearch) {
+      retireActive({
+        status: "completed",
+        message: "Web search setting changed; continuing in a fresh ACP session."
       });
     }
     if (active) return active;
@@ -115,11 +123,15 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     starting = (async () => {
       const [bridgeHost, profile] = await Promise.all([
         ensureWorkerBridgeHost(),
-        hydrateSelectedAgyProfile({ taskId: options.job.taskId })
+        hydrateSelectedAgyProfile({ taskId: options.job.taskId, webSearch })
       ]);
       const session = new BridgeSession({
         connectTimeoutMs: AGY_CONNECT_TIMEOUT_MS,
-        idleTimeoutMs: AGY_IDLE_TIMEOUT_MS
+        idleTimeoutMs: AGY_IDLE_TIMEOUT_MS,
+        promptOptions: {
+          allowStagedMediaRead: true,
+          allowNativeWebTools: webSearch
+        }
       });
       const registrationId = sessionEpoch === 0 ? options.job.runId : `${options.job.runId}:e${sessionEpoch}`;
       sessionEpoch += 1;
@@ -138,6 +150,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         bridgeHost,
         bridgeSession: session,
         sessionCode: handoff.sessionCode,
+        webSearch,
         agyModel: agyConfig.agyModel,
         agyThinkingLevel: agyConfig.agyThinkingLevel,
         onUsage: async (counts) => {
@@ -150,7 +163,8 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         session,
         driver,
         bridgeHost,
-        lastInputLength: currentInputLength
+        lastInputLength: currentInputLength,
+        webSearch
       };
       active = runtime;
       return runtime;

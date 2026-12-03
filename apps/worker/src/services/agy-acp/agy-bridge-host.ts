@@ -2,8 +2,10 @@ import { randomBytes } from "node:crypto";
 import {
   BridgeMcpServer,
   BridgeRegistry,
-  listBridgeMcpTools
+  listBridgeMcpTools,
+  type BridgeMcpToolResult
 } from "@meowbert/run-executor/bridge/index";
+import { stageAgyBridgeMedia } from "./agy-media-staging.js";
 
 export const AGY_BRIDGE_MCP_SERVER_NAME = "meowbert-bridge";
 
@@ -14,10 +16,12 @@ export interface WorkerBridgeHost {
   endpointUrl: string;
   bearerToken: string;
   onSessionToolActivity: (sessionCode: string, listener: BridgeToolActivityListener) => () => void;
+  registerSessionMediaDir: (sessionCode: string, mediaDir: string) => () => void;
 }
 
 const registry = new BridgeRegistry();
 const activityListeners = new Map<string, Set<BridgeToolActivityListener>>();
+const sessionMediaDirs = new Map<string, { dir: string; counter: number }>();
 
 let server: BridgeMcpServer | null = null;
 let startPromise: Promise<WorkerBridgeHost> | null = null;
@@ -29,6 +33,19 @@ function notifyToolActivity(sessionCode: string, toolName: string, phase: "start
   for (const listener of listeners) {
     listener(toolName, phase);
   }
+}
+
+async function transformSessionToolResult(
+  sessionCode: string,
+  _toolName: string,
+  result: BridgeMcpToolResult
+): Promise<BridgeMcpToolResult> {
+  const media = sessionMediaDirs.get(sessionCode);
+  if (!media) return result;
+  return stageAgyBridgeMedia(media.dir, result, () => {
+    media.counter += 1;
+    return media.counter;
+  });
 }
 
 export function getAllowedAgyBridgeToolNames(): ReadonlySet<string> {
@@ -55,7 +72,8 @@ export async function ensureWorkerBridgeHost(): Promise<WorkerBridgeHost> {
         bearerToken,
         toolMode: "standard",
         preferredPort: 0,
-        onToolActivity: notifyToolActivity
+        onToolActivity: notifyToolActivity,
+        transformToolResult: transformSessionToolResult
       });
     }
     const started = await server.start();
@@ -88,6 +106,14 @@ function buildHandle(endpointUrl: string, bearerToken: string): WorkerBridgeHost
         current.delete(listener);
         if (current.size === 0) activityListeners.delete(sessionCode);
       };
+    },
+    registerSessionMediaDir(sessionCode, mediaDir) {
+      sessionMediaDirs.set(sessionCode, { dir: mediaDir, counter: 0 });
+      return () => {
+        if (sessionMediaDirs.get(sessionCode)?.dir === mediaDir) {
+          sessionMediaDirs.delete(sessionCode);
+        }
+      };
     }
   };
 }
@@ -97,6 +123,7 @@ export async function stopWorkerBridgeHost(): Promise<void> {
   server = null;
   cachedToken = null;
   activityListeners.clear();
+  sessionMediaDirs.clear();
   if (current) {
     await current.stop();
   }

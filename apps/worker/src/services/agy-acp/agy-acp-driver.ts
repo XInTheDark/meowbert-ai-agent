@@ -30,6 +30,7 @@ export interface AgyAcpDriverOptions {
   bridgeHost: WorkerBridgeHost;
   bridgeSession: BridgeSession;
   sessionCode: string;
+  webSearch?: boolean;
   agyModel?: string | null;
   agyThinkingLevel?: string | null;
   handshakeTimeoutMs?: number;
@@ -42,7 +43,7 @@ export interface AgyAcpDriverOptions {
 
 export class AgyAcpDriver {
   private readonly options: AgyAcpDriverOptions;
-  private readonly allowedTools = getAllowedAgyBridgeToolNames();
+  private readonly allowedTools: ReadonlySet<string>;
   private client: AcpJsonRpcClient | null = null;
   private acpSessionId: string | null = null;
   private tierName: string | null = null;
@@ -52,6 +53,7 @@ export class AgyAcpDriver {
   private turnCancelled = false;
   private inFlightMcpCalls = 0;
   private unsubscribeToolActivity: (() => void) | null = null;
+  private unregisterMediaDir: (() => void) | null = null;
   private inactivityTimer: NodeJS.Timeout | null = null;
   private hardTurnTimer: NodeJS.Timeout | null = null;
   private cancelEscalationTimer: NodeJS.Timeout | null = null;
@@ -59,6 +61,13 @@ export class AgyAcpDriver {
 
   constructor(options: AgyAcpDriverOptions) {
     this.options = options;
+    const allowed = new Set(getAllowedAgyBridgeToolNames());
+    allowed.add("read_file");
+    if (options.webSearch === true) {
+      allowed.add("search_web");
+      allowed.add("read_url_content");
+    }
+    this.allowedTools = allowed;
   }
 
   getLatestContextUsage(): { used: number; size: number } | null {
@@ -84,6 +93,8 @@ export class AgyAcpDriver {
     this.clearTimers();
     this.unsubscribeToolActivity?.();
     this.unsubscribeToolActivity = null;
+    this.unregisterMediaDir?.();
+    this.unregisterMediaDir = null;
     if (this.client && this.acpSessionId && !this.client.isClosed()) {
       this.client.notify("session/cancel", { sessionId: this.acpSessionId });
     }
@@ -150,6 +161,7 @@ export class AgyAcpDriver {
       "acp",
       "--process-per-session",
       "--agent", "mcp-only",
+      "--add-dir", this.options.profile.mediaDir,
       "--include-default-customizations=false",
       "--dangerously-skip-permissions",
       "--disable-telemetry",
@@ -159,6 +171,10 @@ export class AgyAcpDriver {
     this.unsubscribeToolActivity = this.options.bridgeHost.onSessionToolActivity(
       this.options.sessionCode,
       (_toolName, phase) => this.handleBridgeToolActivity(phase)
+    );
+    this.unregisterMediaDir = this.options.bridgeHost.registerSessionMediaDir(
+      this.options.sessionCode,
+      this.options.profile.mediaDir
     );
 
     let lastError: string | null = null;
@@ -230,6 +246,8 @@ export class AgyAcpDriver {
       this.clearTimers();
       this.unsubscribeToolActivity?.();
       this.unsubscribeToolActivity = null;
+      this.unregisterMediaDir?.();
+      this.unregisterMediaDir = null;
       if (this.client) {
         await this.client.closeGracefully(this.acpSessionId).catch(() => undefined);
       }
@@ -287,7 +305,8 @@ export class AgyAcpDriver {
 
   private async drivePromptTurns(sessionId: string): Promise<void> {
     const maxNudges = this.options.maxEndTurnNudges ?? MAX_END_TURN_NUDGES;
-    let promptText = buildAgyInitialPrompt();
+    const promptOptions = { webSearch: this.options.webSearch === true };
+    let promptText = buildAgyInitialPrompt(promptOptions);
 
     for (let turn = 0; turn <= maxNudges; turn += 1) {
       if (this.stopped || this.isBridgeTerminal()) return;
@@ -316,7 +335,7 @@ export class AgyAcpDriver {
         this.options.bridgeSession.fail(`Antigravity ACP ended (${stopReason}) without calling meowbert_final_response.`);
         return;
       }
-      promptText = buildAgyContinuationNudgePrompt();
+      promptText = buildAgyContinuationNudgePrompt(promptOptions);
     }
   }
 

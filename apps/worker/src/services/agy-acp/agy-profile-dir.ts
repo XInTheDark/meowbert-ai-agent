@@ -11,31 +11,59 @@ import { query, withTransaction } from "../../lib/db.js";
 
 const ANTIGRAVITY_CREDENTIALS_LOCK = 819205019;
 
-const MCP_ONLY_AGENT_MARKDOWN = [
-  "---",
-  "name: mcp-only",
-  "description: Runs tasks strictly through the Meowbert MCP bridge",
-  "mainAgent: true",
-  "subagent: false",
-  "tools: [send_message]",
-  "commandExecutionPolicy: off",
-  "inheritMcp: true",
-  "---",
-  "Use only the configured meowbert-bridge MCP tools to perform the task.",
-  "Do not attempt to access the local filesystem or run local commands."
-].join("\n") + "\n";
+export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): string {
+  const tools = options.webSearch
+    ? ["send_message", "read_file", "search_web", "read_url_content"]
+    : ["send_message", "read_file"];
+  const instructions = [
+    "Use the configured meowbert-bridge MCP tools for all workspace file reads, edits, shell commands, skills, and artifacts.",
+    "Use `read_file` only for staged image or PDF paths returned by `meowbert-bridge` tools. Never read unrelated local files.",
+    ...(options.webSearch
+      ? ["Use `search_web` and `read_url_content` for web searches and fetching web pages."]
+      : []),
+    "Do not attempt to run local commands or write local files."
+  ];
+  return [
+    "---",
+    "name: mcp-only",
+    "description: Runs tasks through the Meowbert MCP bridge",
+    "mainAgent: true",
+    "subagent: false",
+    `tools: [${tools.join(", ")}]`,
+    "commandExecutionPolicy: off",
+    "inheritMcp: true",
+    "---",
+    ...instructions
+  ].join("\n") + "\n";
+}
 
-const ISOLATED_SETTINGS_JSON = JSON.stringify({
-  permissions: {
-    deny: [
-      "command(*)",
-      "read_file(*)",
-      "write_file(*)",
-      "read_url(*)",
-      "execute_url(*)"
-    ]
-  }
-}, null, 2);
+export function buildIsolatedSettingsJson(input: {
+  mediaDir: string;
+  tokenPath: string;
+  cacheDir: string;
+  webSearch: boolean;
+}): string {
+  const allow = [
+    `read_file(${input.mediaDir})`,
+    "mcp(meowbert-bridge/*)",
+    ...(input.webSearch ? ["read_url(*)"] : [])
+  ];
+  const deny = [
+    "command(*)",
+    "write_file(*)",
+    "execute_url(*)",
+    ...(input.webSearch ? [] : ["read_url(*)"]),
+    `read_file(${input.tokenPath})`,
+    `read_file(${input.cacheDir})`,
+    "read_file(/app/config)",
+    "read_file(/etc)",
+    "read_file(/proc)"
+  ];
+  return JSON.stringify({
+    allowNonWorkspaceAccess: false,
+    permissions: { allow, deny }
+  }, null, 2);
+}
 
 export interface HydratedAgyProfile {
   credentialId: string;
@@ -44,6 +72,7 @@ export interface HydratedAgyProfile {
   rootDir: string;
   homeDir: string;
   cwdDir: string;
+  mediaDir: string;
   logFilePath: string;
   tokenPath: string;
   cleanupAndSync: (update?: { tierName?: string | null; tierId?: string | null; lastError?: string | null }) => Promise<void>;
@@ -56,7 +85,10 @@ interface SelectedCredentialRow {
   revision: number;
 }
 
-export async function hydrateSelectedAgyProfile(options?: { taskId?: string }): Promise<HydratedAgyProfile> {
+export async function hydrateSelectedAgyProfile(options?: {
+  taskId?: string;
+  webSearch?: boolean;
+}): Promise<HydratedAgyProfile> {
   const result = await query<SelectedCredentialRow>(
     `SELECT id, oauth_token_encrypted, acp_auth_state_encrypted, revision
        FROM antigravity_credentials
@@ -67,7 +99,7 @@ export async function hydrateSelectedAgyProfile(options?: { taskId?: string }): 
   if (!row) {
     throw new Error("No Antigravity account is connected and selected. Connect a Google account in Admin -> Antigravity.");
   }
-  return hydrateAgyProfileRow(row, options?.taskId);
+  return hydrateAgyProfileRow(row, options);
 }
 
 export async function hydrateAgyProfileById(credentialId: string): Promise<HydratedAgyProfile> {
@@ -84,15 +116,20 @@ export async function hydrateAgyProfileById(credentialId: string): Promise<Hydra
   return hydrateAgyProfileRow(row);
 }
 
-async function hydrateAgyProfileRow(row: SelectedCredentialRow, taskId?: string): Promise<HydratedAgyProfile> {
+async function hydrateAgyProfileRow(
+  row: SelectedCredentialRow,
+  options?: { taskId?: string; webSearch?: boolean }
+): Promise<HydratedAgyProfile> {
   const secret = config.security.jwtSecret;
   const oauthTokenJson = decryptAntigravitySecret(row.oauth_token_encrypted, secret);
   const acpAuthStateJson = decryptAntigravitySecret(row.acp_auth_state_encrypted, secret);
+  const webSearch = options?.webSearch === true;
 
   const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "meowbert-agy-run-"));
   await fs.chmod(rootDir, 0o700);
   const homeDir = path.join(rootDir, "home");
-  const safeTaskId = taskId?.replace(/[^a-zA-Z0-9_-]/g, "");
+  const mediaDir = path.join(rootDir, "media");
+  const safeTaskId = options?.taskId?.replace(/[^a-zA-Z0-9_-]/g, "");
   const cwdDir = safeTaskId
     ? path.join(os.tmpdir(), "meowbert-agy-cwd", safeTaskId)
     : path.join(rootDir, "cwd");
@@ -105,12 +142,21 @@ async function hydrateAgyProfileRow(row: SelectedCredentialRow, taskId?: string)
   await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 });
   await fs.mkdir(agentsDir, { recursive: true, mode: 0o700 });
   await fs.mkdir(cwdDir, { recursive: true, mode: 0o700 });
+  await fs.mkdir(mediaDir, { recursive: true, mode: 0o700 });
 
   await Promise.all([
     fs.writeFile(tokenPath, oauthTokenJson, { mode: 0o600 }),
     fs.writeFile(path.join(cacheDir, "acp-auth-state.json"), acpAuthStateJson, { mode: 0o600 }),
-    fs.writeFile(path.join(cliDir, "settings.json"), ISOLATED_SETTINGS_JSON, { mode: 0o600 }),
-    fs.writeFile(path.join(agentsDir, "mcp-only.md"), MCP_ONLY_AGENT_MARKDOWN, { mode: 0o600 })
+    fs.writeFile(
+      path.join(cliDir, "settings.json"),
+      buildIsolatedSettingsJson({ mediaDir, tokenPath, cacheDir, webSearch }),
+      { mode: 0o600 }
+    ),
+    fs.writeFile(
+      path.join(agentsDir, "mcp-only.md"),
+      buildMcpOnlyAgentMarkdown({ webSearch }),
+      { mode: 0o600 }
+    )
   ]);
 
   let cleanedUp = false;
@@ -121,6 +167,7 @@ async function hydrateAgyProfileRow(row: SelectedCredentialRow, taskId?: string)
     rootDir,
     homeDir,
     cwdDir,
+    mediaDir,
     logFilePath,
     tokenPath,
     async cleanupAndSync(update) {

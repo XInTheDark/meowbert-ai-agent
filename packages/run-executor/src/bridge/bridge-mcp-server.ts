@@ -17,6 +17,11 @@ export interface BridgeMcpServerOptions {
   toolMode?: BridgeToolMode;
   preferredPort?: number;
   onToolActivity?: (sessionCode: string, toolName: string, phase: "start" | "end") => void;
+  transformToolResult?: (
+    sessionCode: string,
+    toolName: string,
+    result: BridgeMcpToolResult
+  ) => Promise<BridgeMcpToolResult> | BridgeMcpToolResult;
 }
 
 function constantTimeTokenMatch(provided: string, expected: string): boolean {
@@ -54,6 +59,7 @@ async function readIncomingBody(req: IncomingMessage): Promise<Buffer> {
 export class BridgeMcpServer {
   private readonly registry: BridgeRegistry;
   private readonly onToolActivity?: (sessionCode: string, toolName: string, phase: "start" | "end") => void;
+  private readonly transformToolResult?: BridgeMcpServerOptions["transformToolResult"];
   private httpServer: HttpServer | null = null;
   private listeningPort: number | null = null;
   private bearerToken: string;
@@ -64,6 +70,7 @@ export class BridgeMcpServer {
   constructor(options: BridgeMcpServerOptions) {
     this.registry = options.registry;
     this.onToolActivity = options.onToolActivity;
+    this.transformToolResult = options.transformToolResult;
     this.bearerToken = options.bearerToken;
     this.toolMode = options.toolMode ?? "standard";
     this.preferredPort = options.preferredPort ?? DEFAULT_BRIDGE_MCP_PORT;
@@ -185,31 +192,44 @@ export class BridgeMcpServer {
     }
     this.onToolActivity?.(sessionCode, name, "start");
     try {
-      if (name === "meowbert_start") {
-        return await entry.session.claimStart();
-      }
-      if (name === "meowbert_list_tools") {
-        const tools = entry.session.listAvailableTools();
-        return { content: [{ type: "text", text: JSON.stringify({ tools }, null, 2) }] };
-      }
-      if (name === "meowbert_call_tool") {
-        const toolName = typeof rawArgs.tool_name === "string" ? rawArgs.tool_name.trim() : "";
-        if (!toolName) return textErrorResult("Missing required `tool_name`.");
-        const toolArgs = rawArgs.arguments && typeof rawArgs.arguments === "object" && !Array.isArray(rawArgs.arguments)
-          ? rawArgs.arguments as Record<string, unknown>
-          : {};
-        return await entry.session.invokeTool(toolName, toolArgs);
-      }
-
-      const mappedName = resolveCoreMeowbertToolName(name);
-      if (!mappedName) {
-        return textErrorResult(`Unknown Meowbert bridge tool "${name}". Call meowbert_list_tools to see available tools.`);
-      }
-      const { session_code: _sessionCode, ...forwardedArgs } = rawArgs;
-      return await entry.session.invokeTool(mappedName, forwardedArgs);
+      const result = await this.executeSessionToolCall(entry.session, name, rawArgs);
+      return this.transformToolResult ? await this.transformToolResult(sessionCode, name, result) : result;
     } finally {
       this.onToolActivity?.(sessionCode, name, "end");
     }
+  }
+
+  private async executeSessionToolCall(
+    session: {
+      claimStart: () => Promise<BridgeMcpToolResult>;
+      listAvailableTools: () => unknown;
+      invokeTool: (toolName: string, args: Record<string, unknown>) => Promise<BridgeMcpToolResult>;
+    },
+    name: string,
+    rawArgs: Record<string, unknown>
+  ): Promise<BridgeMcpToolResult> {
+    if (name === "meowbert_start") {
+      return await session.claimStart();
+    }
+    if (name === "meowbert_list_tools") {
+      const tools = session.listAvailableTools();
+      return { content: [{ type: "text", text: JSON.stringify({ tools }, null, 2) }] };
+    }
+    if (name === "meowbert_call_tool") {
+      const toolName = typeof rawArgs.tool_name === "string" ? rawArgs.tool_name.trim() : "";
+      if (!toolName) return textErrorResult("Missing required `tool_name`.");
+      const toolArgs = rawArgs.arguments && typeof rawArgs.arguments === "object" && !Array.isArray(rawArgs.arguments)
+        ? rawArgs.arguments as Record<string, unknown>
+        : {};
+      return await session.invokeTool(toolName, toolArgs);
+    }
+
+    const mappedName = resolveCoreMeowbertToolName(name);
+    if (!mappedName) {
+      return textErrorResult(`Unknown Meowbert bridge tool "${name}". Call meowbert_list_tools to see available tools.`);
+    }
+    const { session_code: _sessionCode, ...forwardedArgs } = rawArgs;
+    return await session.invokeTool(mappedName, forwardedArgs);
   }
 
   async handleWebRequest(request: Request, expectedPort = this.listeningPort ?? this.preferredPort): Promise<Response> {

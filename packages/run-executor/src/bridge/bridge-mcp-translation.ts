@@ -17,13 +17,37 @@ export interface BridgeMcpToolDefinition {
   inputSchema: Record<string, unknown>;
 }
 
-const STRICT_PROXY_HEADER = [
-  "[Meowbert Bridge — Strict Proxy Mode]",
-  "You are driving a remote Meowbert execution environment. Your local workspace is NOT the task filesystem.",
-  "Perform all file reads, edits, shell commands, web searches, skill lookups, and artifact creation exclusively through Meowbert's MCP tools.",
-  "Do not use your own built-in file, shell, or web tools.",
-  "Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`)."
-].join("\n");
+export interface BridgePromptOptions {
+  allowStagedMediaRead?: boolean;
+  allowNativeWebTools?: boolean;
+}
+
+function buildStrictProxyHeader(options?: BridgePromptOptions): string {
+  const allowStagedMediaRead = options?.allowStagedMediaRead === true;
+  const allowNativeWebTools = options?.allowNativeWebTools === true;
+  const lines = [
+    "[Meowbert Bridge — Strict Proxy Mode]",
+    "You are driving a remote Meowbert execution environment. Your local workspace is NOT the task filesystem."
+  ];
+  if (allowNativeWebTools) {
+    lines.push(
+      "Perform all workspace file reads, edits, shell commands, skill lookups, and artifact creation exclusively through Meowbert's MCP tools.",
+      "Use your built-in `search_web` and `read_url_content` tools for web searches and fetching web pages."
+    );
+  } else {
+    lines.push(
+      "Perform all file reads, edits, shell commands, web searches, skill lookups, and artifact creation exclusively through Meowbert's MCP tools.",
+      "Do not use your own built-in shell or web tools."
+    );
+  }
+  if (allowStagedMediaRead) {
+    lines.push("When a Meowbert MCP tool returns a staged local image or PDF path, call `read_file` on that path to view it; never read unrelated local files.");
+  } else {
+    lines.push("Do not use your own built-in file tools.");
+  }
+  lines.push("Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).");
+  return lines.join("\n");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -116,8 +140,11 @@ export function normalizeBridgeTools(rawTools: unknown): BridgeMcpToolDefinition
   return definitions;
 }
 
-export function extractInitialPromptBundle(body: Record<string, unknown>): BridgeMcpToolResult {
-  const sections: string[] = [STRICT_PROXY_HEADER];
+export function extractInitialPromptBundle(
+  body: Record<string, unknown>,
+  options?: BridgePromptOptions
+): BridgeMcpToolResult {
+  const sections: string[] = [buildStrictProxyHeader(options)];
   const images: BridgeMcpContentBlock[] = [];
   if (typeof body.instructions === "string" && body.instructions.trim()) {
     sections.push(`### SYSTEM INSTRUCTIONS\n${body.instructions.trim()}`);

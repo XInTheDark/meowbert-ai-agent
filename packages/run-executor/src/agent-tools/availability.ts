@@ -298,7 +298,7 @@ export function buildResponseTools(
       : tool);
   }
 
-  if (options.webSearch) {
+  if (options.webSearch && availability.nativeExternalWebSearch !== true) {
     tools.push(availability.useClaudeWebSearch === true ? SEARCH_WEB_TOOL : WEB_SEARCH_TOOL);
   }
 

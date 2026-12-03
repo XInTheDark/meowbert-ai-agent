@@ -508,7 +508,9 @@ async function requestModelTurn(input: {
         ? execution.state.contextManagement.recoveryPhase
         : undefined,
       allowPersistentShellSessions: resolvePersistentRuntimeEnabled(execution.prepared.snapshot.task, execution.prepared.runtimeEnvironmentPayload),
-      useClaudeWebSearch: execution.prepared.runtimeModelType === "claude" || isBridgeMode(execution),
+      useClaudeWebSearch: execution.prepared.runtimeModelType === "claude"
+        || (isBridgeMode(execution) && execution.prepared.runtimeModelType !== "agy_acp"),
+      nativeExternalWebSearch: execution.prepared.runtimeModelType === "agy_acp",
       swarmTools: execution.swarm ? (execution.swarm.lane?.kind === "check" ? "check" : "all") : undefined,
       swarmRouter: execution.swarm?.router ?? null
     },
@@ -683,7 +685,8 @@ function buildDispatchContext(execution: AgentExecutionContext, turn: ModelTurnR
     taskId: execution.job.taskId,
     compatibilityModes: execution.prepared.runtimeCompatibilityModes,
     modelType: execution.prepared.runtimeModelType,
-    ...(execution.prepared.runtimeModelType === "claude" || isBridgeMode(execution)
+    ...(execution.prepared.runtimeModelType === "claude"
+      || (isBridgeMode(execution) && execution.prepared.runtimeModelType !== "agy_acp")
       ? {
         searchWeb: (query: string) => runBridgeWebSearch({
           models: execution.prepared.models,
