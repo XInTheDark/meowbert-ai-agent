@@ -102,7 +102,10 @@ export async function hydrateSelectedAgyProfile(options?: {
   return hydrateAgyProfileRow(row, options);
 }
 
-export async function hydrateAgyProfileById(credentialId: string): Promise<HydratedAgyProfile> {
+export async function hydrateAgyProfileById(
+  credentialId: string,
+  options?: { taskId?: string; webSearch?: boolean }
+): Promise<HydratedAgyProfile> {
   const result = await query<SelectedCredentialRow>(
     `SELECT id, oauth_token_encrypted, acp_auth_state_encrypted, revision
        FROM antigravity_credentials
@@ -113,7 +116,7 @@ export async function hydrateAgyProfileById(credentialId: string): Promise<Hydra
   if (!row) {
     throw new Error("provider_missing");
   }
-  return hydrateAgyProfileRow(row);
+  return hydrateAgyProfileRow(row, options);
 }
 
 async function hydrateAgyProfileRow(

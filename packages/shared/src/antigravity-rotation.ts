@@ -1,0 +1,203 @@
+import { z } from "zod";
+import type { AntigravityUsageBucket, AntigravityUsageGroup } from "./antigravity.js";
+
+export const ANTIGRAVITY_ROTATION_STRATEGIES = ["smart", "balanced", "soonest_reset", "fixed_order"] as const;
+export type AntigravityRotationStrategy = typeof ANTIGRAVITY_ROTATION_STRATEGIES[number];
+
+export const antigravityRotationSettingsSchema = z.object({
+  enabled: z.boolean(),
+  strategy: z.enum(ANTIGRAVITY_ROTATION_STRATEGIES),
+  reservePercent: z.number().int().min(0).max(50)
+}).strict();
+export type AntigravityRotationSettings = z.infer<typeof antigravityRotationSettingsSchema>;
+
+/** The whole rotation state as the admin panel saves it. Accounts are listed in fixed order. */
+export const antigravityRotationInputSchema = antigravityRotationSettingsSchema.extend({
+  accounts: z.array(z.object({ id: z.string().uuid(), included: z.boolean() }).strict()).max(200)
+    .refine((accounts) => new Set(accounts.map((account) => account.id)).size === accounts.length, "List each account once.")
+});
+export type AntigravityRotationInput = z.infer<typeof antigravityRotationInputSchema>;
+
+export const DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS: AntigravityRotationSettings = {
+  enabled: false,
+  strategy: "smart",
+  reservePercent: 5
+};
+
+export function normalizeAntigravityRotationSettings(value: unknown): AntigravityRotationSettings {
+  const parsed = antigravityRotationSettingsSchema.safeParse({
+    ...DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS,
+    ...(typeof value === "object" && value !== null && !Array.isArray(value) ? value : {})
+  });
+  return parsed.success ? parsed.data : { ...DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS };
+}
+
+/** Google meters each model family separately: models in a family share its 5-hour and weekly limits. */
+export type AntigravityQuotaFamily = "gemini" | "third_party" | "other";
+
+export function antigravityQuotaFamily(modelOrGroupName: string | null | undefined): AntigravityQuotaFamily {
+  const name = modelOrGroupName?.toLowerCase() ?? "";
+  if (name.includes("gemini")) return "gemini";
+  if (/claude|gpt|3p|third.?party/.test(name)) return "third_party";
+  return "other";
+}
+
+export interface AntigravityRotationAccount {
+  id: string;
+  included: boolean;
+  /** Position in the admin's list; lower goes first. */
+  position: number;
+  groups: AntigravityUsageGroup[] | null;
+  checkedAt: string | null;
+  /** Quota family to the time until which a run's quota error keeps the account out. */
+  cooldowns: Partial<Record<AntigravityQuotaFamily, string>>;
+  lastPickedAt: string | null;
+}
+
+export type AntigravityAccountAvailability = "ready" | "unknown" | "low" | "blocked";
+
+export interface RankedAntigravityAccount {
+  id: string;
+  availability: AntigravityAccountAvailability;
+  /** When a blocked account is expected back; null when no reset time is known. */
+  availableAt: string | null;
+}
+
+interface WindowState {
+  hours: number;
+  remaining: number;
+  resetMs: number | null;
+}
+
+const HOUR_MS = 3_600_000;
+const DEFAULT_WINDOW_HOURS = 24;
+const BLOCKED_WITHOUT_RESET_TTL_MS = HOUR_MS;
+const SHORT_WINDOW_WEIGHT = 0.5;
+const MIN_PACE = 0.02;
+const MAX_PACE = 50;
+
+function windowHours(bucket: AntigravityUsageBucket): number {
+  const text = `${bucket.window ?? ""} ${bucket.label} ${bucket.id}`.toLowerCase();
+  if (/5.?h|five.?hour/.test(text)) return 5;
+  if (/week|7d|1w/.test(text)) return 168;
+  if (/month|30d/.test(text)) return 720;
+  if (/daily|24h|1d|day/.test(text)) return 24;
+  return DEFAULT_WINDOW_HOURS;
+}
+
+/** A window whose reset time has passed since the last check is full again. */
+function windowState(bucket: AntigravityUsageBucket, now: number): WindowState | null {
+  if (bucket.remainingPercent === null) return null;
+  const hours = windowHours(bucket);
+  const parsed = bucket.resetTime ? Date.parse(bucket.resetTime) : NaN;
+  if (!Number.isFinite(parsed)) return { hours, remaining: bucket.remainingPercent, resetMs: null };
+  if (parsed <= now) return { hours, remaining: 100, resetMs: null };
+  return { hours, remaining: bucket.remainingPercent, resetMs: parsed };
+}
+
+function groupWindows(group: AntigravityUsageGroup, now: number): WindowState[] {
+  const buckets = group.buckets.length > 0
+    ? group.buckets
+    : [{ id: group.name, label: group.name, window: null, remainingPercent: group.remainingPercent, resetTime: group.resetTime }];
+  return buckets.map((bucket) => windowState(bucket, now)).filter((state): state is WindowState => state !== null);
+}
+
+function familyWindows(account: AntigravityRotationAccount, family: AntigravityQuotaFamily, now: number): WindowState[] {
+  const groups = account.groups ?? [];
+  const matching = groups.filter((group) => antigravityQuotaFamily(group.name) === family);
+  return (matching.length > 0 || groups.length !== 1 ? matching : groups).flatMap((group) => groupWindows(group, now));
+}
+
+interface Assessment extends RankedAntigravityAccount {
+  account: AntigravityRotationAccount;
+  windows: WindowState[];
+}
+
+function assess(
+  account: AntigravityRotationAccount,
+  family: AntigravityQuotaFamily,
+  reservePercent: number,
+  now: number
+): Assessment {
+  const windows = familyWindows(account, family, now);
+  const result = (availability: AntigravityAccountAvailability, availableAtMs: number | null = null): Assessment => ({
+    id: account.id, availability, account, windows,
+    availableAt: availableAtMs === null ? null : new Date(availableAtMs).toISOString()
+  });
+
+  const cooldownMs = Date.parse(account.cooldowns[family] ?? "");
+  const empty = windows.filter((window) => window.remaining <= 0);
+  const blockers = empty.map((window) => window.resetMs);
+  if (cooldownMs > now) blockers.push(cooldownMs);
+  if (blockers.length > 0) {
+    const known = blockers.filter((value): value is number => value !== null);
+    if (known.length === blockers.length) return result("blocked", Math.max(...known));
+    // Without a reset time only a recent check proves the account is still empty.
+    const checkedMs = Date.parse(account.checkedAt ?? "");
+    return result(now - checkedMs < BLOCKED_WITHOUT_RESET_TTL_MS ? "blocked" : "unknown");
+  }
+  if (windows.length === 0) return result("unknown");
+  return result(windows.some((window) => window.remaining <= reservePercent) ? "low" : "ready");
+}
+
+function longestWindow(windows: WindowState[]): WindowState | null {
+  return windows.reduce<WindowState | null>((best, window) => !best || window.hours > best.hours ? window : best, null);
+}
+
+/**
+ * How far quota left is ahead of time left in a window. 1 is on pace to use it exactly; above 1 some
+ * will expire unused, so it should be spent first; below 1 it is running out early and should be saved.
+ */
+function pace(window: WindowState, now: number): number {
+  const timeLeft = window.resetMs === null ? 1 : Math.min(1, (window.resetMs - now) / HOUR_MS / window.hours);
+  return Math.min(MAX_PACE, Math.max(MIN_PACE, window.remaining / 100 / Math.max(timeLeft, 0.01)));
+}
+
+/**
+ * The longest window decides what is worth spending, because its leftovers are lost for days. Shorter
+ * windows weigh less: they favor accounts about to refill and hold fresh ones back as spare capacity.
+ */
+function smartScore(windows: WindowState[], now: number): number {
+  const longest = longestWindow(windows);
+  return windows.reduce((score, window) =>
+    score + Math.log(pace(window, now)) * (window === longest ? 1 : SHORT_WINDOW_WEIGHT), 0);
+}
+
+function leastRemaining(windows: WindowState[]): number {
+  return Math.min(100, ...windows.map((window) => window.remaining));
+}
+
+function strategyOrder(strategy: AntigravityRotationStrategy, a: Assessment, b: Assessment, now: number): number {
+  if (strategy === "fixed_order") return 0;
+  if (strategy === "balanced") return leastRemaining(b.windows) - leastRemaining(a.windows);
+  if (strategy === "soonest_reset") {
+    const resetA = longestWindow(a.windows)?.resetMs ?? Number.MAX_SAFE_INTEGER;
+    const resetB = longestWindow(b.windows)?.resetMs ?? Number.MAX_SAFE_INTEGER;
+    return resetA - resetB;
+  }
+  return smartScore(b.windows, now) - smartScore(a.windows, now);
+}
+
+function lastPickedMs(account: AntigravityRotationAccount): number {
+  return account.lastPickedAt ? Date.parse(account.lastPickedAt) : 0;
+}
+
+const AVAILABILITY_ORDER: Record<AntigravityAccountAvailability, number> = { ready: 0, unknown: 1, low: 2, blocked: 3 };
+
+/** Included accounts for a model family, best first. Blocked accounts come last and must not be used. */
+export function rankAntigravityAccounts(input: {
+  accounts: readonly AntigravityRotationAccount[];
+  settings: Pick<AntigravityRotationSettings, "strategy" | "reservePercent">;
+  family: AntigravityQuotaFamily;
+  now: number;
+}): RankedAntigravityAccount[] {
+  const { settings, family, now } = input;
+  return input.accounts
+    .filter((account) => account.included)
+    .map((account) => assess(account, family, settings.reservePercent, now))
+    .sort((a, b) => AVAILABILITY_ORDER[a.availability] - AVAILABILITY_ORDER[b.availability]
+      || strategyOrder(settings.strategy, a, b, now)
+      || (settings.strategy === "fixed_order" ? 0 : lastPickedMs(a.account) - lastPickedMs(b.account))
+      || a.account.position - b.account.position)
+    .map(({ id, availability, availableAt }) => ({ id, availability, availableAt }));
+}

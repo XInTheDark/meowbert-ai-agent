@@ -164,6 +164,14 @@
     "./antigravity-crypto": {
       "types": "./dist/antigravity-crypto.d.ts",
       "default": "./dist/antigravity-crypto.js"
+    },
+    "./antigravity-rotation": {
+      "types": "./dist/antigravity-rotation.d.ts",
+      "default": "./dist/antigravity-rotation.js"
+    },
+    "./antigravity-usage-probe": {
+      "types": "./dist/antigravity-usage-probe.d.ts",
+      "default": "./dist/antigravity-usage-probe.js"
     }
   },
   "scripts": {

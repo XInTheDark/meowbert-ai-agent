@@ -105,3 +105,4 @@ export { TASK_HISTORY_SEGMENT_CANDIDATE_SQL, taskHistorySegmentEligibilitySql } 
 export * from "./cachebeat-settings.js";
 export * from "./idle-compaction-settings.js";
 export * from "./antigravity.js";
+export * from "./antigravity-rotation.js";

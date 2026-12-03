@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AntigravityQuotaFamily } from "./antigravity-rotation.js";
 
 export const antigravityLoginStartInputSchema = z.object({
   label: z.string().trim().max(120).optional()
@@ -23,6 +24,17 @@ export interface AdminAntigravityCredential {
   lastError: string | null;
   lastUsedAt: string | null;
   createdAt: string;
+  rotationIncluded: boolean;
+  lastPickedAt: string | null;
+  quota: AntigravityQuotaSnapshot;
+}
+
+/** The last quota reading kept for rotation. A failed check keeps the previous groups. */
+export interface AntigravityQuotaSnapshot {
+  groups: AntigravityUsageGroup[] | null;
+  checkedAt: string | null;
+  error: string | null;
+  cooldowns: Partial<Record<AntigravityQuotaFamily, string>>;
 }
 
 export interface AntigravityLoginStartResult {

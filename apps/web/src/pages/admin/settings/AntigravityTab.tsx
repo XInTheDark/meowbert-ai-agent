@@ -1,12 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Activity, Cpu, ExternalLink, Plus, Trash2, X } from "lucide-react";
-import type {
-  AdminAntigravityCredential,
-  AntigravityCredentialModelsResult,
-  AntigravityCredentialUsageResult
-} from "@meowbert/shared";
+import { ExternalLink, Plus, X } from "lucide-react";
 import { useAdminAntigravity } from "./useAdminAntigravity";
-import { AntigravityQuotaDetails } from "./AntigravityQuotaDetails";
+import { AntigravityAccountList } from "./AntigravityAccountList";
+import { AntigravityRotationSettings } from "./AntigravityRotationSettings";
 
 function AntigravityLoginPanel(props: {
   disabled: boolean;
@@ -85,89 +81,6 @@ function AntigravityLoginPanel(props: {
   );
 }
 
-function CredentialDetailsPanel(props: {
-  models?: AntigravityCredentialModelsResult;
-  usage?: AntigravityCredentialUsageResult;
-}) {
-  if (!props.models && !props.usage) return null;
-  return (
-    <div className="stack-form" style={{ marginTop: "0.5rem", fontSize: "0.875rem" }}>
-      {props.models ? (
-        <div>
-          <strong>Models:</strong>{" "}
-          {props.models.models.length > 0
-            ? props.models.models.map((m) => m.value).join(", ")
-            : "None reported"}
-          {props.models.thinkingLevels.length > 0 ? (
-            <div className="muted-text">
-              Thinking levels: {props.models.thinkingLevels.map((t) => t.value).join(", ")}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {props.usage ? <AntigravityQuotaDetails usage={props.usage} /> : null}
-    </div>
-  );
-}
-
-function AntigravityCredentialRow(props: {
-  credential: AdminAntigravityCredential;
-  disabled: boolean;
-  models?: AntigravityCredentialModelsResult;
-  usage?: AntigravityCredentialUsageResult;
-  onSelect: (id: string) => Promise<boolean>;
-  onRemove: (id: string) => Promise<boolean>;
-  onLoadModels: (id: string) => Promise<void>;
-  onLoadUsage: (id: string) => Promise<void>;
-}) {
-  const { credential } = props;
-  const subtitleParts = [
-    credential.email,
-    credential.tierName,
-    credential.selected ? "Selected" : null
-  ].filter(Boolean);
-
-  return (
-    <li className="admin-ai-provider-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-        <label className="admin-ai-provider-choice">
-          <input
-            type="radio"
-            name="antigravity-credential"
-            checked={credential.selected}
-            disabled={props.disabled}
-            onChange={() => void props.onSelect(credential.id)}
-            aria-label={`Use ${credential.label}`}
-          />
-          <span className="admin-ai-provider-details">
-            <span className="admin-ai-provider-url">{credential.label}</span>
-            <span className="muted-text">{subtitleParts.join(" · ") || "Personal Google account"}</span>
-            {credential.lastError ? <span className="error-text">{credential.lastError}</span> : null}
-          </span>
-        </label>
-        <div className="row-actions">
-          <button type="button" className="btn ghost icon-btn" disabled={props.disabled}
-            title="Inspect models" aria-label={`Inspect models for ${credential.label}`}
-            onClick={() => void props.onLoadModels(credential.id)}>
-            <Cpu size={16} />
-          </button>
-          <button type="button" className="btn ghost icon-btn" disabled={props.disabled}
-            title="Check quota" aria-label={`Check quota for ${credential.label}`}
-            onClick={() => void props.onLoadUsage(credential.id)}>
-            <Activity size={16} />
-          </button>
-          <button type="button" className="btn ghost icon-btn" disabled={props.disabled}
-            title="Remove account" aria-label={`Remove ${credential.label}`}
-            onClick={() => void props.onRemove(credential.id)}>
-            <Trash2 size={16} />
-          </button>
-        </div>
-      </div>
-      <CredentialDetailsPanel models={props.models} usage={props.usage} />
-    </li>
-  );
-}
-
 export function AntigravityTab() {
   const state = useAdminAntigravity();
   const disabled = state.isLoading || state.isBusy;
@@ -183,23 +96,17 @@ export function AntigravityTab() {
       {state.isLoading ? <p role="status">Loading accounts…</p> : (
         <>
           {state.credentials.length > 0 ? (
-            <ul className="admin-ai-provider-list" aria-label="Antigravity accounts">
-              {state.credentials.map((credential) => (
-                <AntigravityCredentialRow
-                  key={credential.id}
-                  credential={credential}
-                  disabled={disabled}
-                  models={state.modelsById[credential.id]}
-                  usage={state.usageById[credential.id]}
-                  onSelect={state.selectCredential}
-                  onRemove={state.removeCredential}
-                  onLoadModels={state.loadModels}
-                  onLoadUsage={state.loadUsage}
-                />
-              ))}
-            </ul>
+            <>
+              <AntigravityRotationSettings
+                settings={state.rotation}
+                credentials={state.credentials}
+                disabled={disabled}
+                onChange={(change) => state.saveRotation({ rotation: { ...state.rotation, ...change } })}
+              />
+              <AntigravityAccountList state={state} disabled={disabled} />
+            </>
           ) : <p className="muted-text">No Antigravity accounts connected yet.</p>}
-          {state.credentials.length > 0 && !state.credentials.some((c) => c.selected)
+          {!state.rotation.enabled && state.credentials.length > 0 && !state.credentials.some((c) => c.selected)
             ? <p role="status">Select an account to enable Antigravity ACP runs.</p> : null}
         </>
       )}

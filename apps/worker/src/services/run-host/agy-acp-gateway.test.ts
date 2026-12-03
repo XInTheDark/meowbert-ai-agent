@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   behaviors: [] as Array<(session: unknown) => void>,
   hydrateCalls: 0,
   hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
-  driverOptions: [] as Array<{ webSearch?: boolean }>
+  driverOptions: [] as Array<{ webSearch?: boolean }>,
+  rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
+  hydratedIds: [] as string[]
 }));
 
 vi.mock("../../lib/db.js", () => ({ query: vi.fn(async () => ({ rows: [] })) }));
@@ -18,7 +20,24 @@ vi.mock("../agy-acp/agy-profile-dir.js", () => ({
   hydrateSelectedAgyProfile: vi.fn(async (options?: { taskId?: string; webSearch?: boolean }) => {
     mocks.hydrateCalls += 1;
     mocks.hydrateOptions.push(options);
-    return {};
+    return { credentialId: "selected" };
+  }),
+  hydrateAgyProfileById: vi.fn(async (credentialId: string) => {
+    mocks.hydratedIds.push(credentialId);
+    return { credentialId };
+  })
+}));
+vi.mock("../agy-acp/agy-rotation.js", () => ({
+  pickRotationCredential: vi.fn(async (input: { avoidCredentialIds: ReadonlySet<string> }) => {
+    if (!mocks.rotation) return null;
+    const usable = mocks.rotation.accounts.filter((id) => !mocks.rotation!.outOfQuota.has(id));
+    if (usable.length === 0) throw new Error("Every Antigravity account in rotation is out of quota.");
+    return usable.find((id) => !input.avoidCredentialIds.has(id)) ?? usable[0];
+  }),
+  recordRotationFailure: vi.fn(async (input: { credentialId: string; message: string }) => {
+    if (!mocks.rotation || !input.message.includes("quota")) return false;
+    mocks.rotation.outOfQuota.add(input.credentialId);
+    return true;
   })
 }));
 vi.mock("../agy-acp/agy-bridge-host.js", () => {
@@ -88,6 +107,27 @@ describe("createAgyAwareModelGateway", () => {
     mocks.hydrateCalls = 0;
     mocks.hydrateOptions.length = 0;
     mocks.driverOptions.length = 0;
+    mocks.rotation = null;
+    mocks.hydratedIds.length = 0;
+  });
+
+  it("moves through every rotation account that is out of quota within one turn", async () => {
+    mocks.rotation = { accounts: ["a", "b", "c", "d"], outOfQuota: new Set() };
+    mocks.behaviors.push(failSession, failSession, failSession, callTool);
+
+    const response = await createGateway().models.create(turnRequest());
+
+    expect(response.response).toBeDefined();
+    expect(mocks.hydratedIds).toEqual(["a", "b", "c", "d"]);
+    expect(mocks.hydrateCalls).toBe(0);
+  });
+
+  it("stops with a clear error once no rotation account has quota", async () => {
+    mocks.rotation = { accounts: ["a", "b"], outOfQuota: new Set() };
+    mocks.behaviors.push(failSession, failSession);
+
+    await expect(createGateway().models.create(turnRequest())).rejects.toThrow("out of quota");
+    expect(mocks.hydratedIds).toEqual(["a", "b"]);
   });
 
   it("forwards the task webSearch flag into the hydrated profile and ACP driver", async () => {

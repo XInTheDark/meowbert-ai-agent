@@ -1,4 +1,4 @@
-import type { AdminAntigravityCredential } from "@meowbert/shared";
+import type { AdminAntigravityCredential, AntigravityQuotaSnapshot } from "@meowbert/shared";
 import {
   decryptAntigravitySecret,
   encryptAntigravitySecret,
@@ -8,7 +8,7 @@ import type { PoolClient } from "pg";
 import { secrets } from "../../lib/config.js";
 import { query, withTransaction } from "../../lib/db.js";
 
-const ANTIGRAVITY_CREDENTIALS_LOCK = 819205019;
+export const ANTIGRAVITY_CREDENTIALS_LOCK = 819205019;
 
 export class AntigravityCredentialNotFoundError extends Error {
   readonly statusCode = 404;
@@ -29,6 +29,16 @@ interface CredentialRow {
   last_error: string | null;
   last_used_at: Date | string | null;
   created_at: Date | string;
+  rotation_included: boolean;
+  last_picked_at: Date | string | null;
+  quota_groups_json: AntigravityQuotaSnapshot["groups"];
+  quota_checked_at: Date | string | null;
+  quota_error: string | null;
+  quota_cooldowns_json: AntigravityQuotaSnapshot["cooldowns"];
+}
+
+function toIso(value: Date | string | null): string | null {
+  return value ? new Date(value).toISOString() : null;
 }
 
 function toAdminCredential(row: CredentialRow): AdminAntigravityCredential {
@@ -40,15 +50,25 @@ function toAdminCredential(row: CredentialRow): AdminAntigravityCredential {
     tierId: row.tier_id,
     selected: row.is_selected,
     lastError: row.last_error,
-    lastUsedAt: row.last_used_at ? new Date(row.last_used_at).toISOString() : null,
-    createdAt: new Date(row.created_at).toISOString()
+    lastUsedAt: toIso(row.last_used_at),
+    createdAt: new Date(row.created_at).toISOString(),
+    rotationIncluded: row.rotation_included,
+    lastPickedAt: toIso(row.last_picked_at),
+    quota: {
+      groups: row.quota_groups_json,
+      checkedAt: toIso(row.quota_checked_at),
+      error: row.quota_error,
+      cooldowns: row.quota_cooldowns_json
+    }
   };
 }
 
 export async function listAdminAntigravityCredentials(client?: PoolClient): Promise<AdminAntigravityCredential[]> {
-  const sql = `SELECT id, label, email, tier_name, tier_id, is_selected, last_error, last_used_at, created_at
+  const sql = `SELECT id, label, email, tier_name, tier_id, is_selected, last_error, last_used_at, created_at,
+                      rotation_included, last_picked_at,
+                      quota_groups_json, quota_checked_at, quota_error, quota_cooldowns_json
                  FROM antigravity_credentials
-                ORDER BY created_at, id`;
+                ORDER BY rotation_order NULLS LAST, created_at, id`;
   const result = client ? await client.query<CredentialRow>(sql) : await query<CredentialRow>(sql);
   return result.rows.map(toAdminCredential);
 }

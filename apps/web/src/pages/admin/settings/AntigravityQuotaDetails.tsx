@@ -8,7 +8,7 @@ function formatPercent(value: number): string {
   return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`;
 }
 
-function formatResetTime(value: string): { label: string; title: string } {
+export function formatResetTime(value: string): { label: string; title: string } {
   const parsedMs = Date.parse(value);
   if (!Number.isFinite(parsedMs)) {
     return { label: `Resets ${value}`, title: value };
@@ -44,7 +44,7 @@ function QuotaMeterRow(props: { label: string; remainingPercent: number | null; 
         <span>{props.label}</span>
         <span className="agy-quota-bucket-meta">
           <strong>{pct !== null ? `${formatPercent(pct)} left` : "Unknown"}</strong>
-          {reset ? <span className="muted-text" title={reset.title}> · {reset.label}</span> : null}
+          {reset ? <span className="muted-text" title={reset.title}>, {reset.label.toLowerCase()}</span> : null}
         </span>
       </div>
       {pct !== null ? (
@@ -94,8 +94,8 @@ export function AntigravityQuotaDetails(props: { usage: AntigravityCredentialUsa
     <div className="agy-quota-panel">
       {usage.groups.length > 0 ? (
         <div className="agy-quota-groups">
-          {usage.groups.map((group) => (
-            <QuotaGroupCard key={group.name} group={group} />
+          {usage.groups.map((group, index) => (
+            <QuotaGroupCard key={`${group.name}-${index}`} group={group} />
           ))}
         </div>
       ) : (

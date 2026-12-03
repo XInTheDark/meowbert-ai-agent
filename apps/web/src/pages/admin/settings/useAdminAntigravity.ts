@@ -3,17 +3,25 @@ import type {
   AdminAntigravityCredential,
   AntigravityCredentialModelsResult,
   AntigravityCredentialUsageResult,
-  AntigravityLoginStartResult
+  AntigravityLoginStartResult,
+  AntigravityRotationInput,
+  AntigravityRotationSettings
 } from "@meowbert/shared";
+import { DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS } from "@meowbert/shared/antigravity-rotation";
 import { useWorkspaceApp } from "../../../contexts/WorkspaceContext";
 
 interface CredentialsResponse {
   credentials: AdminAntigravityCredential[];
 }
 
+interface RotationResponse extends CredentialsResponse {
+  rotation: AntigravityRotationSettings;
+}
+
 export function useAdminAntigravity() {
   const { api } = useWorkspaceApp();
   const [credentials, setCredentials] = useState<AdminAntigravityCredential[]>([]);
+  const [rotation, setRotation] = useState<AntigravityRotationSettings>(DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,8 +33,9 @@ export function useAdminAntigravity() {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await api.get<CredentialsResponse>("/api/admin/antigravity/credentials");
+      const response = await api.get<RotationResponse>("/api/admin/antigravity/credentials");
       setCredentials(response.credentials);
+      setRotation(response.rotation);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -107,7 +116,36 @@ export function useAdminAntigravity() {
     try {
       const result = await api.get<AntigravityCredentialUsageResult>(`/api/admin/antigravity/credentials/${credentialId}/usage`);
       setUsageById((prev) => ({ ...prev, [credentialId]: result }));
+      // The check also updates the saved reading that rotation ranks by.
+      setCredentials((await api.get<CredentialsResponse>("/api/admin/antigravity/credentials")).credentials);
     } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  /** Shows the change at once and puts the previous state back if saving fails. */
+  async function saveRotation(change: {
+    rotation?: AntigravityRotationSettings;
+    credentials?: AdminAntigravityCredential[];
+  }): Promise<void> {
+    const previous = { rotation, credentials };
+    const next = { ...previous, ...change };
+    setRotation(next.rotation);
+    setCredentials(next.credentials);
+    setIsBusy(true);
+    setError(null);
+    try {
+      const response = await api.put<RotationResponse>("/api/admin/antigravity/rotation", {
+        ...next.rotation,
+        accounts: next.credentials.map((credential) => ({ id: credential.id, included: credential.rotationIncluded }))
+      } satisfies AntigravityRotationInput);
+      setRotation(response.rotation);
+      setCredentials(response.credentials);
+    } catch (caught) {
+      setRotation(previous.rotation);
+      setCredentials(previous.credentials);
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setIsBusy(false);
@@ -116,6 +154,8 @@ export function useAdminAntigravity() {
 
   return {
     credentials,
+    rotation,
+    saveRotation,
     isLoading,
     isBusy,
     error,

@@ -2,7 +2,7 @@ import type {
   AntigravityCredentialUsageResult,
   AntigravityUsageBucket,
   AntigravityUsageGroup
-} from "@meowbert/shared";
+} from "./antigravity.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

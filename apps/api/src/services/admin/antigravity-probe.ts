@@ -1,40 +1,23 @@
 import { spawn } from "node:child_process";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import type {
   AntigravityConfigOptionChoice,
   AntigravityCredentialModelsResult,
   AntigravityCredentialUsageResult
 } from "@meowbert/shared";
 import {
+  ANTIGRAVITY_PROBE_TIMEOUT_MS,
+  probeAntigravityUsage,
+  resolveAgyBinary,
+  withAntigravityProbeProfile
+} from "@meowbert/shared/antigravity-usage-probe";
+import {
   loadDecryptedAntigravityCredential,
   updateAntigravityCredentialTier
 } from "./antigravity-credentials.js";
-import { parseAntigravityUsageOutput } from "./antigravity-usage-parser.js";
-
-const PROBE_TIMEOUT_MS = 25_000;
-
-function resolveAgyBinary(): string {
-  return process.env.MEOWBERT_AGY_BIN?.trim() || "agy";
-}
+import { saveAntigravityQuotaSnapshot } from "./antigravity-rotation.js";
 
 async function withHydratedProfile<T>(credentialId: string, fn: (homeDir: string, cwdDir: string) => Promise<T>): Promise<T> {
-  const credential = await loadDecryptedAntigravityCredential(credentialId);
-  const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "meowbert-agy-probe-"));
-  const homeDir = path.join(rootDir, "home");
-  const cwdDir = path.join(rootDir, "cwd");
-  const cliDir = path.join(homeDir, ".gemini", "antigravity-cli");
-  const cacheDir = path.join(cliDir, "cache");
-  await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 });
-  await fs.mkdir(cwdDir, { recursive: true, mode: 0o700 });
-  await fs.writeFile(path.join(cliDir, "antigravity-oauth-token"), credential.oauthTokenJson, { mode: 0o600 });
-  await fs.writeFile(path.join(cacheDir, "acp-auth-state.json"), credential.acpAuthStateJson, { mode: 0o600 });
-  try {
-    return await fn(homeDir, cwdDir);
-  } finally {
-    await fs.rm(rootDir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  return withAntigravityProbeProfile(await loadDecryptedAntigravityCredential(credentialId), fn);
 }
 
 function parseConfigChoices(configOptions: unknown, configId: string): AntigravityConfigOptionChoice[] {
@@ -77,7 +60,7 @@ export async function probeAntigravityCredentialModels(credentialId: string): Pr
       if (err) reject(err);
       else resolve(value!);
     };
-    const timer = setTimeout(() => finish(new Error("Timed out querying Antigravity models.")), PROBE_TIMEOUT_MS);
+    const timer = setTimeout(() => finish(new Error("Timed out querying Antigravity models.")), ANTIGRAVITY_PROBE_TIMEOUT_MS);
 
     const handleLine = (line: string) => {
       if (!line.trim()) return;
@@ -128,33 +111,7 @@ export async function probeAntigravityCredentialModels(credentialId: string): Pr
 }
 
 export async function probeAntigravityCredentialUsage(credentialId: string): Promise<AntigravityCredentialUsageResult> {
-  return withHydratedProfile(credentialId, (homeDir, cwdDir) => new Promise((resolve, reject) => {
-    const child = spawn(resolveAgyBinary(), ["usage", "--json"], {
-      cwd: cwdDir,
-      shell: false,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, HOME: homeDir, AGY_CLI_DISABLE_AUTO_UPDATE: "true" }
-    });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => {
-      try { child.kill("SIGTERM"); } catch { /* ignore */ }
-      reject(new Error("Timed out querying Antigravity usage."));
-    }, PROBE_TIMEOUT_MS);
-
-    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      if (code !== 0) {
-        return reject(new Error(`Antigravity usage command failed (code ${code ?? "unknown"}): ${stderr.slice(0, 300)}`));
-      }
-      try {
-        resolve(parseAntigravityUsageOutput(stdout));
-      } catch (error) {
-        reject(new Error(`Failed to parse Antigravity usage output: ${error instanceof Error ? error.message : String(error)}`));
-      }
-    });
-  }));
+  const usage = await probeAntigravityUsage(await loadDecryptedAntigravityCredential(credentialId));
+  await saveAntigravityQuotaSnapshot(credentialId, usage);
+  return usage;
 }

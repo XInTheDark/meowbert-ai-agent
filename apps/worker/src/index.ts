@@ -11,6 +11,7 @@ import { pool } from "./lib/db.js";
 import { closeQueue } from "./lib/queue.js";
 import { runAgentJob } from "@meowbert/run-executor/agent/index";
 import { createCloudRunEnvironment } from "./services/run-host/cloud-run-environment.js";
+import { startAgyQuotaRefreshLoop } from "./services/agy-acp/agy-quota-refresh.js";
 import { stopWorkerBridgeHost } from "./services/agy-acp/agy-bridge-host.js";
 import { createCloudHttpRunEnvironment } from "./services/run-host/cloud-http-run-environment.js";
 import { startRunApi } from "./services/run-api/runtime.js";
@@ -139,6 +140,7 @@ async function start(): Promise<void> {
   const runDeliveryLoop = startRunDeliveryLoop();
   const localStorageLoop = startLocalStorageLoop();
   const usageActivationLoop = startUsageActivationLoop();
+  const agyQuotaRefreshLoop = startAgyQuotaRefreshLoop();
   const subagentWakeLoop = startSubagentWakeLoop();
   const swarmRecoveryLoop = startSwarmRecoveryLoop();
   const projectMasterWakeLoop = startProjectMasterWakeLoop();
@@ -222,6 +224,7 @@ async function start(): Promise<void> {
   async function shutdown(): Promise<void> {
     await localStorageLoop.stop();
     await usageActivationLoop.stop();
+    await agyQuotaRefreshLoop.stop();
     await stopWorkspaceMemoryWatchers();
     await taskCleanupLoop.stop();
     await taskScheduleLoop.stop();

@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from "fastify";
 import {
   antigravityLoginCancelInputSchema,
   antigravityLoginCompleteInputSchema,
-  antigravityLoginStartInputSchema
+  antigravityLoginStartInputSchema,
+  antigravityRotationInputSchema
 } from "@meowbert/shared";
 import { z } from "zod";
 import { assertSuperAdmin } from "../services/admin/admin-settings.js";
@@ -20,13 +21,23 @@ import {
   probeAntigravityCredentialModels,
   probeAntigravityCredentialUsage
 } from "../services/admin/antigravity-probe.js";
+import { getAntigravityRotationSettings, saveAntigravityRotation } from "../services/admin/antigravity-rotation.js";
 
 const credentialParams = z.object({ credentialId: z.string().uuid() });
 
 export function registerAdminAntigravityRoutes(fastify: Parameters<FastifyPluginAsync>[0]): void {
   fastify.get("/api/admin/antigravity/credentials", { preHandler: fastify.authenticate }, async (request) => {
     await assertSuperAdmin(request.user.id);
-    return { credentials: await listAdminAntigravityCredentials() };
+    const [credentials, rotation] = await Promise.all([
+      listAdminAntigravityCredentials(),
+      getAntigravityRotationSettings()
+    ]);
+    return { credentials, rotation };
+  });
+
+  fastify.put("/api/admin/antigravity/rotation", { preHandler: fastify.authenticate }, async (request) => {
+    await assertSuperAdmin(request.user.id);
+    return await saveAntigravityRotation(antigravityRotationInputSchema.parse(request.body));
   });
 
   fastify.post("/api/admin/antigravity/login/start", { preHandler: fastify.authenticate }, async (request, reply) => {

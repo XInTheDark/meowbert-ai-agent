@@ -12,7 +12,8 @@ import { chargeSwarmStep } from "../agent-swarm/budget.js";
 import { loadSwarmRunContext } from "../agent-swarm/config.js";
 import { AgyAcpDriver } from "../agy-acp/agy-acp-driver.js";
 import { ensureWorkerBridgeHost, type WorkerBridgeHost } from "../agy-acp/agy-bridge-host.js";
-import { hydrateSelectedAgyProfile } from "../agy-acp/agy-profile-dir.js";
+import { hydrateAgyProfileById, hydrateSelectedAgyProfile } from "../agy-acp/agy-profile-dir.js";
+import { pickRotationCredential, recordRotationFailure } from "../agy-acp/agy-rotation.js";
 import { platformUsageRecorder } from "../tasks/platform-usage.js";
 import type { ServerRunState } from "./bootstrap.js";
 
@@ -20,9 +21,11 @@ const AGY_CONNECT_TIMEOUT_MS = 60_000;
 const AGY_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const GRACEFUL_USAGE_WAIT_MS = 5_000;
 const MAX_ACP_SESSION_RESTARTS_PER_TURN = 2;
+const MAX_QUOTA_SWITCHES_PER_TURN = 20;
 
 interface ActiveAgyRuntime {
   registrationId: string;
+  credentialId: string;
   session: BridgeSession;
   driver: AgyAcpDriver;
   bridgeHost: WorkerBridgeHost;
@@ -104,7 +107,11 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     });
   }
 
-  async function ensureActive(run: ServerRunState, currentInputLength: number): Promise<ActiveAgyRuntime> {
+  async function ensureActive(
+    run: ServerRunState,
+    currentInputLength: number,
+    avoidCredentialIds: ReadonlySet<string>
+  ): Promise<ActiveAgyRuntime> {
     const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
     if (active && currentInputLength < active.lastInputLength) {
       retireActive({
@@ -121,10 +128,16 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     if (starting) return starting;
 
     starting = (async () => {
-      const [bridgeHost, profile] = await Promise.all([
-        ensureWorkerBridgeHost(),
-        hydrateSelectedAgyProfile({ taskId: options.job.taskId, webSearch })
-      ]);
+      const agyConfig = resolveAgyAcpConfigForModel(
+        run.bootstrap.runtime.model,
+        run.snapshot.platform_model_metadata
+      );
+      const bridgeHost = await ensureWorkerBridgeHost();
+      const profileOptions = { taskId: options.job.taskId, webSearch };
+      const rotated = await pickRotationCredential({ model: agyConfig.agyModel, avoidCredentialIds });
+      const profile = rotated
+        ? await hydrateAgyProfileById(rotated, profileOptions)
+        : await hydrateSelectedAgyProfile(profileOptions);
       const session = new BridgeSession({
         connectTimeoutMs: AGY_CONNECT_TIMEOUT_MS,
         idleTimeoutMs: AGY_IDLE_TIMEOUT_MS,
@@ -141,10 +154,6 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         mode: "sandbox",
         session
       });
-      const agyConfig = resolveAgyAcpConfigForModel(
-        run.bootstrap.runtime.model,
-        run.snapshot.platform_model_metadata
-      );
       const driver = new AgyAcpDriver({
         profile,
         bridgeHost,
@@ -160,6 +169,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       void driver.start();
       const runtime: ActiveAgyRuntime = {
         registrationId,
+        credentialId: profile.credentialId,
         session,
         driver,
         bridgeHost,
@@ -178,7 +188,8 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
   // The driver closes its BridgeSession with fail() when the Antigravity process or
   // account breaks (quota exhausted, account switched, crash, watchdog). The run
   // itself is still healthy, so the turn can be replayed on a fresh ACP session,
-  // which receives the full conversation through meowbert_start.
+  // which receives the full conversation through meowbert_start. With rotation on, an account
+  // that ran out of quota is replaced by the next one without using up a restart.
   function failedAcpSessionMessage(runtime: ActiveAgyRuntime, error: unknown, signal?: AbortSignal): string | null {
     if (signal?.aborted || active !== runtime) return null;
     if (runtime.session.getStatus() !== "completed") return null;
@@ -190,18 +201,32 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     request: Parameters<ModelGateway["create"]>[0],
     currentInputLength: number
   ) {
-    for (let restarts = 0; ; restarts += 1) {
-      const runtime = await ensureActive(run, currentInputLength);
+    const avoidCredentialIds = new Set<string>();
+    let restarts = 0;
+    let quotaSwitches = 0;
+    for (;;) {
+      const runtime = await ensureActive(run, currentInputLength, avoidCredentialIds);
       runtime.lastInputLength = currentInputLength;
       try {
         const response = await runtime.session.handleModelTurn(request.body, request.signal);
         return { runtime, response };
       } catch (error) {
         const failure = failedAcpSessionMessage(runtime, error, request.signal);
-        if (failure === null || restarts >= MAX_ACP_SESSION_RESTARTS_PER_TURN) throw error;
+        if (failure === null) throw error;
+        avoidCredentialIds.add(runtime.credentialId);
+        const switchedForQuota = await recordRotationFailure({
+          credentialId: runtime.credentialId,
+          model: resolveAgyAcpConfigForModel(run.bootstrap.runtime.model, run.snapshot.platform_model_metadata).agyModel,
+          message: failure
+        });
+        // The run may have ended while the failure was recorded; a new session would outlive it.
+        if (request.signal?.aborted || active !== runtime) throw error;
+        if (switchedForQuota && quotaSwitches < MAX_QUOTA_SWITCHES_PER_TURN) quotaSwitches += 1;
+        else if (restarts < MAX_ACP_SESSION_RESTARTS_PER_TURN) restarts += 1;
+        else throw error;
         console.warn("[agy-acp] Antigravity ACP session failed; restarting in a fresh session", {
           runId: options.job.runId,
-          attempt: restarts + 1,
+          attempt: restarts + quotaSwitches,
           error: failure
         });
         retireActive({ status: "failed", message: failure });
