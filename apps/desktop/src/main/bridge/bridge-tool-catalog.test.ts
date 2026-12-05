@@ -43,7 +43,8 @@ function codeModeToolsByName(newMessageOrganizationEnabled: boolean): Map<string
 describe("bridge-tool-catalog executor contract alignment", () => {
   it("only advertises tools a code-mode turn offers directly and mirrors their exact parameter keys", () => {
     // One catalog serves runs with and without message organization, so it accepts every key the
-    // organized tools take but requires only what the plain ones do.
+    // organized tools take but requires only what the plain ones do, minus nullable keys: MCP
+    // clients may omit those and dispatch fills them in.
     const plainTools = codeModeToolsByName(false);
     const organizedTools = codeModeToolsByName(true);
 
@@ -55,7 +56,7 @@ describe("bridge-tool-catalog executor contract alignment", () => {
       expect(plainTool, `Expected ${spec.meowbertToolName} among code-mode response tools`).toBeDefined();
       expect(organizedTool, `Expected ${spec.meowbertToolName} among organized code-mode response tools`).toBeDefined();
 
-      const plainParams = (plainTool!.parameters ?? {}) as { required?: string[] };
+      const plainParams = (plainTool!.parameters ?? {}) as { properties?: Record<string, { type?: unknown }>; required?: string[] };
       const organizedParams = (organizedTool!.parameters ?? {}) as { properties?: Record<string, unknown> };
       const mcpParams = spec.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
       const mcpPropKeys = Object.keys(mcpParams.properties ?? {}).filter((key) => key !== "session_code").sort();
@@ -63,7 +64,9 @@ describe("bridge-tool-catalog executor contract alignment", () => {
       expect(mcpPropKeys).toEqual(execPropKeys);
 
       const mcpRequired = (mcpParams.required ?? []).filter((key) => key !== "session_code").sort();
-      const execRequired = [...(plainParams.required ?? [])].sort();
+      const execRequired = (plainParams.required ?? [])
+        .filter((key) => ![plainParams.properties?.[key]?.type].flat().includes("null"))
+        .sort();
       expect(mcpRequired).toEqual(execRequired);
     }
   });
