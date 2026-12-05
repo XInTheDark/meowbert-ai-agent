@@ -45,13 +45,20 @@ function bridgeFinalResponseTool(): FunctionTool {
   return { ...withOrganization, parameters: { ...withOrganization.parameters, required: base.parameters?.required } };
 }
 
+function isNullable(property: unknown): boolean {
+  const type = (property as { type?: unknown } | null | undefined)?.type;
+  return Array.isArray(type) && type.includes("null");
+}
+
+// MCP has no strict mode, so nullable keys are optional here: a client made to send them tends to
+// send the text "null". Dispatch fills omitted ones back in before the handler validates the call.
 function wrapExecutorTool(mcpName: string, tool: FunctionTool): StaticMcpToolSpec {
   const params = (tool.parameters ?? {}) as Record<string, unknown>;
   const existingProperties = params.properties && typeof params.properties === "object"
     ? params.properties as Record<string, unknown>
     : {};
   const existingRequired = Array.isArray(params.required)
-    ? params.required.filter((entry): entry is string => typeof entry === "string")
+    ? params.required.filter((entry): entry is string => typeof entry === "string" && !isNullable(existingProperties[entry]))
     : [];
 
   return {

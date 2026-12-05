@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildExecTool, execArgumentsSchema } from "../code-mode/exec-tool.js";
+import { SEARCH_TOOLS_TOOL, searchToolsArgumentsSchema } from "../code-mode/search-tools-tool.js";
 import { normalizeToolArguments, normalizeToolArgumentsText } from "./normalize-tool-arguments.js";
 
 const schema = {
@@ -41,6 +42,25 @@ describe("normalizeToolArguments", () => {
     expect(execArgumentsSchema.parse(omitted)).toMatchObject({ timeout_seconds: null, summary: null });
     const quoted = JSON.parse(normalizeToolArgumentsText(parameters, JSON.stringify({ code: "return 1", timeout_seconds: "100", summary: null })));
     expect(execArgumentsSchema.parse(quoted).timeout_seconds).toBe(100);
+  });
+
+  it("reads a quoted null as null for any nullable key", () => {
+    const result = normalizeToolArguments(SEARCH_TOOLS_TOOL.parameters, {
+      group: "live_sync", query: "null", names: "null", full_docs: true
+    });
+    expect(searchToolsArgumentsSchema.parse(result)).toEqual({ group: "live_sync", query: null, names: null, full_docs: true });
+  });
+
+  it("unquotes lists and booleans where the schema does not take a string", () => {
+    const result = normalizeToolArguments(SEARCH_TOOLS_TOOL.parameters, {
+      group: null, query: "true", names: '["wait"]', full_docs: "false"
+    });
+    expect(searchToolsArgumentsSchema.parse(result)).toEqual({ group: null, query: "true", names: ["wait"], full_docs: false });
+  });
+
+  it("leaves quoted values of the wrong kind, and a non-nullable \"null\", as they are", () => {
+    expect(normalizeToolArguments(schema, { label: "null", pages: "{}", nested: "[1]" }))
+      .toMatchObject({ label: "null", pages: "{}", nested: "[1]" });
   });
 
   it("returns malformed JSON unchanged", () => {

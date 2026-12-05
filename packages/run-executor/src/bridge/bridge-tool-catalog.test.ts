@@ -10,3 +10,10 @@ describe("bridge final_response schema", () => {
     expect(schema.required).not.toContain("outline_review");
   });
 });
+
+describe("bridge tool schemas", () => {
+  it("does not make MCP clients send nullable arguments", () => {
+    const tool = listBridgeMcpTools("standard").find((spec) => spec.mcpName === "meowbert_search_tools");
+    expect((tool!.inputSchema as { required: string[] }).required).toEqual(["session_code"]);
+  });
+});
