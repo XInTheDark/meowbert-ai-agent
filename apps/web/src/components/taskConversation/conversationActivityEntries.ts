@@ -35,6 +35,8 @@ export type ConversationDisplayEntry = ConversationActivityGroup | {
   contentOverride?: string;
   // A swarm reply held for an automatic Check, not the delivered answer.
   draft?: boolean;
+  // A posted message that a later empty final_response made the run's answer.
+  postedAnswer?: boolean;
   showActions: boolean;
 } | {
   kind: "artifact";
@@ -89,6 +91,17 @@ function getMessageDisplayEntries(message: TaskMessage): ConversationDisplayEntr
     return [];
   }
   return [{ kind: "message", key: message.id, message, showActions: true }];
+}
+
+// A message that delivers an answer but shows nothing of its own is an empty final_response, so
+// the answer is the message posted before it.
+function markPostedAnswer(entries: ConversationDisplayEntry[]): void {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry.kind !== "message" || entry.message.role === "system") continue;
+    if (entry.message.role === "assistant") entries[index] = { ...entry, postedAnswer: true };
+    return;
+  }
 }
 
 function getUnrepresentedArtifacts(toolGroup: TaskMessage[], followingMessage?: TaskMessage): ConversationDisplayEntry[] {
@@ -181,6 +194,7 @@ export function buildConversationDisplayEntries(messages: TaskMessage[]): Conver
       })));
     }
     const visibleEntries = getMessageDisplayEntries(message);
+    if (visibleEntries.length === 0 && message.display?.delivers_answer) markPostedAnswer(entries);
     const hasInlineArtifacts = visibleEntries.some((entry) => entry.kind === "artifact");
     const artifacts = hasInlineArtifacts ? [] : getUnrepresentedArtifacts(responseTools);
     if (visibleEntries.length > 0 || artifacts.length > 0 || managedTaskEntries.length > 0) {

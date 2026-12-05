@@ -63,6 +63,16 @@ describe("Check review effort", () => {
     expect(state.swarmPark).toEqual({ reason: "check", laneIds: ["reviewer"] });
   });
 
+  it("reviews the posted message when the reply is empty", async () => {
+    const { backend, ctx, state } = setup();
+    state.lastPostedMessage = "The posted answer.";
+    const held = await interceptFinalResponseForCheck(backend as unknown as SwarmBackend, call("final_response", { response: "" }), ctx, state);
+    expect(held).toHaveProperty("output.held_for_check", true);
+    expect(backend.startCheckLane).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      brief: expect.stringContaining("The posted answer.")
+    }));
+  });
+
   it("skips automatic check while lanes are still active", async () => {
     const { backend, ctx, state } = setup();
     backend.hasActiveLanes.mockResolvedValue(true);

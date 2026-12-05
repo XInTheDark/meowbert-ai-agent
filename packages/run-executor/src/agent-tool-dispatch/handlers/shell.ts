@@ -428,12 +428,17 @@ export function handleFinalResponse(
   }
 
   validateOrganizationFinalResponse(parsed.value, state);
+  const response = parsed.value.response.trim();
+  const hasSentText = state.lastPostedMessage || state.finalResponseSegments?.some((segment) => segment.response);
+  if (!response && !hasSentText) {
+    return toolErrorResult("response can be empty only after you have sent the user your answer in this run. Put it in response.");
+  }
   const notify = parsed.value.notify ?? true;
   const partial = parsed.value.partial ?? false;
   return {
     output: { acknowledged: true, notify, partial },
     finalResponse: {
-      response: parsed.value.response.trim(),
+      response,
       ...(state.organization && parsed.value.summary ? { summary: parsed.value.summary.trim() } : {}),
       notify,
       partial
@@ -450,7 +455,7 @@ export function handleSendMessage(
     return toolErrorResult(parsed.error);
   }
   (state.pendingMidRunMessages ??= []).push(parsed.value.message);
-  return { output: { sent: true, note: "The run is still going. If the task is done, call final_response to end it." } };
+  return { output: { sent: true, note: "The run is still going. If the task is done, call final_response to end it, leaving response empty if you have nothing to add." } };
 }
 
 export async function handleRefreshGitHubToken(

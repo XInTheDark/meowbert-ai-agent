@@ -365,7 +365,7 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
       properties: {
         response: {
           type: "string",
-          description: "Your response to the user, written in your own voice."
+          description: "Your response to the user, written in your own voice. Leave it empty to finish when a message you already sent in this run says everything."
         },
         notify: {
           type: ["boolean", "null"],

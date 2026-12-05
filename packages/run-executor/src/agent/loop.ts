@@ -777,7 +777,7 @@ function handlePlainTextWithoutToolCall(
     appendRuntimeNotice(execution, {
       role: "user",
       content: availability.allowFinalResponseTool
-        ? "[System: Your plain-text reply was sent to the user as a message, and the run is still going. If you are done, end it with final_response without repeating what you sent; otherwise keep working with tools.]"
+        ? "[System: Your plain-text reply was sent to the user as a message, and the run is still going. If you are done, call final_response with an empty response; otherwise keep working with tools.]"
         : "[System: Your plain-text reply was sent to the user as a message, and the run is still going. Keep working with tools."
           + (availability.allowWaitTool ? " Call wait() if you want to pause.]" : "]")
     });

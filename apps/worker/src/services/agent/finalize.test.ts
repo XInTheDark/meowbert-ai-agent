@@ -196,6 +196,24 @@ describe("finalizeAgentRun", () => {
     );
   });
 
+  it("delivers the already posted message when final_response is empty, without repeating it", async () => {
+    const execution = createExecution() as any;
+    execution.job.mode = "default";
+    execution.workflow.workflowContext = null;
+    execution.state.workflowPauseRequest = null;
+    execution.state.dispatchState.lastPostedMessage = "The scanner splits routes.";
+    execution.state.finalResponseFromTool = { response: "", notify: true, partial: false };
+    execution.prepared.runPersistedItems = [{ type: "function_call_output", call_id: "end", output: "{}" }];
+
+    await finalizeAgentRun(execution as never);
+
+    expect(mockedAppendMessage).toHaveBeenCalledTimes(1);
+    expect(mockedAppendMessage).toHaveBeenCalledWith("task-1", "assistant", expect.objectContaining({ text: "" }), expect.any(Object));
+    expect(completeTaskRun).toHaveBeenCalledWith(expect.objectContaining({
+      finalResponse: "The scanner splits routes.", notificationRequested: true
+    }));
+  });
+
   it("uses the max-steps fallback message only when the loop truly exhausted its step budget", async () => {
     const execution = createExecution() as any;
     execution.job.mode = "default";

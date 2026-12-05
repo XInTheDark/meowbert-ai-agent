@@ -156,7 +156,8 @@ export const notesMutationArgumentsSchema = z.object({
 export const finalResponseArgumentsSchema = z.object({
   summary: z.string().nullable().optional(),
   outline_review: z.enum(["updated", "unchanged", "not_applicable"]).nullable().optional(),
-  response: z.string().min(1),
+  // Empty ends the run without adding to what the run already sent.
+  response: z.string(),
   notify: z.boolean().nullable().optional(),
   partial: z.boolean().nullable().optional()
 });

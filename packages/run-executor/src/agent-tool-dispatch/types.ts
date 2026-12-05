@@ -143,6 +143,8 @@ export interface ToolDispatchState {
   finalResponseSegments?: Array<{ response: string; notify: boolean; partial: boolean; summary?: string }>;
   // send_message text waiting to be posted once this turn's calls are recorded.
   pendingMidRunMessages?: string[];
+  // The latest of those already posted: what the user gets when final_response is empty.
+  lastPostedMessage?: string;
   pendingContextManagementAction?:
     | {
         kind: "compact";

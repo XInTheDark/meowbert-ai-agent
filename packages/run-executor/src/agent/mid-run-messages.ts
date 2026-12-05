@@ -24,6 +24,7 @@ export async function publishMidRunMessages(execution: AgentExecutionContext): P
       agentId: runtimeAgentId,
       reasoningContentCount: countPreservedReasoningContentItems(responseItems)
     });
+    dispatchState.lastPostedMessage = text;
     runPersistedItems.length = 0;
     await adoptVisibleMessage(execution);
     await control.emitEvent("notification", {

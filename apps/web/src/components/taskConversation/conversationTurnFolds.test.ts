@@ -90,6 +90,15 @@ describe("finished turn folds", () => {
     ]);
   });
 
+  it("keeps a posted answer visible when an empty final_response ended its run", () => {
+    const turn = [
+      message("ask", "user", { text: "Do it" }, 0), tool("one"), message("posted", "assistant", { text: "Here is the answer." }, 10),
+      delivered("closing", "", 11), tool("two"), delivered("next", "Next cycle done.", 40)
+    ];
+    const items = buildConversationRenderItems(buildConversationDisplayEntries(turn), { foldFinishedTurns: true, isTaskRunning: false });
+    expect(describeItems(items)).toEqual(["ask", "activity", "posted", "activity", "next"]);
+  });
+
   it("does not treat a reply held for Check as a delivered answer", () => {
     const turn = [
       message("ask", "user", { text: "Do it" }, 0), tool("one"), delivered("draft", "Draft.", 10, true),

@@ -88,7 +88,8 @@ export async function interceptFinalResponseForCheck(
     }
   })();
   // Partial replies are progress updates, not the deliverable; malformed calls get the usual error.
-  const draft = typeof args?.response === "string" ? args.response.trim() : "";
+  // An empty reply finishes on the message already posted, so that is what gets reviewed.
+  const draft = typeof args?.response === "string" ? args.response.trim() || state.lastPostedMessage : undefined;
   if (!draft || args?.partial === true) return null;
   const run = swarmRunRef(ctx);
   if (await backend.hasActiveLanes(run)) return null;

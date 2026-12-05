@@ -28,7 +28,7 @@ function isUserEntry(entry: ConversationDisplayEntry): boolean {
 // A run's delivered answer, as opposed to an update sent while the run kept working.
 function isDeliveredAnswer(entry: ConversationDisplayEntry): boolean {
   return entry.kind === "message" && entry.message.role === "assistant"
-    && entry.message.display?.delivers_answer === true && entry.draft !== true;
+    && (entry.postedAnswer === true || entry.message.display?.delivers_answer === true) && entry.draft !== true;
 }
 
 // Widens an answer at `index` over the other segments of the same message and the artifacts shown with it.

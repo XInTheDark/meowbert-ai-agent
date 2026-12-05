@@ -142,7 +142,8 @@ async function handleFinalResponseWithStopCheck(
   if (stopCheck.kind === "rejected") return stopCheck.result;
   const result = await ctx.features.interceptFinalResponse(outputItem, ctx, state) ?? handleFinalResponse(outputItem, state);
   if (stopCheck.kind !== "bypassed" || !result.finalResponse) return result;
-  return { ...result, finalResponse: { ...result.finalResponse, response: `${result.finalResponse.response}\n\n${stopCheck.note}` } };
+  const response = [result.finalResponse.response, stopCheck.note].filter(Boolean).join("\n\n");
+  return { ...result, finalResponse: { ...result.finalResponse, response } };
 }
 
 function isCustomToolCallItem(outputItem: ResponseOutputItem): outputItem is ResponseCustomToolCall {

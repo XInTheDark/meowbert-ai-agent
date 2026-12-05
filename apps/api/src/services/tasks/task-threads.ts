@@ -314,6 +314,7 @@ export async function listTaskThreads(input: {
            FROM task_messages tm
           WHERE tm.task_id = tt.task_id
             AND tm.role = 'assistant'
+            AND COALESCE(tm.content_json->>'text', '') <> ''
           ORDER BY tm.created_at DESC, tm.id DESC
           LIMIT 1
        ) latest_assistant ON true

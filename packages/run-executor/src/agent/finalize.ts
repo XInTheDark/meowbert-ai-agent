@@ -258,7 +258,7 @@ async function appendAssistantRunMessage(execution: AgentExecutionContext, final
   const organization = execution.state.dispatchState.organization;
   const snapshots: Array<Pick<ConversationSnapshot, "kind" | "payload_json">> = [];
   const final = execution.state.finalResponseFromTool;
-  if (organization && final?.summary && !final.partial && finalResponse) {
+  if (organization && final?.summary && !final.partial && (finalResponse || !final.response)) {
     if (organization.outlineChanged && organization.outline !== null) snapshots.push({ kind: "outline", payload_json: { markdown: organization.outline } });
     if (organization.mapChanged && organization.graph) snapshots.push({ kind: "map", payload_json: organization.graph });
   }
@@ -364,7 +364,10 @@ export async function finalizeAgentRun(execution: AgentExecutionContext): Promis
     return;
   }
   execution.state.notificationRequested = resolveNotificationRequested(execution);
-  let finalResponse = resolveFinalResponse(execution).response;
+  const resolved = resolveFinalResponse(execution);
+  let finalResponse = resolved.response;
+  // An empty final_response adds nothing: the run ends on the message it already posted.
+  const endedOnPostedMessage = resolved.source === "final_response" && !finalResponse.trim();
   const isRecurringRunMode =
     execution.job.mode === "scheduled_auto"
     || execution.job.mode === "infinite_auto"
@@ -372,7 +375,7 @@ export async function finalizeAgentRun(execution: AgentExecutionContext): Promis
 
   await saveHarnessTokens(execution);
   await maybeAutoApplyRecurringWait(execution);
-  if (!finalResponse && !isRecurringRunMode && execution.workflow.workflowContext === null) {
+  if (!finalResponse && !endedOnPostedMessage && !isRecurringRunMode && execution.workflow.workflowContext === null) {
     await execution.debugLogger.log("Finalizing run without an explicit final response.", {
       stage: "run.finalize.missing_final_response",
       phase: "warn",
@@ -393,7 +396,9 @@ export async function finalizeAgentRun(execution: AgentExecutionContext): Promis
   const assistantPauseText = execution.state.workflowAssistantPauseResponse?.trim() ?? "";
   const hasFinalResponse = finalResponse.trim().length > 0;
   const hasAssistantPauseText = assistantPauseText.length > 0;
-  if (!hasFinalResponse && !hasAssistantPauseText) {
+  // What push and connector channels receive. A posted message has only reached the web so far.
+  const deliveredResponse = endedOnPostedMessage ? execution.state.dispatchState.lastPostedMessage ?? "" : finalResponse;
+  if (!deliveredResponse.trim() && !hasAssistantPauseText) {
     execution.state.notificationRequested = false;
   }
   await assertRunCanFinalize(execution);
@@ -416,5 +421,5 @@ export async function finalizeAgentRun(execution: AgentExecutionContext): Promis
     return;
   }
 
-  await finalizeSucceededRun(execution, finalResponse, execution.state.notificationRequested);
+  await finalizeSucceededRun(execution, deliveredResponse, execution.state.notificationRequested);
 }
