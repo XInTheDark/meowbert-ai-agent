@@ -36,6 +36,8 @@
       "@huggingface/transformers": "file:../../../stubs/unused-optional-dependency",
       "openai": "file:../../../stubs/unused-optional-dependency"
     },
-    "katex": "0.18.11"
+    "katex": "0.18.11",
+    "minimatch@^9.0.0": "11.0.9",
+    "minimatch@^10.0.0": "11.0.9"
   }
 }
