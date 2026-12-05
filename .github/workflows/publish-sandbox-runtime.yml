@@ -137,6 +137,8 @@ jobs:
                 node -e '"'"'if (process.platform !== "linux" || process.arch !== process.argv[1]) process.exit(1); console.log(process.platform + "/" + process.arch);'"'"' "$1"
                 python3 --version
                 typst --version
+                rclone version
+                packvcs --version
                 test -d /app/skills
               ' runtime-smoke "$node_architecture"
           done

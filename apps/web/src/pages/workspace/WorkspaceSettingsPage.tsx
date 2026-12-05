@@ -11,12 +11,15 @@ import { WorkspaceDefaultAgentSetting } from "../../components/settings/Workspac
 import { WorkspaceToolsetSettingsSection } from "../../components/settings/WorkspaceToolsetSettingsSection";
 import type { SkillSummary } from "../../components/tasks/ToolOptionsDropdown";
 import { WorkspaceMembersTab } from "../../components/workspace/WorkspaceMembersTab";
+import { WorkspacePackvcsTab } from "../../components/workspace/packvcs/WorkspacePackvcsTab";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import type { ApiClient } from "../../lib/api";
 import type { TaskToolOptions, WorkspaceSettings } from "../../lib/types";
 import { buildDefaultTaskToolOptions, normalizeToolOptions } from "../../task/taskInputDrafts";
 
-type WorkspaceSettingsTab = "agent" | "memory" | "requests" | "experiments" | "sandbox" | "members";
+type WorkspaceSettingsTab = "agent" | "memory" | "requests" | "experiments" | "sandbox" | "packvcs" | "members";
+// Tabs that edit the workspace settings drafts; the others save on their own.
+type DraftSettingsTab = Exclude<WorkspaceSettingsTab, "packvcs" | "members">;
 
 interface WorkspaceSettingsPatchBody {
   modelRequestTimeoutMs?: number | null;
@@ -207,11 +210,11 @@ function canSaveWorkspaceSettingsTab(tab: WorkspaceSettingsTab, isOwner: boolean
     return isSuperAdmin;
   }
 
-  return tab !== "members" && isOwner;
+  return tab !== "members" && tab !== "packvcs" && isOwner;
 }
 
 function buildWorkspaceSettingsPatchForTab(
-  tab: Exclude<WorkspaceSettingsTab, "members">,
+  tab: DraftSettingsTab,
   drafts: WorkspaceSettingsDraftValues
 ): { patch: WorkspaceSettingsPatchBody; successText: string; error: string | null } {
   if (tab === "agent") {
@@ -540,6 +543,7 @@ function WorkspaceSettingsTabBar(props: {
       {props.isSuperAdmin ? (
         <button className={`tab-btn ${props.activeTab === "sandbox" ? "active" : ""}`} onClick={() => props.onTabChange("sandbox")}>Sandbox</button>
       ) : null}
+      <button className={`tab-btn ${props.activeTab === "packvcs" ? "active" : ""}`} style={{ textTransform: "none" }} onClick={() => props.onTabChange("packvcs")}>packvcs</button>
       {props.isOwner && props.membersAvailable ? (
         <button className={`tab-btn ${props.activeTab === "members" ? "active" : ""}`} onClick={() => props.onTabChange("members")}>Members</button>
       ) : null}
@@ -551,7 +555,7 @@ function WorkspaceSettingsEditor(props: {
   serverFiles: boolean;
   api: ApiClient;
   workspaceId: string;
-  activeTab: Exclude<WorkspaceSettingsTab, "members">;
+  activeTab: DraftSettingsTab;
   drafts: WorkspaceSettingsDraftController;
   personalityOptions: AgentPersonalityOption[];
   availableSkills: SkillSummary[];
@@ -713,7 +717,7 @@ export function WorkspaceSettingsPage() {
 
   async function saveSettings(event: FormEvent): Promise<void> {
     event.preventDefault();
-    if (activeTab === "members") {
+    if (activeTab === "members" || activeTab === "packvcs") {
       return;
     }
     if (!canSaveActiveTab) {
@@ -761,6 +765,8 @@ export function WorkspaceSettingsPage() {
           <div className="stack-form" style={{ marginTop: "1rem" }}>
             <WorkspaceMembersTab workspace={activeWorkspace} />
           </div>
+        ) : activeTab === "packvcs" ? (
+          <WorkspacePackvcsTab key={activeWorkspaceId} workspace={activeWorkspace} />
         ) : (
           <WorkspaceSettingsEditor
             serverFiles={features.serverFiles}

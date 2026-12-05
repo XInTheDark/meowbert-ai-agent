@@ -85,6 +85,7 @@ export function createDesktopSandboxMachineProvider(options: DesktopSandboxMachi
       });
       try {
         await verifySandboxLiveFolders({ sandbox, paths: options.liveFolderPaths ?? [], taskDir: spec.taskDir, readOnly: spec.readOnly });
+        await spec.prepareSandbox?.(sandbox);
       } catch (error) {
         await sandbox.stop();
         throw error;

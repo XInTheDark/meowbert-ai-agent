@@ -106,3 +106,4 @@ export * from "./cachebeat-settings.js";
 export * from "./idle-compaction-settings.js";
 export * from "./antigravity.js";
 export * from "./antigravity-rotation.js";
+export * from "./packvcs-settings.js";

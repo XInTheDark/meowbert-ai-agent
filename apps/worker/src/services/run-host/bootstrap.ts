@@ -75,6 +75,7 @@ import {
 import { resolveAgentTaskInputDir } from "@meowbert/run-executor/agent/task-input-dir";
 import { markTaskRunDispatchRunning } from "../tasks/task-run-dispatch.js";
 import type { TaskDebugLogger } from "../runtime/debug-task-events.js";
+import { loadRunPackvcsSettings } from "./packvcs-settings.js";
 import { hasTaskGoogleWorkspaceFolders, listProjectGoogleWorkspaceReferences } from "../agent-db/google-workspace-references.js";
 import type { RunBootstrap, RunGitHubAccess, RunRuntimeRoute } from "@meowbert/run-executor/agent/ports/run-bootstrap";
 import type { GitHubTokenRefresh } from "@meowbert/run-executor/agent/ports/platform-tools";
@@ -748,6 +749,7 @@ export async function loadServerRunState(
       embeddingFeatures,
       thoughtPersistenceEnabled: memoryEnabled && snapshot.thought_persistence_enabled === true,
       github,
+      packvcs: await loadRunPackvcsSettings({ job, workspaceId: snapshot.task.workspace_id, readOnly: snapshot.task.read_only === true, debugLogger }),
       sandboxResources: tooling.sandboxResources,
       googleWorkspaceReferences: tooling.googleWorkspaceReferences,
       hasGoogleWorkspaceFolders: tooling.hasGoogleWorkspaceFolders,

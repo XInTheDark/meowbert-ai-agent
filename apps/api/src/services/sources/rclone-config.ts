@@ -1,4 +1,5 @@
 import path from "node:path";
+import { listRcloneRemoteNames } from "@meowbert/shared";
 import type { StoredSourceTokens } from "./source-types.js";
 
 export const RCLONE_SOURCE_ACCESS_TOKEN = "rclone-config";
@@ -11,22 +12,6 @@ export interface RcloneSourceConfig {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readRcloneConfigSectionNames(contents: string): Set<string> {
-  const names = new Set<string>();
-  for (const line of contents.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith(";")) {
-      continue;
-    }
-
-    const match = trimmed.match(/^\[([^\]\r\n]+)\]$/);
-    if (match) {
-      names.add(match[1].trim());
-    }
-  }
-  return names;
 }
 
 export function normalizeRcloneRemoteName(value: string): string {
@@ -75,8 +60,7 @@ export function normalizeRcloneConfig(input: {
   }
 
   const remoteName = normalizeRcloneRemoteName(input.remoteName);
-  const sectionNames = readRcloneConfigSectionNames(rcloneConfig);
-  if (!sectionNames.has(remoteName)) {
+  if (!listRcloneRemoteNames(rcloneConfig).includes(remoteName)) {
     throw new Error(`rclone.conf does not contain a [${remoteName}] section.`);
   }
 

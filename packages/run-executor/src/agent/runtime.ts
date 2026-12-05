@@ -37,6 +37,7 @@ import { startTaskCancellationMonitor, type TaskCancellationMonitor } from "./ca
 import { ensureTaskWorkspace } from "../runtime/shell.js";
 import type { ProjectMasterTaskAgent } from "../project-master/task-agent.js";
 import { buildSkillRuntimeEnv } from "./skill-runtime.js";
+import { planRunPackvcs, type PackvcsRuntime } from "./packvcs-runtime.js";
 import type { TaskLiveSyncFileSummary } from "./live-sync-types.js";
 import { createRunDebugLogger, type TaskDebugLogger } from "./run-debug-logger.js";
 import {
@@ -476,6 +477,7 @@ interface PreparedRunState {
   taskScratchDir: string;
   taskHistoryDir: string;
   shellEnvOverrides: Record<string, string>;
+  packvcs: PackvcsRuntime | null;
   memoryFiles: Awaited<ReturnType<typeof prepareWorkspaceMemory>>;
 }
 
@@ -505,6 +507,7 @@ async function startRunMachine(state: PreparedRunState, tooling: ReturnType<type
     runAsRoot: snapshot.environment.workspace_run_as_root === true,
     resources: bootstrap.sandboxResources,
     env: state.shellEnvOverrides,
+    prepareSandbox: state.packvcs?.prepareSandbox,
     startEagerly: !bootstrap.runtime.quickMode,
     signal: state.cancellationMonitor.signal,
     log: (message, payload) => state.debugLogger.log(message, payload)
@@ -669,8 +672,15 @@ export async function prepareAgentRunContext(
     ...env,
     control: { ...env.control, context: withHistoryFiles(env.control.context, { taskId: snapshot.task.id, historyDir: taskHistoryDir }) }
   };
+  const packvcs = planRunPackvcs({
+    bootstrap,
+    hostMode: env.settings.hostMode === true,
+    taskScratchDir,
+    log: (message, payload) => debugLogger.log(message, payload)
+  });
   const shellEnvOverrides = {
     ...buildInitialShellEnvironment(snapshot, roots.envRoot, roots.workspaceRoot, taskScratchDir, taskHistoryDir),
+    ...packvcs?.env,
     ...bootstrap.github.env
   };
   const cancellationMonitor = startPreparedCancellationMonitor(env.control, snapshot);
@@ -709,6 +719,7 @@ export async function prepareAgentRunContext(
       taskScratchDir,
       taskHistoryDir,
       shellEnvOverrides,
+      packvcs,
       memoryFiles
     });
   } catch (error) {

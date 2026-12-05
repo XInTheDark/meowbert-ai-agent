@@ -60,6 +60,7 @@ async function createSandbox(spec: MachineSpec): Promise<DockerSandboxHandle> {
   });
   try {
     await verifyTaskSourceMounts(sandbox, sourceMountPaths, spec.taskDir);
+    await spec.prepareSandbox?.(sandbox);
     return sandbox;
   } catch (error) {
     await sandbox.stop();
@@ -128,7 +129,10 @@ async function startSandboxMachine(spec: MachineSpec): Promise<MachineHost> {
   const create = () => createLoggedSandbox(spec);
   try {
     const warm = await adoptWarmSandbox({ taskId: spec.taskId, runId: spec.runId, fingerprint: warmFingerprint(spec) });
-    if (warm) await spec.log("Reused the task's warm sandbox.", { stage: "sandbox.warm", phase: "success" });
+    if (warm) {
+      await spec.log("Reused the task's warm sandbox.", { stage: "sandbox.warm", phase: "success" });
+      await spec.prepareSandbox?.(warm);
+    }
     const controller = createRecoverableSandboxController({
       create,
       initial: warm,

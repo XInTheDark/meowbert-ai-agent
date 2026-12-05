@@ -1,0 +1,12 @@
+{
+  "id": "packvcs",
+  "name": "packvcs",
+  "description": "Keep git repositories on Google Drive, other rclone remotes, or a plain directory with packvcs, then push, fetch and clone them with ordinary git.",
+  "mcp": {
+    "transport": "stdio",
+    "command": "node",
+    "args": ["server.mjs"],
+    "cwd": "{{SKILL_DIR}}"
+  },
+  "host": "supported"
+}

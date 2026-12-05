@@ -20,6 +20,9 @@ export interface MachineSpec {
   networkEnabled: boolean;
   runAsRoot: boolean;
   resources: RunSandboxResources;
+  // Runs in every sandbox the run creates or takes over, before the agent uses it. Host machines
+  // skip it.
+  prepareSandbox?: (sandbox: DockerSandboxHandle) => Promise<void>;
   // The run's shell environment; later additions apply to commands started afterwards.
   env: Record<string, string>;
   // Start the sandbox in the background right away; quick-mode runs start it only when the agent first needs it.

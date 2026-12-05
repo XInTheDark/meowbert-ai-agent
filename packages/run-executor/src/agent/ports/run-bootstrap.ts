@@ -23,6 +23,8 @@ export interface RunBootstrap {
   embeddingFeatures?: import("@meowbert/shared").EmbeddingFeatures;
   thoughtPersistenceEnabled: boolean;
   github: RunGitHubAccess;
+  // The workspace's packvcs setup, when it has one and this run can use it.
+  packvcs?: import("@meowbert/shared").PackvcsRunSettings | null;
   sandboxResources: RunSandboxResources;
   googleWorkspaceReferences: GoogleWorkspaceRuntimeReference[];
   hasGoogleWorkspaceFolders: boolean;

@@ -161,6 +161,10 @@
       "types": "./dist/task-execution-target.d.ts",
       "default": "./dist/task-execution-target.js"
     },
+    "./packvcs-crypto": {
+      "types": "./dist/packvcs-crypto.d.ts",
+      "default": "./dist/packvcs-crypto.js"
+    },
     "./antigravity-crypto": {
       "types": "./dist/antigravity-crypto.d.ts",
       "default": "./dist/antigravity-crypto.js"

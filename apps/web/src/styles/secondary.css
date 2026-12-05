@@ -1609,6 +1609,39 @@
   flex: 0 0 auto;
 }
 
+.settings-page .packvcs-settings {
+  max-width: 60rem;
+}
+
+.settings-page .packvcs-copy-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .75rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings-page .packvcs-copy-form label {
+  flex: 0 1 22rem;
+}
+
+.settings-page .packvcs-copy-form .error-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.settings-page .mono-input {
+  font-family: var(--font-mono);
+  font-size: .8125rem;
+}
+
+.settings-page .selectable-id {
+  display: inline-block;
+  margin-top: .35rem;
+  user-select: all;
+}
+
 .settings-page form > .row-actions:last-child {
   border-top: 1px solid var(--border-subtle);
   padding-top: 1rem;
