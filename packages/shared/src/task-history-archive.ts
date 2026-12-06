@@ -426,21 +426,33 @@ async function applyArchiveStubs(
   client: TaskHistoryArchiveQueryable,
   taskId: string
 ): Promise<void> {
-  const messagesRes = await client.query<TaskArchivePayloadMessageRow>(
-    `SELECT id, role, content_json, token_usage_json
+  // This runs while the task row is locked. Only tool messages keep anything, and only the fields
+  // their stub reads, so the rest are stubbed in one statement and tool stubs are written in batches.
+  await client.query(
+    `UPDATE task_messages
+        SET content_json = $2::jsonb,
+            token_usage_json = NULL
+      WHERE task_id = $1 AND role <> 'tool'`,
+    [taskId, JSON.stringify(buildTaskArchiveStub("assistant", {}))]
+  );
+  const toolMessagesRes = await client.query<{ id: string; content_json: Record<string, unknown> }>(
+    `SELECT id,
+            jsonb_build_object(
+              'tool', content_json->'tool',
+              'durationMs', content_json->'durationMs',
+              'inline_artifact', content_json->'inline_artifact',
+              'response_function_output', jsonb_build_object('output', content_json->'response_function_output'->'output'),
+              'response_custom_tool_output', jsonb_build_object('output', content_json->'response_custom_tool_output'->'output')
+            ) AS content_json
        FROM task_messages
-      WHERE task_id = $1`,
+      WHERE task_id = $1 AND role = 'tool'`,
     [taskId]
   );
-  for (const row of messagesRes.rows) {
-    await client.query(
-      `UPDATE task_messages
-          SET content_json = $2::jsonb,
-              token_usage_json = NULL
-        WHERE id = $1`,
-      [row.id, JSON.stringify(buildTaskArchiveStub(row.role, row.content_json))]
-    );
-  }
+  await restoreTaskArchiveRecords(client, taskId, "messages", toolMessagesRes.rows.map((row) => ({
+    id: row.id,
+    content_json: buildTaskArchiveStub("tool", row.content_json),
+    token_usage_json: null
+  })));
 
   await client.query(
     `UPDATE task_events

@@ -47,9 +47,10 @@ function useTaskLiveEventIngestion(
   const ingestLiveEvent = useCallback((event: Parameters<typeof applyLiveToolEvent>[1]): void => {
     state.lastSeenEventCursorRef.current = advanceTaskEventCursor(state.lastSeenEventCursorRef.current, event);
 
+    // Most events leave the calls as they were; keeping the same list spares a conversation redraw.
     state.setLiveToolCalls((current) => {
       const next = applyLiveToolEvent(current, event);
-      return next.slice(Math.max(0, next.length - 8));
+      return next.length > 8 ? next.slice(next.length - 8) : next;
     });
 
     const shouldBufferLiveEvent = state.activeTabRef.current === "events" && !state.eventsNearBottomRef.current;

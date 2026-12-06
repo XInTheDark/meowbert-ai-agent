@@ -16,7 +16,7 @@ vi.mock("../../lib/redis.js", () => ({
   }
 }));
 vi.mock("../../lib/db.js", () => ({ query: vi.fn(), withTransaction: vi.fn() }));
-vi.mock("../../services/admin/admin-settings.js", () => ({ getAdminSettings: async () => ({ debugMode: true }) }));
+vi.mock("../../services/admin/admin-settings.js", () => ({ getDebugMode: async () => true }));
 vi.mock("../../services/auth/scoped-access-tickets.js", () => ({
   issueScopedAccessTicket: vi.fn(),
   verifyScopedAccessTicket: async () => ({ userId: "user-1" })

@@ -20,7 +20,7 @@ vi.mock("../../services/tasks/task-threads.js", () => ({
 }));
 
 vi.mock("../../services/admin/admin-settings.js", () => ({
-  getAdminSettings: vi.fn(async () => ({ debugMode: false }))
+  getDebugMode: vi.fn(async () => false)
 }));
 
 vi.mock("../../services/tasks/task-workflows.js", () => ({

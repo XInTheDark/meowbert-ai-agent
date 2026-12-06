@@ -1,4 +1,4 @@
-import { Children, lazy, Suspense, useCallback, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import { Children, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -76,11 +76,26 @@ function shouldCollapseLongMessage(content: string): boolean {
     || trimmedContent.split(/\r?\n/).length >= LONG_MESSAGE_LINE_THRESHOLD;
 }
 
-function RenderedConversationMessageContent(props: {
-  content: string;
-  displayPreferences: TaskAssistantMessageDisplayPreferences;
-}): JSX.Element {
-  const preferences = props.displayPreferences;
+type MarkdownRenderSettings = Pick<
+  TaskAssistantMessageDisplayPreferences,
+  "renderMarkdown" | "renderLatex" | "renderCommonHtml" | "allowSingleDollarLatex"
+>;
+
+function pickMarkdownRenderSettings(preferences: TaskAssistantMessageDisplayPreferences): MarkdownRenderSettings {
+  return {
+    renderMarkdown: preferences.renderMarkdown,
+    renderLatex: preferences.renderLatex,
+    renderCommonHtml: preferences.renderCommonHtml,
+    allowSingleDollarLatex: preferences.allowSingleDollarLatex
+  };
+}
+
+// Parsing is the costly part of drawing a message, and a running task redraws its conversation on
+// every live event, so a message parses again only when its text or these settings change.
+const RenderedConversationMessageContent = memo(function RenderedConversationMessageContent(
+  props: MarkdownRenderSettings & { content: string }
+): JSX.Element {
+  const preferences = props;
   const content = preferences.renderMarkdown && preferences.renderLatex
     ? normalizeLatexDelimiters(props.content)
     : props.content;
@@ -103,7 +118,7 @@ function RenderedConversationMessageContent(props: {
       {content}
     </ReactMarkdown>
   );
-}
+});
 
 export function ConversationMessageContent(props: {
   content: string;
@@ -155,20 +170,15 @@ export function ConversationMessageContent(props: {
   }, [props.expansionKey]);
   useExpandOnBottomOverscroll(toggleRef, shouldAutoCollapse && !isExpanded, expand);
 
+  const renderSettings = pickMarkdownRenderSettings(props.displayPreferences);
   return (
     <div ref={contentRef} className="conversation-message-content" onCopy={handleCopy}>
       {!shouldAutoCollapse ? (
-        <RenderedConversationMessageContent
-          content={displayContent}
-          displayPreferences={props.displayPreferences}
-        />
+        <RenderedConversationMessageContent content={displayContent} {...renderSettings} />
       ) : (
         <div className="bubble-collapsible-shell">
           <div className={`bubble-collapsible-body${isExpanded ? "" : " collapsed"}`}>
-            <RenderedConversationMessageContent
-              content={displayContent}
-              displayPreferences={props.displayPreferences}
-            />
+            <RenderedConversationMessageContent content={displayContent} {...renderSettings} />
           </div>
           <button
             ref={toggleRef}

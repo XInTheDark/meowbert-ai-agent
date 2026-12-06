@@ -83,8 +83,10 @@ export function applyLiveToolEvent(current: LiveToolCall[], event: LiveEvent): L
     return next;
   }
 
+  // An unchanged list is returned as is, so the conversation it feeds does not redraw.
   if (event.type === "command_end") {
-    return current.filter((call) => !matchesLiveToolCall(call, event));
+    const next = current.filter((call) => !matchesLiveToolCall(call, event));
+    return next.length === current.length ? current : next;
   }
 
   if (event.type === "status") {
@@ -95,6 +97,7 @@ export function applyLiveToolEvent(current: LiveToolCall[], event: LiveEvent): L
       && statusValue !== "starting"
       && statusValue !== "queued"
       && statusValue !== "awaiting_input"
+      && current.length > 0
     ) {
       return [];
     }

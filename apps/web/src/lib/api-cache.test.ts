@@ -65,4 +65,16 @@ describe("api-cache", () => {
     expect(peekApiCache("token-a", "/api/projects/one/tasks")).toBeNull();
     expect(peekApiCache("token-b", "/api/projects/one/tasks")).toEqual({ value: "b" });
   });
+
+  it("keeps recently used entries and drops the oldest once full", async () => {
+    await cachedApiGet("token-a", "/api/tasks/first", async () => ({ value: "first" })).promise;
+    for (let index = 0; index < 300; index += 1) {
+      await cachedApiGet("token-a", `/api/tasks/${index}/conversation`, async () => ({ value: index })).promise;
+      // Reading the first entry keeps it in use.
+      expect(peekApiCache("token-a", "/api/tasks/first")).toEqual({ value: "first" });
+    }
+
+    expect(peekApiCache("token-a", "/api/tasks/0/conversation")).toBeNull();
+    expect(peekApiCache("token-a", "/api/tasks/299/conversation")).toEqual({ value: 299 });
+  });
 });

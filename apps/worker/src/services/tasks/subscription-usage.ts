@@ -7,25 +7,9 @@ import {
 import { query } from "../../lib/db.js";
 import { platformUsageRecorder } from "./platform-usage.js";
 
-interface MonthBounds {
-  monthStartUtc: string;
-  monthEndUtc: string;
-}
-
 interface UsageLimit {
   weightedTokens: number;
   durationDays: number;
-}
-
-function currentUtcMonthBounds(referenceDate = new Date()): MonthBounds {
-  const year = referenceDate.getUTCFullYear();
-  const month = referenceDate.getUTCMonth();
-  const monthStart = new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
-  const monthEnd = new Date(Date.UTC(year, month + 1, 1, 0, 0, 0, 0));
-  return {
-    monthStartUtc: monthStart.toISOString(),
-    monthEndUtc: monthEnd.toISOString()
-  };
 }
 
 function normalizeUsageLimits(value: unknown): UsageLimit[] {
@@ -59,49 +43,22 @@ export async function computeEstimatedCostUsageForModel(
   return platformUsageRecorder.computeCost(model, counts);
 }
 
-interface UserUsagePlan {
-  monthlyUsed: number;
-  monthlyLimit: number;
-  usageLimits: UsageLimit[];
-}
+// A plan's monthly quota counts as a 30-day limit when the plan sets no limits of its own, so a
+// user with no limits here has no quota at all.
+async function loadUserUsageLimits(userId: string): Promise<UsageLimit[]> {
+  const plans = await query<{ usage_limits_json: unknown; monthly_token_quota: string }>(
+    `SELECT sp.usage_limits_json,
+            sp.monthly_token_quota::text
+       FROM subscription_plans sp
+      WHERE sp.is_active = true
+        AND (
+          sp.is_default = true
+          OR sp.id IN (SELECT usp.plan_id FROM user_subscription_plans usp WHERE usp.user_id = $1)
+        )`,
+    [userId]
+  );
 
-async function loadUserUsagePlan(userId: string): Promise<UserUsagePlan> {
-  const bounds = currentUtcMonthBounds();
-
-  const [usageResult, limitResult, usageLimitsResult] = await Promise.all([
-    query<{ total: string }>(
-      `SELECT COALESCE(SUM(weighted_tokens), 0)::text AS total
-         FROM user_token_usage_events
-        WHERE user_id = $1
-          AND provider_kind = 'platform'
-          AND occurred_at >= $2::timestamptz
-          AND occurred_at < $3::timestamptz`,
-      [userId, bounds.monthStartUtc, bounds.monthEndUtc]
-    ),
-    query<{ total: string }>(
-      `SELECT COALESCE(SUM(sp.monthly_token_quota), 0)::text AS total
-         FROM subscription_plans sp
-        WHERE sp.is_active = true
-          AND (
-            sp.is_default = true
-            OR sp.id IN (SELECT usp.plan_id FROM user_subscription_plans usp WHERE usp.user_id = $1)
-          )`,
-      [userId]
-    ),
-    query<{ usage_limits_json: unknown; monthly_token_quota: string }>(
-      `SELECT sp.usage_limits_json,
-              sp.monthly_token_quota::text
-         FROM subscription_plans sp
-        WHERE sp.is_active = true
-          AND (
-            sp.is_default = true
-            OR sp.id IN (SELECT usp.plan_id FROM user_subscription_plans usp WHERE usp.user_id = $1)
-          )`,
-      [userId]
-    )
-  ]);
-
-  const usageLimits = normalizeUsageLimits(usageLimitsResult.rows.flatMap((row) => {
+  return normalizeUsageLimits(plans.rows.flatMap((row) => {
     const limits = normalizeUsageLimits(row.usage_limits_json);
     if (limits.length > 0) {
       return limits;
@@ -110,66 +67,56 @@ async function loadUserUsagePlan(userId: string): Promise<UserUsagePlan> {
     const legacyQuota = toSafeInteger(row.monthly_token_quota);
     return legacyQuota > 0 ? [{ weightedTokens: legacyQuota, durationDays: 30 }] : [];
   }));
-  return {
-    monthlyUsed: toSafeInteger(usageResult.rows[0]?.total),
-    monthlyLimit: toSafeInteger(limitResult.rows[0]?.total),
-    usageLimits
-  };
 }
 
-async function loadRollingUsage(userId: string, durationDays: number, now: Date): Promise<number> {
-  const windowStart = new Date(now.getTime() - durationDays * 24 * 60 * 60 * 1000);
-  const rollingUsage = await query<{ total: string }>(
-    `SELECT COALESCE(SUM(weighted_tokens), 0)::text AS total
+// Usage inside each limit's rolling window, in the order of `limits`. This runs before every model
+// request, so one scan of the longest window sums every shorter one too.
+async function loadRollingUsage(userId: string, limits: UsageLimit[], now: Date): Promise<number[]> {
+  const windowStarts = limits.map((limit) => new Date(now.getTime() - limit.durationDays * 24 * 60 * 60 * 1000));
+  const earliestStart = new Date(Math.min(...windowStarts.map((start) => start.getTime())));
+  const totals = windowStarts.map((_, index) =>
+    `COALESCE(SUM(weighted_tokens) FILTER (WHERE occurred_at >= $${index + 4}::timestamptz), 0)::text AS total_${index}`);
+  const usage = await query<Record<string, string>>(
+    `SELECT ${totals.join(", ")}
        FROM user_token_usage_events
       WHERE user_id = $1
         AND provider_kind = 'platform'
         AND occurred_at >= $2::timestamptz
         AND occurred_at < $3::timestamptz`,
-    [userId, windowStart.toISOString(), now.toISOString()]
+    [userId, earliestStart.toISOString(), now.toISOString(), ...windowStarts.map((start) => start.toISOString())]
   );
-  return toSafeInteger(rollingUsage.rows[0]?.total);
+  return windowStarts.map((_, index) => toSafeInteger(usage.rows[0]?.[`total_${index}`]));
 }
 
+// The limit the user is closest to, or null when no limit applies to them.
 export async function getUserMonthlySubscriptionQuotaStatus(userId: string): Promise<{
   used: number;
   limit: number;
   exceeded: boolean;
-}> {
-  const { monthlyUsed: used, monthlyLimit: limit, usageLimits } = await loadUserUsagePlan(userId);
-  const now = new Date();
-
-  for (const usageLimit of usageLimits) {
-    const rollingUsed = await loadRollingUsage(userId, usageLimit.durationDays, now);
-    if (rollingUsed >= usageLimit.weightedTokens) {
-      return {
-        used: rollingUsed,
-        limit: usageLimit.weightedTokens,
-        exceeded: true
-      };
-    }
+} | null> {
+  const usageLimits = await loadUserUsageLimits(userId);
+  if (usageLimits.length === 0) {
+    return null;
   }
 
-  return {
-    used,
-    limit,
-    exceeded: usageLimits.length === 0 && limit > 0 && used >= limit
-  };
+  const rollingUsed = await loadRollingUsage(userId, usageLimits, new Date());
+  const statuses = usageLimits.map((usageLimit, index) => ({
+    used: rollingUsed[index],
+    limit: usageLimit.weightedTokens,
+    exceeded: rollingUsed[index] >= usageLimit.weightedTokens
+  }));
+  return statuses.reduce((closest, status) => (status.used / status.limit > closest.used / closest.limit ? status : closest));
 }
 
 // How many weighted tokens the user can still spend before any of their limits; null when no
 // limit applies.
 export async function getUserUsageHeadroom(userId: string): Promise<number | null> {
-  const { monthlyUsed, monthlyLimit, usageLimits } = await loadUserUsagePlan(userId);
+  const usageLimits = await loadUserUsageLimits(userId);
   if (usageLimits.length === 0) {
-    return monthlyLimit > 0 ? monthlyLimit - monthlyUsed : null;
+    return null;
   }
-  const now = new Date();
-  let headroom = Number.POSITIVE_INFINITY;
-  for (const usageLimit of usageLimits) {
-    headroom = Math.min(headroom, usageLimit.weightedTokens - await loadRollingUsage(userId, usageLimit.durationDays, now));
-  }
-  return headroom;
+  const rollingUsed = await loadRollingUsage(userId, usageLimits, new Date());
+  return Math.min(...usageLimits.map((usageLimit, index) => usageLimit.weightedTokens - rollingUsed[index]));
 }
 
 export async function recordPlatformTokenUsageEvent(

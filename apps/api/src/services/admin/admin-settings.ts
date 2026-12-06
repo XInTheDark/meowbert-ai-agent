@@ -171,6 +171,13 @@ export async function getAdminSettings(client?: PoolClient): Promise<AdminSettin
   return mapAdminSettings(result.rows[0]);
 }
 
+// Task routes check this on every page and stream they serve; the full settings carry every model,
+// router and preset definition, so read the one flag alone.
+export async function getDebugMode(): Promise<boolean> {
+  const result = await query<{ debug_mode: boolean }>("SELECT debug_mode FROM platform_settings WHERE id = 1");
+  return result.rows[0]?.debug_mode ?? false;
+}
+
 export async function getInternalModel(): Promise<string> {
   const settings = await getAdminSettings();
   return resolveInternalModel({ specializedModels: settings.specializedModels, fallbackModel: config.openai.defaultModel });

@@ -127,7 +127,7 @@ describe("createDirectModelGateway", () => {
   });
 
   it("does not enforce a quota for a user without a plan", async () => {
-    vi.mocked(getUserMonthlySubscriptionQuotaStatus).mockResolvedValue({ used: 10, limit: 0, exceeded: true } as never);
+    vi.mocked(getUserMonthlySubscriptionQuotaStatus).mockResolvedValue(null);
 
     await expect(gatewayFor({ billing }).isQuotaExceeded()).resolves.toBe(false);
   });

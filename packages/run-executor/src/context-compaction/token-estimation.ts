@@ -61,6 +61,9 @@ const PATCH_MODEL_MULTIPLIERS: Array<{ prefix: string; multiplier: number }> = [
   { prefix: "gpt-5-nano", multiplier: 2.46 }
 ];
 
+// Keyed by the image's data URL, which can be megabytes, so it keeps only recent images: a worker
+// that holds every screenshot it has ever estimated runs out of memory.
+const IMAGE_DIMENSION_CACHE_MAX_ENTRIES = 128;
 const imageDimensionCache = new Map<string, ImageDimensions | null>();
 
 function normalizeModelName(model: string): string {
@@ -177,20 +180,28 @@ function decodeDataUrlImage(dataUrl: string): { mimeType: string | null; buffer:
   }
 }
 
+function rememberImageDimensions(imageUrl: string, dimensions: ImageDimensions | null): ImageDimensions | null {
+  imageDimensionCache.delete(imageUrl);
+  imageDimensionCache.set(imageUrl, dimensions);
+  while (imageDimensionCache.size > IMAGE_DIMENSION_CACHE_MAX_ENTRIES) {
+    const oldest = imageDimensionCache.keys().next().value;
+    if (oldest === undefined) break;
+    imageDimensionCache.delete(oldest);
+  }
+  return dimensions;
+}
+
 function getImageDimensions(imageUrl: string): ImageDimensions | null {
   if (imageDimensionCache.has(imageUrl)) {
-    return imageDimensionCache.get(imageUrl) ?? null;
+    return rememberImageDimensions(imageUrl, imageDimensionCache.get(imageUrl) ?? null);
   }
 
   const decoded = decodeDataUrlImage(imageUrl);
-  if (!decoded?.buffer) {
-    imageDimensionCache.set(imageUrl, null);
-    return null;
-  }
+  return rememberImageDimensions(imageUrl, decoded?.buffer ? parseImageDimensionsFromBuffer(decoded.buffer) : null);
+}
 
-  const dimensions = parseImageDimensionsFromBuffer(decoded.buffer);
-  imageDimensionCache.set(imageUrl, dimensions);
-  return dimensions;
+export function cachedImageDimensionCountForTests(): number {
+  return imageDimensionCache.size;
 }
 
 function isDataUrl(value: string): boolean {

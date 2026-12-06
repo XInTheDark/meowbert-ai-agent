@@ -30,6 +30,9 @@ import type {
 import type { SubscriptionUsageWarning } from "../../../subscription/usageLimits";
 import type { BridgeComposerControl } from "../../../task/useProjectExecutionTargets";
 
+// One shared empty list, so the memoized conversation sees no change between renders while idle.
+const NO_LIVE_TOOL_CALLS: LiveToolCall[] = [];
+
 interface TaskDetailConversationPaneProps {
   taskId: string;
   messages: TaskMessage[];
@@ -222,7 +225,7 @@ export function TaskDetailConversationPane(props: TaskDetailConversationPaneProp
               onSubmitSelectionThread={props.onSubmitSelectionThread}
               onThreadListRequested={props.onThreadListRequested}
               enableThreadSelectionPopup={props.enableThreadSelectionPopup}
-              liveToolCalls={props.isTaskRunning ? props.liveToolCalls : []}
+              liveToolCalls={props.isTaskRunning ? props.liveToolCalls : NO_LIVE_TOOL_CALLS}
               onInterruptLiveToolCall={props.isTaskRunning ? props.onInterruptLiveToolCall : undefined}
               interruptingLiveToolCallIds={props.interruptingLiveToolCallIds}
               hydratedMessageIds={props.hydratedMessageIds}

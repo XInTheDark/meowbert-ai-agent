@@ -300,6 +300,53 @@ describe("archiveTaskHistory", () => {
     expect(failureUpdate?.params?.[0]).toBe("11111111-1111-4111-8111-111111111111");
     expect(executedSql.some((sql) => sql.includes("task_history_state = 'archiving'"))).toBe(true);
   });
+
+  it("stubs archived messages, keeping only a tool's name, duration and inline artifact", async () => {
+    const mountPath = await fsPromises.mkdtemp(path.join(os.tmpdir(), "meowbert-history-stubs-"));
+    const toolMessageId = "77777777-7777-4777-8777-777777777777";
+    const statements: Array<{ text: string; params?: unknown[] }> = [];
+    const lifecycleClient = createLifecycleArchiveClient();
+    const client: TaskHistoryArchiveQueryable = {
+      async query<T extends object>(text: string, params?: unknown[]) {
+        statements.push({ text, params });
+        if (text.includes("role = 'tool'") && text.trimStart().startsWith("SELECT")) {
+          return { rows: [{ id: toolMessageId, content_json: {
+            tool: "run_shell",
+            durationMs: 15,
+            inline_artifact: null,
+            response_function_output: { output: JSON.stringify({ inline_artifact: { type: "image", relative_path: "chart.png" } }) },
+            response_custom_tool_output: { output: null }
+          } } as T], rowCount: 1 };
+        }
+        return lifecycleClient.query<T>(text);
+      }
+    };
+    try {
+      const archived = await archiveTaskHistory(lifecycleIds.task, {
+        archiveConfig: { enabled: true, mountPath, archivesDir: "tasks", rootPath: path.join(mountPath, "tasks") },
+        db: { query: client.query, withTransaction: async <T>(fn: (tx: TaskHistoryArchiveQueryable) => Promise<T>) => fn(client) },
+        now: () => new Date("2026-01-02T00:00:00.000Z")
+      });
+
+      expect(archived.status).toBe("archived");
+      const nonToolStub = statements.find(({ text }) => text.includes("UPDATE task_messages") && text.includes("role <> 'tool'"));
+      expect(JSON.parse(String(nonToolStub?.params?.[1]))).toEqual({ text: "" });
+      const toolStubs = statements
+        .filter(({ text }) => text.includes("UPDATE task_messages target"))
+        .flatMap(({ params }) => JSON.parse(String(params?.[1])) as Array<Record<string, unknown>>);
+      expect(toolStubs).toEqual([{
+        id: toolMessageId,
+        content_json: {
+          tool: "run_shell",
+          durationMs: 15,
+          inline_artifact: expect.objectContaining({ type: "image", relative_path: "chart.png" })
+        },
+        token_usage_json: null
+      }]);
+    } finally {
+      await fsPromises.rm(mountPath, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("normalizeTaskHistoryArchiveConfig", () => {

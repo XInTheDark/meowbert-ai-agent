@@ -22,8 +22,21 @@ interface CacheEntry {
   updatedAt: number;
 }
 
+// Hovering a task prefetches its conversation, so a long session would otherwise keep every page
+// it has ever touched. The least recently used entries go first.
+const MAX_CACHE_ENTRIES = 200;
+
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<unknown>>();
+
+function readCacheEntry(key: string): CacheEntry | undefined {
+  const entry = cache.get(key);
+  if (entry) {
+    cache.delete(key);
+    cache.set(key, entry);
+  }
+  return entry;
+}
 
 function now(): number {
   return Date.now();
@@ -38,15 +51,22 @@ function isFresh(entry: CacheEntry | undefined, ttlMs: number): boolean {
 }
 
 export function peekApiCache<T>(token: string | null, path: string): T | null {
-  const entry = cache.get(buildCacheKey(token, path));
+  const entry = readCacheEntry(buildCacheKey(token, path));
   return entry ? entry.value as T : null;
 }
 
 export function primeApiCache<T>(token: string | null, path: string, value: T): void {
-  cache.set(buildCacheKey(token, path), {
+  const key = buildCacheKey(token, path);
+  cache.delete(key);
+  cache.set(key, {
     value,
     updatedAt: now()
   });
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
 }
 
 export function invalidateApiCache(input?: {
@@ -141,7 +161,7 @@ export function cachedApiGet<T>(
   const ttlMs = options.ttlMs ?? API_CACHE_TTLS.short;
   const shouldRevalidate = options.revalidate !== false;
   const key = buildCacheKey(token, path);
-  const entry = cache.get(key);
+  const entry = readCacheEntry(key);
 
   if (entry && (!shouldRevalidate || isFresh(entry, ttlMs))) {
     return {

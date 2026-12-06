@@ -243,7 +243,7 @@ export function createDirectModelGateway(options: DirectModelGatewayOptions): Mo
       const run = options.requireRun();
       if (!run.billing || run.quotaExempt) return false;
       const quota = await getUserMonthlySubscriptionQuotaStatus(run.billing.userId);
-      return quota.limit > 0 && quota.exceeded;
+      return quota?.exceeded === true;
     }
   };
 }

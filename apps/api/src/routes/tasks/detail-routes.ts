@@ -7,7 +7,7 @@ import { listTaskCanvases } from "../../services/canvases/project-canvases.js";
 import { listTaskThreadCounts } from "../../services/tasks/task-threads.js";
 import { selectTaskMessageMetadataContent } from "../../services/tasks/task-message-metadata-content.js";
 import { listTaskQueuedMessages, resolveActiveLeafMessageId } from "../../services/tasks/task-service/index.js";
-import { getAdminSettings } from "../../services/admin/admin-settings.js";
+import { getDebugMode } from "../../services/admin/admin-settings.js";
 import { assertTaskMember } from "../../services/workspaces/workspace-access.js";
 import { getTaskWorkflowOverview } from "../../services/tasks/task-workflows.js";
 import { loadTaskHarnessSettings } from "../../services/tasks/task-harness-settings.js";
@@ -616,7 +616,7 @@ async function handleGetTaskDetail(request: FastifyRequest, reply: FastifyReply)
   const queryInput = taskDetailQuery.parse(request.query ?? {});
   await assertTaskMember(params.taskId, request.user.id);
 
-  const [taskRes, messages, contextUsageRes, lastIdleCompactionAt, activeLeafMessageId, subtasksRes, threadCounts, adminSettings, workflow, queuedMessages, harness] = await Promise.all([
+  const [taskRes, messages, contextUsageRes, lastIdleCompactionAt, activeLeafMessageId, subtasksRes, threadCounts, debugMode, workflow, queuedMessages, harness] = await Promise.all([
     loadTaskDetailRecord(params.taskId),
     loadTaskMessages(params.taskId, queryInput.messageDetail),
     query<ContextUsageRow>(
@@ -648,7 +648,7 @@ async function handleGetTaskDetail(request: FastifyRequest, reply: FastifyReply)
       [params.taskId]
     ),
     listTaskThreadCounts(params.taskId),
-    getAdminSettings(),
+    getDebugMode(),
     getTaskWorkflowOverview(params.taskId),
     listTaskQueuedMessages(params.taskId),
     loadTaskHarnessSettings({ query }, params.taskId)
@@ -662,7 +662,6 @@ async function handleGetTaskDetail(request: FastifyRequest, reply: FastifyReply)
   const latestUserMessage = activeLeafMessageId
     ? await findNearestUserAncestorMessage(params.taskId, activeLeafMessageId)
     : null;
-  const debugMode = adminSettings.debugMode;
   return {
     task: {
       ...taskRes.rows[0],
@@ -706,7 +705,7 @@ async function handleGetTaskMessageContent(request: FastifyRequest) {
     return { items: [] };
   }
 
-  const [messagesRes, adminSettings] = await Promise.all([
+  const [messagesRes, debugMode] = await Promise.all([
     query<TaskMessageRow>(
       `SELECT tm.id,
               tm.role,
@@ -726,13 +725,13 @@ async function handleGetTaskMessageContent(request: FastifyRequest) {
         ORDER BY req.ord ASC`,
       [params.taskId, orderedIds]
     ),
-    getAdminSettings()
+    getDebugMode()
   ]);
 
   return {
     items: (await readTaskPayloads(params.taskId, "messages", messagesRes.rows))
       .map(serializeTaskMessageRow)
-      .map((message) => sanitizeTaskMessageForDebugMode(message, adminSettings.debugMode))
+      .map((message) => sanitizeTaskMessageForDebugMode(message, debugMode))
   };
 }
 
@@ -741,7 +740,7 @@ async function handleGetTaskConversation(request: FastifyRequest) {
   const queryInput = taskConversationQuery.parse(request.query ?? {});
   await assertTaskMember(params.taskId, request.user.id);
 
-  const [conversation, adminSettings] = await Promise.all([
+  const [conversation, debugMode] = await Promise.all([
     loadTaskConversationPage({
       taskId: params.taskId,
       userId: request.user.id,
@@ -751,14 +750,14 @@ async function handleGetTaskConversation(request: FastifyRequest) {
       targetMessageId: queryInput.targetMessageId,
       requestedActiveLeafMessageId: queryInput.activeLeafMessageId
     }),
-    getAdminSettings()
+    getDebugMode()
   ]);
 
   return {
     ...conversation,
-    messages: conversation.messages.map((message) => sanitizeTaskMessageForDebugMode(message, adminSettings.debugMode)),
+    messages: conversation.messages.map((message) => sanitizeTaskMessageForDebugMode(message, debugMode)),
     tool_message_contents: conversation.tool_message_contents
-      .map((message) => sanitizeTaskMessageForDebugMode(message, adminSettings.debugMode))
+      .map((message) => sanitizeTaskMessageForDebugMode(message, debugMode))
   };
 }
 
@@ -800,7 +799,7 @@ async function handleGetPublicTask(request: FastifyRequest, reply: FastifyReply)
   }
 
   const task = taskRes.rows[0];
-  const [messagesRes, runsRes, subtasksRes, adminSettings, workflow] = await Promise.all([
+  const [messagesRes, runsRes, subtasksRes, debugMode, workflow] = await Promise.all([
     query<TaskMessageRow>(
       `SELECT tm.id,
               tm.role,
@@ -828,11 +827,10 @@ async function handleGetPublicTask(request: FastifyRequest, reply: FastifyReply)
         ORDER BY created_at ASC, id ASC`,
       [task.id]
     ),
-    getAdminSettings(),
+    getDebugMode(),
     getTaskWorkflowOverview(task.id)
   ]);
 
-  const debugMode = adminSettings.debugMode;
   return {
     task: {
       id: task.id,

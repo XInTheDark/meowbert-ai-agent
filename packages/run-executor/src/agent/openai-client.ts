@@ -9,6 +9,8 @@ export interface OpenAiProviderConfig {
   supportsNativeCompaction?: boolean;
 }
 
+// Keyed by credentials, and ChatGPT sign-ins rotate their token, so only recent clients are kept.
+const CLIENT_CACHE_MAX_ENTRIES = 64;
 const clientCache = new Map<string, OpenAI>();
 const defaultOpenAiFetch: typeof fetch = async (input, init) => {
   const response = await fetch(input, init);
@@ -27,6 +29,8 @@ export function getOpenAiClient(provider: OpenAiProviderConfig): OpenAI {
 
   const existing = clientCache.get(cacheKey);
   if (existing) {
+    clientCache.delete(cacheKey);
+    clientCache.set(cacheKey, existing);
     return existing;
   }
 
@@ -39,5 +43,10 @@ export function getOpenAiClient(provider: OpenAiProviderConfig): OpenAI {
   });
 
   clientCache.set(cacheKey, client);
+  while (clientCache.size > CLIENT_CACHE_MAX_ENTRIES) {
+    const oldestKey = clientCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    clientCache.delete(oldestKey);
+  }
   return client;
 }

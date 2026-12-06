@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { TASK_EVENT_CHANNEL_PREFIX } from "@meowbert/shared";
 import { z } from "zod";
 import { query } from "../../lib/db.js";
-import { getAdminSettings } from "../../services/admin/admin-settings.js";
+import { getDebugMode } from "../../services/admin/admin-settings.js";
 import { issueScopedAccessTicket, verifyScopedAccessTicket } from "../../services/auth/scoped-access-tickets.js";
 import { subscribeToChannel } from "../../services/streaming/redis-channel-hub.js";
 import { openServerSentEvents, type ServerSentEventStream } from "../../services/streaming/server-sent-events.js";
@@ -55,7 +55,7 @@ async function handleGetTaskEvents(request: FastifyRequest, reply: FastifyReply)
   const params = taskParams.parse(request.params);
   const queryInput = taskEventsPageQuery.parse(request.query ?? {});
   await assertTaskMember(params.taskId, request.user.id);
-  const debugMode = (await getAdminSettings()).debugMode;
+  const debugMode = await getDebugMode();
 
   const hasCursor = Boolean(queryInput.cursorCreatedAt) || Boolean(queryInput.cursorId);
   if ((queryInput.cursorCreatedAt && !queryInput.cursorId) || (!queryInput.cursorCreatedAt && queryInput.cursorId)) {
@@ -129,7 +129,7 @@ async function handleStreamTaskEvents(request: FastifyRequest, reply: FastifyRep
   const params = taskParams.parse(request.params);
   const queryInput = taskEventsStreamQuery.parse(request.query ?? {});
   await assertTaskMember(params.taskId, request.user.id);
-  const debugMode = (await getAdminSettings()).debugMode;
+  const debugMode = await getDebugMode();
 
   // The browser catches up on missed events as soon as the stream opens, so the subscription has to
   // be live before then. Events that arrive during the replay wait until it has been sent.

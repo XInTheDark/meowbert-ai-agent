@@ -8,6 +8,8 @@ import { TaskDetailConversationPane } from "./TaskDetailConversationPane";
 import { getUsageSummary, TaskDetailUsageChip } from "./TaskDetailUsageChip";
 
 const WORKER_POLL_INTERVAL_MS = 3000;
+// Task statuses and swarm lane statuses in which the worker's conversation can still grow.
+const ACTIVE_WORKER_STATUSES = new Set(["queued", "starting", "running", "waiting", "awaiting_input", "interrupting"]);
 
 interface TaskWorkflowWorkerPanelProps {
   api: ApiClient;
@@ -27,10 +29,18 @@ export function TaskWorkflowWorkerPanel(props: TaskWorkflowWorkerPanelProps) {
   const onTaskDetailChangeRef = useRef(props.onTaskDetailChange);
   onTaskDetailChangeRef.current = props.onTaskDetailChange;
 
+  // Each load carries the worker's whole conversation, so it repeats only while the worker can still
+  // change and someone can see it; a worker that stops gets one last load.
+  const isWorkerActive = ACTIVE_WORKER_STATUSES.has(props.status)
+    || ACTIVE_WORKER_STATUSES.has(taskDetail?.task.status ?? props.status);
+
   useEffect(() => {
     let cancelled = false;
+    let inFlight = false;
 
     const loadWorkerTask = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         if (!cancelled) setError(null);
         const response = await props.api.get<TaskDetail>(
@@ -46,20 +56,23 @@ export function TaskWorkflowWorkerPanel(props: TaskWorkflowWorkerPanelProps) {
           onTaskDetailChangeRef.current?.(null);
         }
       } finally {
+        inFlight = false;
         if (!cancelled) setIsLoading(false);
       }
     };
 
     void loadWorkerTask();
-    const interval = window.setInterval(() => {
-      void loadWorkerTask();
-    }, WORKER_POLL_INTERVAL_MS);
+    const interval = isWorkerActive
+      ? window.setInterval(() => {
+          if (document.visibilityState === "visible") void loadWorkerTask();
+        }, WORKER_POLL_INTERVAL_MS)
+      : null;
 
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      if (interval !== null) window.clearInterval(interval);
     };
-  }, [props.api, props.workerTaskId]);
+  }, [isWorkerActive, props.api, props.workerTaskId]);
 
   useEffect(() => {
     if (!chatFeedRef.current) return;

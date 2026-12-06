@@ -113,3 +113,15 @@ describe("deriveLiveToolCalls", () => {
     ]);
   });
 });
+
+describe("applyLiveToolEvent", () => {
+  it("returns the same list when an event changes no live call", () => {
+    const running = deriveLiveToolCalls([createEvent("command_start", { callId: "call-1", tool: "run_shell", step: 0, command: "ls" })]);
+    const empty = deriveLiveToolCalls([]);
+
+    expect(applyLiveToolEvent(running, createEvent("log", { message: "working" }))).toBe(running);
+    expect(applyLiveToolEvent(running, createEvent("command_end", { callId: "call-other", tool: "run_shell", step: 5 }))).toBe(running);
+    expect(applyLiveToolEvent(empty, createEvent("status", { status: "completed" }))).toBe(empty);
+    expect(applyLiveToolEvent(running, createEvent("status", { status: "completed" }))).toEqual([]);
+  });
+});

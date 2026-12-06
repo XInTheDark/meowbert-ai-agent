@@ -83,4 +83,37 @@ describe("TaskWorkflowWorkerPanel", () => {
     await act(async () => inspector?.querySelector<HTMLButtonElement>(".tool-call-toggle")?.click());
     expect(inspector?.textContent).toContain("ls -la");
   });
+
+  it("refreshes a running worker but stops once it has finished", async () => {
+    vi.useFakeTimers();
+    try {
+      const running = createWorkerTaskDetail();
+      running.task.status = "running";
+      const get = vi.fn().mockResolvedValue(running);
+      const api = { get } as unknown as ApiClient;
+      container = document.createElement("div");
+      document.body.appendChild(container);
+      root = createRoot(container);
+      const renderPanel = async (status: string) => {
+        await act(async () => {
+          root?.render(<TaskWorkflowWorkerPanel api={api} workerTaskId="worker-task-1" slotIndex={0} workerTitle="Worker 1" status={status} />);
+          await Promise.resolve();
+        });
+      };
+
+      await renderPanel("running");
+      await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+      expect(get.mock.calls.length).toBeGreaterThanOrEqual(3);
+
+      get.mockResolvedValue(createWorkerTaskDetail());
+      await renderPanel("succeeded");
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+      const callsAfterFinish = get.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+
+      expect(get.mock.calls.length).toBe(callsAfterFinish);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

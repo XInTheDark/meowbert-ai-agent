@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { query } from "../../lib/db.js";
-import { getAdminSettings } from "../../services/admin/admin-settings.js";
+import { getDebugMode } from "../../services/admin/admin-settings.js";
 import { readTaskPayloads } from "../../services/tasks/task-history-reader.js";
 import { assertTaskMember } from "../../services/workspaces/workspace-access.js";
 import { taskParams } from "./shared.js";
@@ -21,12 +21,12 @@ function selectResponseItems(content: Record<string, unknown>): unknown[] {
 
 async function handleGetTaskDebugMessageItems(request: FastifyRequest, reply: FastifyReply) {
   const params = taskParams.parse(request.params);
-  const [, adminSettings] = await Promise.all([
+  const [, debugMode] = await Promise.all([
     assertTaskMember(params.taskId, request.user.id),
-    getAdminSettings()
+    getDebugMode()
   ]);
 
-  if (!adminSettings.debugMode) {
+  if (!debugMode) {
     return reply.status(404).send({ error: "Not found" });
   }
 

@@ -8,18 +8,19 @@ import { query } from "../../lib/db.js";
 import { redis } from "../../lib/redis.js";
 
 export async function emitTaskEvent(taskId: string, type: TaskEventType, payload: Record<string, unknown>): Promise<void> {
-  const createdAt = new Date().toISOString();
-
-  const insertRes = await query<{ id: string }>(
+  // Clients resume a dropped stream from the newest event's created_at, so live events carry the
+  // database's timestamp rather than this process's clock, which can run ahead of it.
+  const insertRes = await query<{ id: string; created_at: Date | string }>(
     `INSERT INTO task_events (task_id, type, payload_json)
      VALUES ($1, $2, $3::jsonb)
-     RETURNING id`,
+     RETURNING id, created_at`,
     [taskId, type, JSON.stringify(payload)]
   );
   const eventId = insertRes.rows[0]?.id;
   if (!eventId) {
     throw new Error("Failed to create task event");
   }
+  const createdAt = new Date(insertRes.rows[0].created_at).toISOString();
 
   const event: TaskEventPayload = {
     id: eventId,
