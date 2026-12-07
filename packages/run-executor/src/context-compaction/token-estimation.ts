@@ -400,7 +400,19 @@ function estimateRoleContentTokens(content: unknown, model: string): number {
   }, 0);
 }
 
+// History items are never edited in place, and the loop estimates the whole history several times per
+// step, so each item's estimate is remembered for as long as the item itself is alive.
+const itemEstimateCache = new WeakMap<object, { model: string; tokens: number }>();
+
 function estimateConversationItemTokens(item: ResponseInputItem, model: string): number {
+  const cached = itemEstimateCache.get(item);
+  if (cached && cached.model === model) return cached.tokens;
+  const tokens = computeConversationItemTokens(item, model);
+  itemEstimateCache.set(item, { model, tokens });
+  return tokens;
+}
+
+function computeConversationItemTokens(item: ResponseInputItem, model: string): number {
   const record = item as unknown as Record<string, unknown>;
   const role = typeof record.role === "string" ? record.role : null;
 

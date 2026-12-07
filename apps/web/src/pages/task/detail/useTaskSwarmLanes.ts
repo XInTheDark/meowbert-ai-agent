@@ -3,6 +3,7 @@ import type { AgentSwarmView } from "@meowbert/shared/agent-swarm-view";
 import type { ApiClient } from "../../../lib/api";
 import type { LiveEvent } from "../../../lib/types";
 import { ACTIVE_SWARM_LANE_STATUSES } from "./swarmLaneGroups";
+import { useVisibleInterval } from "../../../hooks/useVisibleInterval";
 
 const ACTIVE_POLL_INTERVAL_MS = 4_000;
 
@@ -44,11 +45,7 @@ export function useTaskSwarmLanes(input: { api: ApiClient; taskId: string | null
   }, [load, swarmEventCount]);
 
   const hasActiveLanes = useMemo(() => view?.lanes.some((lane) => ACTIVE_SWARM_LANE_STATUSES.has(lane.status)) ?? false, [view]);
-  useEffect(() => {
-    if (!hasActiveLanes) return;
-    const timer = window.setInterval(() => void load(), ACTIVE_POLL_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [hasActiveLanes, load]);
+  useVisibleInterval(load, hasActiveLanes ? ACTIVE_POLL_INTERVAL_MS : null);
 
   const stopLane = useCallback(async (laneId: string, discard: boolean) => {
     if (!taskId) return;

@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useVisibleInterval } from "../../../hooks/useVisibleInterval";
 import type { ApiClient } from "../../../lib/api";
 import type { PersistentShellSessionListResponse, PersistentShellSessionSummary } from "../../../lib/types";
 
-const POLL_INTERVAL_MS = 5_000;
+// Live shells change every few seconds; with none running, polling only has to notice a new one.
+const LIVE_POLL_INTERVAL_MS = 5_000;
+const IDLE_POLL_INTERVAL_MS = 30_000;
+const LIVE_STATUSES = new Set(["starting", "running", "idle"]);
 
 function getPersistentShellSessionsBasePath(input: {
   projectId?: string | null;
@@ -42,44 +46,41 @@ export function useProjectPersistentShellSessions(input: {
     refresh();
   }, [input.api, input.projectId, input.taskId, refresh]);
 
+  const basePath = getPersistentShellSessionsBasePath(input);
+  const path = basePath
+    ? `${basePath}?includeOutput=${input.includeOutput ? "true" : "false"}` + (input.includeOutput ? "&outputTailLines=800" : "")
+    : null;
+  const pathRef = useRef(path);
+  pathRef.current = path;
+
+  const load = useCallback(async (): Promise<void> => {
+    const requestedPath = pathRef.current;
+    if (!requestedPath) return;
+    try {
+      const response = await input.api.get<PersistentShellSessionListResponse>(requestedPath);
+      if (pathRef.current !== requestedPath) return;
+      setItems(response.items);
+      setError(null);
+    } catch (error) {
+      if (pathRef.current === requestedPath) setError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (pathRef.current === requestedPath) setIsLoading(false);
+    }
+  }, [input.api]);
+
   useEffect(() => {
-    const scopeId = input.taskId ?? input.projectId;
-    if (!scopeId) {
+    if (!path) {
       setItems([]);
       setError(null);
       setIsLoading(false);
       return;
     }
-
-    let cancelled = false;
-    const basePath = getPersistentShellSessionsBasePath(input);
-    if (!basePath) return;
-    const path = `${basePath}?includeOutput=${input.includeOutput ? "true" : "false"}`
-      + (input.includeOutput ? "&outputTailLines=800" : "");
-    const load = async (): Promise<void> => {
-      try {
-        const response = await input.api.get<PersistentShellSessionListResponse>(path);
-        if (!cancelled) {
-          setItems(response.items);
-          setError(null);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setError(error instanceof Error ? error.message : String(error));
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
     setIsLoading(true);
     void load();
-    const poller = window.setInterval(() => { void load(); }, POLL_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(poller);
-    };
-  }, [input.api, input.includeOutput, input.projectId, input.taskId, refreshNonce]);
+  }, [load, path, refreshNonce]);
+
+  const hasLiveSession = items.some((item) => LIVE_STATUSES.has(item.status));
+  useVisibleInterval(load, path ? (hasLiveSession ? LIVE_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS) : null);
 
   return { items, isLoading, error, refresh, terminateSession, terminateAll };
 }

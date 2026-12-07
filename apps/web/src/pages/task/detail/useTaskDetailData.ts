@@ -5,6 +5,7 @@ import type { ApiClient } from "../../../lib/api";
 import { API_CACHE_TTLS } from "../../../lib/api-cache";
 import { fetchTaskInlineFileTicket } from "../../../lib/taskInlineFiles";
 import type { ProjectCanvasSummary, TaskArtifact, TaskArtifactsResponse, TaskDetail } from "../../../lib/types";
+import { useVisibleInterval } from "../../../hooks/useVisibleInterval";
 
 // Inline artifact tickets last 8 hours on the server; renew before then so
 // artifacts that arrive late in a long session still load.
@@ -154,11 +155,8 @@ export function useTaskDetailData(options: UseTaskDetailDataOptions) {
     await Promise.allSettled([snapshotPromise, loadArtifacts()]);
   }, [loadArtifacts, loadTaskSnapshot]);
 
-  useEffect(() => {
-    if (!artifacts.some((artifact) => artifact.publication_state === "pending")) return;
-    const timer = window.setInterval(() => { void loadArtifacts(); }, 5_000);
-    return () => window.clearInterval(timer);
-  }, [artifacts, loadArtifacts]);
+  const hasPendingArtifacts = artifacts.some((artifact) => artifact.publication_state === "pending");
+  useVisibleInterval(loadArtifacts, hasPendingArtifacts ? 5_000 : null);
 
   useEffect(() => {
     activeTaskIdRef.current = taskId;

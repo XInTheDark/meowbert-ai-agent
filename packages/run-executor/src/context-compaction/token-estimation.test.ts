@@ -33,3 +33,20 @@ describe("estimateContextTokens image cache", () => {
     expect(estimateContextTokens("", items, "gpt-5")).toBe(first);
   });
 });
+
+describe("estimateContextTokens per-item reuse", () => {
+  it("re-estimates a remembered item when the model's image rates differ", () => {
+    const items = [screenshotItem(6_000)];
+    const patchModel = estimateContextTokens("", items, "gpt-5-mini");
+    const tileModel = estimateContextTokens("", items, "gpt-4o");
+    expect(tileModel).not.toBe(patchModel);
+    expect(estimateContextTokens("", items, "gpt-5-mini")).toBe(patchModel);
+  });
+
+  it("counts a new item appended to a history it has already estimated", () => {
+    const items: ResponseInputItem[] = [{ role: "user", content: "a".repeat(600) } as ResponseInputItem];
+    const before = estimateContextTokens("", items, "gpt-5");
+    items.push({ type: "function_call_output", call_id: "c1", output: "b".repeat(6_000) } as ResponseInputItem);
+    expect(estimateContextTokens("", items, "gpt-5")).toBeGreaterThan(before + 900);
+  });
+});

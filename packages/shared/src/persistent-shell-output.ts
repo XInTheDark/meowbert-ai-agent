@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isWithinPath } from "./path-containment.mjs";
 import { stripAnsi } from "./ansi.js";
+import { lastLines, readFileTail } from "./file-tail.js";
 import {
   DEFAULT_SHELL_OUTPUT_WINDOW,
   SHELL_OUTPUT_TASK_BUDGET_BYTES,
@@ -68,19 +69,22 @@ export async function readPersistentShellOutput(input: {
   // Include timestamps and identity: rolling logs and repeated output can keep the same size/text.
   const stat = await fs.stat(input.logPath, { bigint: true }).catch(() => null);
   const outputVersion = stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` : null;
-  const log = stripAnsi(await fs.readFile(input.logPath, "utf8").catch(() => ""));
-  const lines = log.split(/\r?\n/);
-  if (lines.at(-1) === "") lines.pop();
   let outputFile: string | null = null;
+  let tailSource: string;
   if (input.saveOutputPath) {
     if (path.isAbsolute(input.saveOutputPath) || !input.saveOutputPath.endsWith(".txt")) {
       throw new Error("save_output_path must be a task-relative .txt path.");
     }
+    // Saving needs the whole log; a plain read only needs its tail, whatever the log's size.
+    const log = stripAnsi(await fs.readFile(input.logPath, "utf8").catch(() => ""));
     const target = await resolveSafeOutputPath(input.taskDir, input.saveOutputPath);
     await writeSafeOutputFile(target, log);
     outputFile = input.saveOutputPath;
+    tailSource = log;
+  } else {
+    tailSource = stripAnsi(await readFileTail(input.logPath, maxLines));
   }
-  const tailText = lines.slice(-maxLines).join("\n");
+  const tailText = lastLines(tailSource, maxLines);
   // The log is itself the saved copy, so a long tail points at it instead of writing another.
   const savedTo = `$ENV_ROOT/.meowbert/persistent-runtimes/${path.basename(input.logPath)}`;
   return {

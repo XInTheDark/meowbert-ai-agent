@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectMap } from "@meowbert/shared/project-map";
 import { useWorkspaceApp } from "../../../contexts/WorkspaceContext";
 import { createProjectMapApi, type ProjectMapApi } from "./projectMapApi";
+import { useVisibleInterval } from "../../../hooks/useVisibleInterval";
 
 // Task status changes without a map edit, so the map refreshes while it is on screen.
 const REFRESH_INTERVAL_MS = 15_000;
@@ -24,10 +25,7 @@ export function useProjectMap(projectId: string) {
     return () => { cancelled = true; };
   }, [mapApi, nonce]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, REFRESH_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  useVisibleInterval(refresh, REFRESH_INTERVAL_MS);
 
   // Runs an edit, then reloads; a failed edit is shown instead of thrown.
   const run = useCallback(async (edit: (client: ProjectMapApi) => Promise<unknown>): Promise<boolean> => {

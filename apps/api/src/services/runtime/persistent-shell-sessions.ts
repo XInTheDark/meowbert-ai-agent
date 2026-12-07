@@ -1,5 +1,4 @@
-import fs from "node:fs/promises";
-import { requestPersistentShellRuntime, stripAnsi } from "@meowbert/shared";
+import { lastLines, readFileTail, requestPersistentShellRuntime, stripAnsi } from "@meowbert/shared";
 import type { QueryResultRow } from "pg";
 import { query, withTransaction } from "../../lib/db.js";
 import { apiSandboxManager } from "./sandbox.js";
@@ -50,14 +49,6 @@ interface PersistentShellSessionTerminationRow extends QueryResultRow {
   container_id: string | null;
 }
 
-function tailLines(contents: string, lineLimit: number): string {
-  const lines = contents.split(/\r?\n/);
-  if (lines.at(-1) === "") {
-    lines.pop();
-  }
-  return lines.slice(-lineLimit).join("\n");
-}
-
 export async function listPersistentShellSessions(input: {
   environmentId?: string;
   taskId?: string;
@@ -105,7 +96,7 @@ async function summarizeSession(session: PersistentShellSessionRow, includeOutpu
     lifetimeSeconds: session.lifetime_seconds ?? DEFAULT_PERSISTENT_SHELL_LIFETIME_SECONDS,
     expiresAt: session.expires_at ? (session.expires_at instanceof Date ? session.expires_at.toISOString() : String(session.expires_at)) : null,
     output: includeOutput
-      ? tailLines(stripAnsi(await fs.readFile(session.log_path, "utf8").catch(() => "")), tail)
+      ? lastLines(stripAnsi(await readFileTail(session.log_path, tail)), tail)
       : null
   };
 }
