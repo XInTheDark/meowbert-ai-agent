@@ -1,19 +1,3 @@
-input:hover,
-textarea:hover,
-select:hover {
-  border-color: color-mix(in srgb, var(--brand) 18%, var(--border));
-  background: color-mix(in srgb, var(--surface-muted) 72%, var(--surface));
-}
-
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--brand) 50%, var(--border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 12%, transparent);
-  background: color-mix(in srgb, var(--surface-soft) 82%, var(--surface));
-}
-
 .page-root {
   min-height: 100vh;
 }
@@ -29,7 +13,7 @@ select:focus-visible {
 
 .hint-text {
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .error-text {
@@ -42,18 +26,8 @@ select:focus-visible {
   border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
   background: color-mix(in srgb, var(--danger) 9%, var(--surface));
   color: var(--danger);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   padding: 0.62rem 0.78rem;
-}
-
-.eyebrow {
-  display: inline-flex;
-  border: 1px solid color-mix(in srgb, var(--brand) 20%, var(--border));
-  color: color-mix(in srgb, var(--brand) 76%, var(--text) 24%);
-  border-radius: 999px;
-  padding: 0.22rem 0.72rem;
-  font-size: 0.8rem;
-  font-weight: 600;
 }
 
 .landing {
@@ -77,8 +51,8 @@ select:focus-visible {
 }
 
 .brand-mark {
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-lg);
+  height: var(--control-lg);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -94,7 +68,7 @@ select:focus-visible {
 .brand p,
 .brand-block p {
   margin: 0;
-  font-size: 0.83rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -104,37 +78,12 @@ select:focus-visible {
   gap: 0.68rem;
 }
 
-.hero {
-  border: 1px solid var(--border);
-  border-radius: 1.35rem;
-  padding: 3rem 2.5rem 2.5rem;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--surface) 90%, var(--brand) 10%), var(--surface));
-  box-shadow: 0 18px 34px color-mix(in srgb, var(--bg) 12%, transparent);
-  margin-bottom: 1.25rem;
-}
-
-.hero h1 {
-  font-size: clamp(2.4rem, 5vw, 3.6rem);
-  line-height: 1.05;
-  margin: 0 0 1rem;
-}
-
-.landing-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
-  padding: 1.5rem 0 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
 .link-button {
   background: none;
   border: none;
   padding: 0;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -150,7 +99,7 @@ a.landing-footer-link {
   border: none;
   padding: 0;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -176,7 +125,7 @@ a.landing-footer-link:hover {
 .legal-modal {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   width: 100%;
   max-width: 640px;
   max-height: 80vh;
@@ -196,7 +145,7 @@ a.landing-footer-link:hover {
 
 .legal-modal-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
 }
 
 .task-fork-dialog {
@@ -232,8 +181,8 @@ a.landing-footer-link:hover {
 .task-fork-field > span,
 .task-fork-copy-option strong {
   color: var(--text);
-  font-size: 0.86rem;
-  font-weight: 650;
+  font-size: var(--fs-base);
+  font-weight: 600;
 }
 
 .task-fork-copy-option {
@@ -241,7 +190,7 @@ a.landing-footer-link:hover {
   align-items: flex-start;
   padding: 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 0.7rem;
+  border-radius: var(--radius-lg);
   background: var(--surface-soft);
 }
 
@@ -273,12 +222,12 @@ a.landing-footer-link:hover {
   display: flex;
   align-items: center;
   padding: 0.25rem;
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
 }
 
 .legal-close:hover {
   color: var(--text);
-  background: var(--surface-raised);
+  background: var(--surface);
 }
 
 .environment-file-picker-overlay {
@@ -297,7 +246,7 @@ a.landing-footer-link:hover {
   height: min(82vh, 900px);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
@@ -319,7 +268,7 @@ a.landing-footer-link:hover {
   width: min(31rem, 100%);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
@@ -340,14 +289,14 @@ a.landing-footer-link:hover {
 
 .google-workspace-mode-header h2 {
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   font-weight: 700;
 }
 
 .google-workspace-mode-header p {
   margin-top: 0.25rem;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .google-workspace-mode-options {
@@ -363,7 +312,7 @@ a.landing-footer-link:hover {
   gap: 0.75rem;
   padding: 0.8rem;
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text-muted);
   cursor: pointer;
@@ -398,21 +347,21 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.45rem;
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: var(--fs-base);
 }
 
 .google-workspace-mode-option small {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
 .google-workspace-experimental-label {
   padding: 0.08rem 0.38rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--warning) 16%, var(--surface));
   color: color-mix(in srgb, var(--warning) 78%, var(--text));
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
 }
 
@@ -432,9 +381,9 @@ a.landing-footer-link:hover {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.32rem 0.65rem;
-  min-height: 2.35rem;
+  min-height: var(--control-lg);
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background:
     linear-gradient(
       180deg,
@@ -460,7 +409,7 @@ a.landing-footer-link:hover {
   gap: 0.5rem;
   cursor: pointer;
   color: var(--text);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-align: left;
   min-width: 0;
@@ -471,7 +420,7 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.38rem;
   color: var(--text);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -481,7 +430,7 @@ a.landing-footer-link:hover {
 }
 
 .task-workflow-phase-badge {
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 0.1rem 0.42rem;
@@ -499,12 +448,12 @@ a.landing-footer-link:hover {
   -webkit-appearance: none;
   background: color-mix(in srgb, var(--surface) 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.18rem 0.52rem;
   display: inline-flex;
   align-items: baseline;
   gap: 0.32rem;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   cursor: pointer;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
@@ -536,12 +485,12 @@ a.landing-footer-link:hover {
   -webkit-appearance: none;
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   padding: 0.22rem 0.55rem;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
@@ -571,13 +520,13 @@ a.landing-footer-link:hover {
 
 .environment-file-picker-header h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-lg);
 }
 
 .environment-file-picker-subtitle {
   margin: 0.3rem 0 0;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .environment-file-picker-body {
@@ -614,7 +563,7 @@ a.landing-footer-link:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -635,9 +584,9 @@ a.landing-footer-link:hover {
 
 .source-file-picker-search {
   width: 100%;
-  min-height: 2.05rem;
+  min-height: var(--control-md);
   padding: 0.3rem 0.5rem;
-  border-radius: 0.58rem;
+  border-radius: var(--radius-md);
 }
 
 .source-file-picker-lookup-mode-button {
@@ -645,11 +594,11 @@ a.landing-footer-link:hover {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 1.45rem;
-  height: 1.45rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
-  border-radius: 0.42rem;
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   background: transparent;
   cursor: pointer;
@@ -674,8 +623,8 @@ a.landing-footer-link:hover {
   padding: 0.32rem 0.75rem;
   background: var(--surface-muted);
   border-bottom: 1px solid var(--border);
-  min-height: 2.05rem;
-  font-size: 0.81rem;
+  min-height: var(--control-md);
+  font-size: var(--fs-sm);
 }
 
 .source-file-picker-ribbon-content {
@@ -722,7 +671,7 @@ a.landing-footer-link:hover {
   background: none;
   border: none;
   padding: 0.08rem 0.28rem;
-  border-radius: 0.3rem;
+  border-radius: var(--radius-xs);
   color: var(--text-muted);
   font-size: inherit;
   font-family: inherit;
@@ -748,14 +697,14 @@ a.landing-footer-link:hover {
 
 .source-file-picker-ribbon-badge {
   margin-left: 0.3rem;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 .source-file-picker-ribbon-copy {
   flex-shrink: 0;
   padding: 0.2rem;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
 }
 
 .environment-file-picker-main {
@@ -803,10 +752,10 @@ a.landing-footer-link:hover {
 
 .source-file-picker-mode-control select {
   min-width: 9.1rem;
-  height: 2.05rem;
+  height: var(--control-md);
   padding: 0.32rem 2rem 0.32rem 2.05rem;
-  border-radius: 0.58rem;
-  font-size: 0.84rem;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
   line-height: 1;
 }
 
@@ -820,7 +769,7 @@ a.landing-footer-link:hover {
 }
 
 .source-file-picker-preview-header strong {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
 }
 
 .source-file-picker-preview-grid {
@@ -835,7 +784,7 @@ a.landing-footer-link:hover {
 }
 
 .source-file-picker-preview-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -844,7 +793,7 @@ a.landing-footer-link:hover {
 
 .source-file-picker-preview-value {
   min-width: 0;
-  font-size: 0.92rem;
+  font-size: var(--fs-md);
   color: var(--text);
   line-height: 1.35;
   word-break: break-word;
@@ -861,11 +810,6 @@ a.landing-footer-link:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.environment-file-picker-preview-loading {
-  display: flex;
-  justify-content: center;
 }
 
 .environment-file-picker-footer {
@@ -888,20 +832,20 @@ a.landing-footer-link:hover {
 
 .environment-file-picker-status {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .legal-modal-body {
   padding: 1.25rem 1.4rem;
   overflow-y: auto;
-  font-size: 0.9rem;
+  font-size: var(--fs-base);
   line-height: 1.65;
   color: var(--text);
 }
 
 .legal-modal-body h3 {
   margin: 1.2rem 0 0.3rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -937,7 +881,7 @@ a.landing-footer-link:hover {
 .computer-use-modal-subtitle {
   margin: 0.3rem 0 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-base);
 }
 
 .computer-use-modal-body {
@@ -950,8 +894,8 @@ a.landing-footer-link:hover {
 .computer-use-status-summary,
 .computer-use-requirement {
   border: 1px solid var(--border);
-  border-radius: 0.9rem;
-  background: var(--surface-raised);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
 }
 
 .computer-use-callout,
@@ -1026,16 +970,10 @@ a.landing-footer-link:hover {
   }
 }
 
-.legal-updated {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  margin-bottom: 1rem;
-}
-
 /* Changelog page content */
-.changelog-content h1 { font-size: 1.8rem; margin-bottom: 1.5rem; }
-.changelog-content h2 { font-size: 1.3rem; margin: 2rem 0 0.5rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
-.changelog-content h3 { font-size: 1rem; font-weight: 600; margin: 1.2rem 0 0.4rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.changelog-content h1 { font-size: var(--fs-4xl); margin-bottom: 1.5rem; }
+.changelog-content h2 { font-size: var(--fs-2xl); margin: 2rem 0 0.5rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
+.changelog-content h3 { font-size: var(--fs-lg); font-weight: 600; margin: 1.2rem 0 0.4rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .changelog-content ul { margin: 0.25rem 0 0.5rem 1.2rem; padding: 0; }
 .changelog-content li { margin-bottom: 0.3rem; line-height: 1.6; }
 .changelog-content p { margin: 0.5rem 0; line-height: 1.6; }
@@ -1061,7 +999,7 @@ a.landing-footer-link:hover {
 }
 
 .auth-brand strong {
-  font-size: 1rem;
+  font-size: var(--fs-lg);
 }
 
 .auth-marketing h1 {
@@ -1084,7 +1022,7 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.6rem;
   color: var(--text-muted);
-  font-size: 0.92rem;
+  font-size: var(--fs-md);
 }
 
 .auth-features li svg {
@@ -1114,7 +1052,7 @@ a.landing-footer-link:hover {
 .field-hint {
   font-weight: 400;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .loading-screen {
@@ -1152,7 +1090,7 @@ a.landing-footer-link:hover {
 .loading-mark-sheen {
   position: absolute;
   inset: -0.45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background:
     linear-gradient(120deg,
       transparent 0%,
@@ -1210,7 +1148,7 @@ a.landing-footer-link:hover {
 }
 
 .inline-progress-bar-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -1218,7 +1156,7 @@ a.landing-footer-link:hover {
   position: relative;
   width: 100%;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 16%, transparent);
   overflow: hidden;
 }
@@ -1373,7 +1311,7 @@ a.landing-footer-link:hover {
 
 .loading-indicator-label {
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 @keyframes loading-indicator-rotate {
@@ -1446,7 +1384,7 @@ a.landing-footer-link:hover {
 }
 
 .skeleton-circle {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 @keyframes skeleton-sheen {
@@ -1532,69 +1470,10 @@ a.landing-footer-link:hover {
 
 /* Collapsed rail: the nav stays usable as icons rather than being hidden. */
 
-.muted-pill {
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.13rem 0.55rem;
-  font-size: 0.74rem;
-  color: var(--text-muted);
-}
-
-.inline-form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.5rem;
-}
-
-.list-stack {
-  display: grid;
-  gap: 0.48rem;
-  max-height: 290px;
-  overflow-y: auto;
-  padding-right: 0.2rem;
-}
-
-.mini-link {
-  text-decoration: none;
-  color: var(--brand);
-  font-size: 0.85rem;
-}
-
-.nav-card {
-  border: 1px solid var(--border);
-  border-radius: 0.72rem;
-  padding: 0.56rem;
-  text-decoration: none;
-  background: color-mix(in srgb, var(--surface-muted) 84%, var(--surface));
-  display: flex;
-  justify-content: space-between;
-  gap: 0.55rem;
-  transition: border-color 0.16s ease, background 0.16s ease;
-}
-
-.nav-card:hover {
-  border-color: color-mix(in srgb, var(--brand) 20%, var(--border));
-  background: color-mix(in srgb, var(--surface-muted) 72%, var(--surface));
-}
-
-.nav-card.active {
-  border-color: color-mix(in srgb, var(--brand) 28%, var(--border));
-  background: color-mix(in srgb, var(--brand) 10%, var(--surface-muted));
-}
-
-.nav-card strong {
-  display: block;
-}
-
-.nav-card span {
-  color: var(--text-muted);
-  font-size: 0.82rem;
-}
-
 .empty-hint {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.87rem;
+  font-size: var(--fs-base);
 }
 
 .task-status-badge {
@@ -1602,8 +1481,8 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.35rem;
   padding: 0.18rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.74rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1;
 }
@@ -1612,13 +1491,13 @@ a.landing-footer-link:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 2rem;
+  min-height: var(--control-md);
   padding: 0.35rem 0.6rem;
   border: 1px solid color-mix(in srgb, #ff8b8b 45%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, #ff6b6b 18%, transparent);
   color: #ff8b8b;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
@@ -1630,18 +1509,7 @@ a.landing-footer-link:hover {
 }
 
 .composer-usage-warning-link {
-  min-height: 2.25rem;
-}
-
-@media (hover: none) {
-
-  .theme-option-family-card {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .theme-mode-choice {
-    min-height: 2.1rem;
-  }
+  min-height: var(--control-lg);
 }
 
 .page-content {
@@ -1721,7 +1589,7 @@ a.landing-footer-link:hover {
   min-height: 360px;
   max-height: none;
   border: 1px solid var(--border);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   background: var(--surface-muted);
 }
 
@@ -1770,12 +1638,6 @@ a.landing-footer-link:hover {
   }
 }
 
-.grid-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-  gap: 0.75rem;
-}
-
 .workspace-manage-page {
   width: min(1180px, 100%);
   margin: 0 auto;
@@ -1792,7 +1654,7 @@ a.landing-footer-link:hover {
 
 .workspace-manage-header h2 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--fs-2xl);
   line-height: 1.2;
 }
 
@@ -1834,7 +1696,7 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.42rem;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .segmented-control button.active {
@@ -1845,17 +1707,17 @@ a.landing-footer-link:hover {
 
 .segmented-control span {
   min-width: 1.3rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-muted);
   color: var(--text-muted);
   padding: 0.05rem 0.34rem;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 .workspace-manage-surface {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--surface-raised);
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -1895,13 +1757,13 @@ a.landing-footer-link:hover {
 }
 
 .workspace-row-icon {
-  width: 1.85rem;
-  height: 1.85rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.58rem;
+  border-radius: var(--radius-md);
   background: var(--surface-control);
   color: var(--brand);
   flex: 0 0 auto;
@@ -1935,13 +1797,13 @@ a.landing-footer-link:hover {
 }
 
 .workspace-icon-picker button {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border-subtle);
-  border-radius: 0.58rem;
+  border-radius: var(--radius-md);
   background: var(--surface-control);
   color: var(--text-muted);
   cursor: pointer;
@@ -1964,7 +1826,7 @@ a.landing-footer-link:hover {
   gap: 0.35rem 0.75rem;
   flex-wrap: wrap;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .workspace-row-meta span {
@@ -2120,44 +1982,9 @@ a.landing-footer-link:hover {
   }
 }
 
-.env-index-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  margin-bottom: 1rem;
-}
-
-.env-index-search {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex: 1 1 160px;
-  min-width: 0;
-  padding: 0.4rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  color: var(--text-muted);
-}
-
-.env-index-search input {
-  flex: 1;
-  border: none;
-  background: transparent;
-  outline: none;
-  font-size: 0.875rem;
-  color: var(--text);
-  min-width: 0;
-}
-
-.env-index-search input::placeholder {
-  color: var(--text-muted);
-}
-
 .env-sort-select {
   flex: 0 0 auto;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   cursor: pointer;
 }
 
@@ -2171,7 +1998,7 @@ a.landing-footer-link:hover {
 .env-create-inline input {
   width: 180px;
   min-width: 0;
-  font-size: 0.875rem;
+  font-size: var(--fs-base);
 }
 
 .empty-card {
@@ -2187,14 +2014,6 @@ a.landing-footer-link:hover {
   margin: 0 auto;
 }
 
-.env-root-path {
-  display: inline-block;
-  max-width: min(60vw, 520px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .row-actions {
   display: flex;
   align-items: center;
@@ -2202,25 +2021,9 @@ a.landing-footer-link:hover {
   gap: 0.48rem;
 }
 
-.stat-grid {
-  margin-top: 0.84rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.62rem;
-}
-
-.stat-grid div {
-  border: 1px solid var(--border);
-  border-radius: 0.72rem;
-  background: var(--surface-muted);
-  padding: 0.6rem;
-  display: grid;
-  gap: 0.2rem;
-}
-
 .stat-label {
   color: var(--text-muted);
-  font-size: 0.81rem;
+  font-size: var(--fs-sm);
 }
 
 .table-list {
@@ -2237,7 +2040,7 @@ a.landing-footer-link:hover {
 .table-row {
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 0.72rem;
+  border-radius: var(--radius-lg);
   padding: 0.62rem 0.7rem;
   background: var(--surface-muted);
   text-align: left;
@@ -2279,7 +2082,7 @@ a.landing-footer-link:hover {
   grid-template-columns: var(--explorer-columns);
   align-items: center;
   gap: 0.65rem;
-  min-height: 38px;
+  min-height: var(--control-lg);
   padding: 0 0.7rem;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface);
@@ -2298,12 +2101,12 @@ a.landing-footer-link:hover {
   top: 0;
   z-index: 3;
   min-width: max(100%, 760px);
-  min-height: 34px;
+  min-height: var(--control-md);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface);
   color: var(--text-muted);
-  font-size: 0.76rem;
-  font-weight: 550;
+  font-size: var(--fs-xs);
+  font-weight: 500;
   letter-spacing: 0;
 }
 
@@ -2330,7 +2133,7 @@ a.landing-footer-link:hover {
   min-width: 14px;
   margin: 0;
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--surface) 78%, var(--surface-muted));
   box-shadow: none;
   accent-color: var(--brand);
@@ -2362,13 +2165,13 @@ a.landing-footer-link:hover {
 .explorer-sort-indicator {
   flex: 0 0 auto;
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 .explorer-row-action-button {
-  width: 1.8rem;
-  height: 1.8rem;
-  min-height: 1.8rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  min-height: var(--control-sm);
   padding: 0;
 }
 
@@ -2378,8 +2181,8 @@ a.landing-footer-link:hover {
   flex: 1 1 auto;
   min-width: 0;
   padding-left: 2.2rem; /* space for icon */
-  height: 2.4rem;
-  font-size: 0.9rem;
+  height: var(--control-xl);
+  font-size: var(--fs-base);
 }
 
 .task-search-icon {
@@ -2393,24 +2196,24 @@ a.landing-footer-link:hover {
 
 .task-search-submit {
   flex: 0 0 auto;
-  min-height: 2.4rem;
+  min-height: var(--control-xl);
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
 }
 
 .task-sort-direction-btn {
-  min-height: 2.4rem;
+  min-height: var(--control-xl);
   justify-content: center;
   gap: 0.45rem;
   width: 100%;
 }
 
 .toolbar-select {
-  height: 2.4rem;
+  height: var(--control-xl);
   padding: 0 2rem 0 0.8rem; /* extra right padding for custom arrow if needed, but standard select is fine */
-  font-size: 0.85rem;
-  border-radius: 0.6rem;
+  font-size: var(--fs-base);
+  border-radius: var(--radius-md);
   background-color: var(--surface);
   min-width: 110px;
   width: auto;
@@ -2459,7 +2262,7 @@ a.landing-footer-link:hover {
 }
 
 .task-type-pill {
-  font-size: 0.66rem;
+  font-size: var(--fs-2xs);
   padding: 0.04rem 0.34rem;
   text-transform: lowercase;
 }
@@ -2486,7 +2289,7 @@ a.landing-footer-link:hover {
   padding: 0;
   text-align: left;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -2496,14 +2299,14 @@ a.landing-footer-link:hover {
 }
 
 .task-id {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-family: var(--font-mono);
   letter-spacing: 0;
 }
 
 .task-next-run {
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .task-forking-status {
@@ -2511,7 +2314,7 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.35rem;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .task-forking-status svg {
@@ -2537,8 +2340,7 @@ a.landing-footer-link:hover {
 }
 
 .spin,
-.spin-icon,
-.animate-spin {
+.spin-icon {
   animation: spin 0.85s linear infinite;
   transform-origin: center;
   display: inline-block;
@@ -2564,7 +2366,7 @@ a.landing-footer-link:hover {
 
 .task-updated-cell,
 .task-created-cell {
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 
@@ -2590,7 +2392,7 @@ a.landing-footer-link:hover {
   padding: 4px 0;
   border-color: var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--surface-raised);
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -2639,7 +2441,7 @@ a.landing-footer-link:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -2692,12 +2494,12 @@ a.landing-footer-link:hover {
 }
 
 .global-search-title {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .global-search-meta {
   color: var(--text-muted);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
 }
 
 .task-pagination {
@@ -2753,43 +2555,18 @@ a.landing-footer-link:hover {
 }
 
 .file-entry-meta {
-  font-size: 0.8rem;
-}
-
-.composer-card {
-  padding: 1.05rem;
+  font-size: var(--fs-sm);
 }
 
 .composer textarea {
   min-height: 210px;
 }
 
-.attachment-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.attachment-header h4 {
-  margin: 0;
-}
-
-.composer-footer {
-  border-top: 1px dashed var(--border);
-  padding-top: 0.6rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.7rem;
-  flex-wrap: wrap;
-}
-
 .subscription-usage-limit-card {
   box-shadow: none;
   background: var(--surface-muted);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 1rem;
   display: grid;
   gap: 0.8rem;
@@ -2797,20 +2574,20 @@ a.landing-footer-link:hover {
 
 .subscription-usage-limit-percent {
   margin: 0;
-  font-size: 2rem;
-  font-weight: 750;
+  font-size: var(--fs-4xl);
+  font-weight: 700;
   letter-spacing: 0;
   color: var(--text);
 }
 
 .subscription-usage-limit-percent span {
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 
 .subscription-usage-limit-meter {
   height: 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 70%, #000);
   overflow: hidden;
 }
@@ -2818,7 +2595,7 @@ a.landing-footer-link:hover {
 .subscription-usage-limit-meter span {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--success) 76%, var(--brand));
 }
 
@@ -2833,7 +2610,7 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.42rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.22rem 0.42rem 0.22rem 0.62rem;
   background: color-mix(in srgb, var(--surface) 86%, transparent);
 }
@@ -2865,7 +2642,7 @@ a.landing-footer-link:hover {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   cursor: pointer;
 }
 
@@ -2876,7 +2653,7 @@ a.landing-footer-link:hover {
 .attachment-reset-input-btn:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--brand) 50%, transparent);
   outline-offset: 2px;
-  border-radius: 0.2rem;
+  border-radius: var(--radius-xs);
 }
 
 .attachment-reset-input-btn:disabled {
@@ -2887,7 +2664,7 @@ a.landing-footer-link:hover {
 .attachment-chip {
   min-width: 0;
   max-width: min(100%, 30rem);
-  min-height: 2.05rem;
+  min-height: var(--control-md);
   gap: 0.36rem;
   padding: 0.2rem 0.28rem 0.2rem 0.68rem;
   background: color-mix(in srgb, var(--surface) 90%, var(--surface-muted));
@@ -2907,7 +2684,7 @@ a.landing-footer-link:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-muted);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.25;
 }
 
@@ -2919,10 +2696,10 @@ a.landing-footer-link:hover {
 
 .attachment-force-include-btn {
   flex: 0 0 auto;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2934,10 +2711,10 @@ a.landing-footer-link:hover {
 
 .attachment-chip-remove-btn {
   flex: 0 0 auto;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2985,25 +2762,8 @@ a.landing-footer-link:hover {
   color: var(--text);
 }
 
-.file-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-}
-
 .task-head {
   align-items: flex-start;
-}
-
-.title-input {
-  min-width: 210px;
-  max-width: 480px;
-}
-
-.conversation-pane {
-  display: grid;
-  gap: 0.78rem;
 }
 
 .events-pane {
@@ -3017,11 +2777,11 @@ a.landing-footer-link:hover {
 }
 
 .events-copy-btn {
-  width: 1.95rem;
-  height: 1.95rem;
+  width: var(--control-md);
+  height: var(--control-md);
   padding: 0;
-  border-radius: 999px;
-  font-size: 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-md);
   flex: 0 0 auto;
 }
 
@@ -3033,7 +2793,7 @@ a.landing-footer-link:hover {
 
 .event-row {
   border: 1px solid var(--border);
-  border-radius: 0.78rem;
+  border-radius: var(--radius-lg);
   padding: 0.58rem;
   background: var(--surface-muted);
   display: grid;
@@ -3044,7 +2804,7 @@ a.landing-footer-link:hover {
   display: flex;
   justify-content: space-between;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .event-meta-row {
@@ -3056,9 +2816,9 @@ a.landing-footer-link:hover {
 
 .event-chip {
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.08rem 0.45rem;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   line-height: 1.2;
   color: var(--text-muted);
   background: var(--surface);
@@ -3082,21 +2842,21 @@ a.landing-footer-link:hover {
 .event-command-block {
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 0.66rem;
+  border-radius: var(--radius-lg);
   padding: 0.58rem 0.62rem;
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 160px;
   overflow: auto;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.45;
 }
 
 .event-error-text {
   margin: 0;
   color: var(--danger);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .event-request-row {
@@ -3119,24 +2879,24 @@ a.landing-footer-link:hover {
   display: inline-block;
   max-width: 100%;
   padding: 0.12rem 0.38rem;
-  border-radius: 0.45rem;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
 
 .event-copy-request-btn {
   padding: 0.28rem 0.56rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   flex: 0 0 auto;
 }
 
 .event-payload-details {
   border: 1px solid var(--border);
-  border-radius: 0.66rem;
+  border-radius: var(--radius-lg);
   padding: 0.4rem 0.5rem;
   background: color-mix(in srgb, var(--surface) 88%, var(--surface-muted));
 }
@@ -3144,7 +2904,7 @@ a.landing-footer-link:hover {
 .event-payload-details summary {
   cursor: pointer;
   color: var(--text-muted);
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
 }
 
 .toast {
@@ -3153,7 +2913,7 @@ a.landing-footer-link:hover {
   top: 1rem;
   z-index: 50;
   border: 1px solid var(--border);
-  border-radius: 0.82rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   padding: 0.54rem 0.7rem;
@@ -3181,7 +2941,7 @@ a.landing-footer-link:hover {
 }
 
 .task-recurring-pill {
-  font-size: 0.62rem;
+  font-size: var(--fs-2xs);
   padding: 0.04rem 0.34rem;
 }
 
@@ -3195,11 +2955,11 @@ a.landing-footer-link:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   padding: 0.1rem 0.45rem;
   font-family: inherit;
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
 }
 
 .task-schedule-chip-next {
@@ -3209,7 +2969,7 @@ a.landing-footer-link:hover {
 .task-schedule-chip-pending {
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--warning);
 }
 
@@ -3245,18 +3005,18 @@ a.landing-footer-link:hover {
 
 .task-schedule-facts dt {
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 
 .task-schedule-facts dd {
   margin: 0;
   text-align: right;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
 .task-schedule-facts code {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 
 .task-schedule-actions {
@@ -3277,13 +3037,13 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.25rem;
   border: 1px solid color-mix(in srgb, var(--border) 74%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--text-muted);
   cursor: pointer;
   padding: 0.1rem 0.45rem;
   font-family: inherit;
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
 }
 
 .task-subtasks-toggle:hover {
@@ -3317,7 +3077,7 @@ a.landing-footer-link:hover {
   align-items: center;
   gap: 0.4rem;
   border: 1px solid color-mix(in srgb, var(--border) 74%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--text);
   padding: 0.28rem 0.65rem;
@@ -3335,16 +3095,16 @@ a.landing-footer-link:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .task-subtask-status {
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   padding: 0.02rem 0.35rem;
 }
 
 .task-subtask-updated {
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .task-tab-row {
@@ -3354,7 +3114,7 @@ a.landing-footer-link:hover {
   justify-content: space-between;
   padding: 0.15rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-muted);
 }
 
@@ -3367,7 +3127,7 @@ a.landing-footer-link:hover {
 }
 
 .task-tab-btn-label {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -3386,7 +3146,7 @@ a.landing-footer-link:hover {
   width: auto;
   gap: 0.24rem;
   padding: 0 0.52rem;
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0;
 }
@@ -3456,7 +3216,7 @@ a.landing-footer-link:hover {
 .task-artifact-row-copy span,
 .task-artifact-preview-title span,
 .task-artifact-size {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .task-artifact-preview {
@@ -3523,11 +3283,11 @@ a.landing-footer-link:hover {
 
 .debug-pane-tabs button {
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text-muted);
   padding: 0.32rem 0.68rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .debug-pane-tabs button.active {
@@ -3544,7 +3304,7 @@ a.landing-footer-link:hover {
 
 .debug-network-row {
   border: 1px solid var(--border);
-  border-radius: 0.72rem;
+  border-radius: var(--radius-lg);
   padding: 0.62rem;
   background: var(--surface-muted);
   display: flex;
@@ -3565,14 +3325,14 @@ a.landing-footer-link:hover {
 .debug-json-preview {
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 0.72rem;
+  border-radius: var(--radius-lg);
   padding: 0.7rem;
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   max-height: 62vh;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
@@ -3589,17 +3349,6 @@ a.landing-footer-link:hover {
 
   .section-head .row-actions {
     width: 100%;
-  }
-
-  .card-row {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-
-  .env-root-path {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 
   .task-toolbar-left {
@@ -3712,7 +3461,7 @@ a.landing-footer-link:hover {
   .task-updated-cell {
     grid-area: updated;
     align-self: center;
-    font-size: 0.78rem;
+    font-size: var(--fs-xs);
   }
 
   .task-created-cell {
@@ -3863,7 +3612,7 @@ a.landing-footer-link:hover {
   }
 
   .task-topbar-status-compact {
-    font-size: 0.66rem;
+    font-size: var(--fs-2xs);
   }
 
   .table-container {
@@ -3871,8 +3620,7 @@ a.landing-footer-link:hover {
     -webkit-overflow-scrolling: touch;
   }
 
-  .admin-table,
-  .users-table {
+  .admin-table {
     min-width: 760px;
   }
 
@@ -3900,10 +3648,6 @@ a.landing-footer-link:hover {
     padding: 0.8rem;
   }
 
-  .hero {
-    padding: 1.4rem;
-  }
-
   .topbar {
     flex-direction: column;
     align-items: flex-start;
@@ -3924,10 +3668,6 @@ a.landing-footer-link:hover {
     grid-template-columns: 1fr;
   }
 
-  .inline-form {
-    grid-template-columns: 1fr;
-  }
-
   .task-pagination {
     justify-content: flex-start;
   }
@@ -3942,22 +3682,22 @@ a.landing-footer-link:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-lg);
+  height: var(--control-lg);
   border-radius: 50%;
-  background: var(--bg-primary, #fff);
-  border: 1px solid var(--border-color, #e0e0e0);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
   cursor: pointer;
-  color: var(--text-secondary, #666);
+  color: var(--text-muted);
   transition: background 0.15s, box-shadow 0.15s;
   z-index: 10;
   flex-shrink: 0;
 }
 
 .scroll-to-bottom-btn:hover {
-  background: var(--bg-hover, #f5f5f5);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  background: var(--surface-muted);
+  box-shadow: var(--shadow-md);
 }
 
 .scroll-to-bottom-btn:active {
@@ -3966,43 +3706,16 @@ a.landing-footer-link:hover {
 
 .bubble-content {
   padding: 0.75rem 1rem;
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   line-height: 1.5;
   overflow-wrap: break-word;
   min-width: 0;
   max-width: 100%;
 }
 
-.retry-status-message {
-  width: min(100%, 720px);
-}
-
-.retry-status-message .bubble-content {
-  background: color-mix(in srgb, var(--warning) 4%, transparent);
-  border-color: color-mix(in srgb, var(--warning) 12%, transparent);
-  padding: 0.42rem 0.6rem;
-}
-
-.retry-status-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-}
-
-.retry-status-pill {
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
-  border-radius: 999px;
-  padding: 0.06rem 0.42rem;
-  font-size: 0.7rem;
-  line-height: 1.3;
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
-}
-
 .retry-status-error {
   margin-top: 0.32rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text-muted);
 }
@@ -4027,7 +3740,7 @@ a.landing-footer-link:hover {
 .retry-status-error-fade {
   position: absolute;
   inset: auto 0 0 0;
-  height: 2rem;
+  height: var(--control-md);
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--warning) 4%, transparent) 85%);
   pointer-events: none;
 }
@@ -4039,7 +3752,7 @@ a.landing-footer-link:hover {
   padding: 0;
   margin-top: 0.32rem;
   cursor: pointer;
-  font-size: 0.73rem;
+  font-size: var(--fs-xs);
 }
 
 .retry-status-error-toggle:hover {
@@ -4054,7 +3767,7 @@ a.landing-footer-link:hover {
   background: color-mix(in srgb, var(--surface) 92%, var(--brand) 3%);
   color: var(--text);
   border-color: color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 0.9rem;
+  border-radius: var(--radius-xl);
   padding: 0.35rem;
 }
 
@@ -4063,7 +3776,7 @@ a.landing-footer-link:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.7rem;
-  min-height: 2.6rem;
+  min-height: var(--control-xl);
 }
 
 .compaction-card-main {
@@ -4079,7 +3792,7 @@ a.landing-footer-link:hover {
   height: 0.58rem;
   flex: 0 0 auto;
   border: 1px solid color-mix(in srgb, var(--brand) 54%, var(--border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 18%, var(--surface));
 }
 
@@ -4091,13 +3804,13 @@ a.landing-footer-link:hover {
 
 .compaction-copy strong {
   color: var(--text);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.25;
 }
 
 .compaction-copy span {
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   line-height: 1.25;
 }
 
@@ -4111,7 +3824,7 @@ a.landing-footer-link:hover {
   gap: 0.7rem;
   padding: 0.6rem 0.8rem;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 0.9rem;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--surface) 92%, var(--brand) 3%);
   color: var(--text);
   text-decoration: none;
@@ -4135,12 +3848,12 @@ a.managed-task-card:hover {
 
 .managed-task-card-kicker {
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   line-height: 1.25;
 }
 
 .managed-task-card-title {
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   line-height: 1.3;
   overflow: hidden;
@@ -4150,8 +3863,8 @@ a.managed-task-card:hover {
 
 .compaction-delta {
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 999px;
-  font-size: 0.74rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   line-height: 1.2;
   padding: 0.18rem 0.5rem;
   color: var(--text-muted);
@@ -4163,12 +3876,12 @@ a.managed-task-card:hover {
   appearance: none;
   -webkit-appearance: none;
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   color: var(--text);
   cursor: pointer;
   font: inherit;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.2;
   padding: 0.32rem 0.58rem;
@@ -4185,7 +3898,7 @@ a.managed-task-card:hover {
   padding: 0.85rem 0.95rem;
   border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
   color: var(--text);
-  font-size: 0.9rem;
+  font-size: var(--fs-base);
 }
 
 .compaction-summary .conversation-message-content > :first-child {
@@ -4239,7 +3952,7 @@ a.managed-task-card:hover {
 .thought-summary {
   padding: 0.35rem 0.1rem;
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   color: var(--text-muted);
   user-select: none;
   list-style: none;
@@ -4270,26 +3983,6 @@ a.managed-task-card:hover {
 
 .thought-group-content > :last-child {
   margin-bottom: 0;
-}
-
-.canvas-picker-modal {
-  max-width: 720px;
-}
-
-.canvas-picker-list {
-  padding: 1rem;
-  overflow: auto;
-}
-
-.canvas-picker-icon {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  color: var(--brand-strong);
 }
 
 @keyframes tool-activity-spin {
@@ -4337,7 +4030,7 @@ a.managed-task-card:hover {
 
 .task-parameters-experimental-label {
   color: var(--text-muted);
-  font-size: 0.66rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
 }
 
@@ -4363,11 +4056,11 @@ a.managed-task-card:hover {
   align-items: center;
   gap: 0.25rem;
   padding: 0.15rem 0.1rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .task-parameters-title {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text);
 }
@@ -4376,7 +4069,7 @@ a.managed-task-card:hover {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -4384,7 +4077,7 @@ a.managed-task-card:hover {
 .task-parameters-field select {
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
   color: var(--text);
   padding: 0.55rem 0.65rem;
@@ -4402,7 +4095,7 @@ a.managed-task-card:hover {
   display: flex;
   align-items: flex-start;
   gap: 0.65rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 
@@ -4418,12 +4111,12 @@ a.managed-task-card:hover {
 
 .task-parameters-toggle small {
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .task-parameters-help {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -4435,7 +4128,7 @@ a.managed-task-card:hover {
 }
 
 .task-parameters-advanced summary {
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
@@ -4461,7 +4154,7 @@ a.managed-task-card:hover {
 
 .task-parameters-error {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .task-parameters-summary {
@@ -4469,10 +4162,10 @@ a.managed-task-card:hover {
   flex-direction: column;
   gap: 0.2rem;
   padding: 0.55rem;
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 @keyframes send-btn-dot-pulse {
@@ -4534,7 +4227,7 @@ a.managed-task-card:hover {
   color: var(--brand-strong);
   cursor: pointer;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   padding: 0;
 }
@@ -4555,30 +4248,7 @@ a.managed-task-card:hover {
 
 ::-webkit-scrollbar-thumb {
   background: var(--border);
-  border-radius: 4px;
-}
-
-@media (max-width: 720px) {
-  .theme-switch {
-    width: 100%;
-  }
-
-  .theme-switch-trigger {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .theme-popover {
-    position: fixed;
-    inset: 0.75rem;
-    transform: none;
-    width: auto;
-    max-height: none;
-  }
-
-  .theme-option-grid {
-    grid-template-columns: 1fr;
-  }
+  border-radius: var(--radius-xs);
 }
 
 /* Message Actions */
@@ -4588,7 +4258,7 @@ a.managed-task-card:hover {
   justify-content: space-between;
   gap: 0.5rem;
   margin-top: 0.25rem;
-  min-height: 1.5rem;
+  min-height: var(--control-xs);
   width: 100%;
 }
 
@@ -4612,7 +4282,7 @@ a.managed-task-card:hover {
   gap: 0.15rem;
   padding: 0.1rem 0.25rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-muted);
   opacity: 0;
   pointer-events: none;
@@ -4633,10 +4303,10 @@ a.managed-task-card:hover {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   width: 1.25rem;
   height: 1.25rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -4655,7 +4325,7 @@ a.managed-task-card:hover {
 }
 
 .branch-index {
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--text-muted);
@@ -4669,10 +4339,10 @@ a.managed-task-card:hover {
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4706,11 +4376,11 @@ a.managed-task-card:hover {
   transform: translateX(-50%) translateY(3px) scale(0.96);
   background: color-mix(in srgb, #18181b 92%, black 8%);
   color: #f4f4f5;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1.2;
   padding: 0.28rem 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -4805,21 +4475,21 @@ a.managed-task-card:hover {
   gap: 0.1rem;
   padding: 0.22rem;
   border: 1px solid color-mix(in srgb, var(--border) 78%, var(--text) 12%);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 95%, black 5%);
-  box-shadow: 0 8px 24px color-mix(in srgb, black 35%, transparent), 0 2px 6px color-mix(in srgb, black 20%, transparent);
+  box-shadow: var(--shadow-lg);
   backdrop-filter: blur(8px);
 }
 
 .selection-floating-button {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   border: none;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   padding: 0;
   color: var(--text-muted);
   cursor: pointer;
@@ -4837,9 +4507,9 @@ a.managed-task-card:hover {
   width: min(20rem, calc(100vw - 2.5rem));
   background: color-mix(in srgb, var(--surface) 97%, black 3%);
   border: 1px solid color-mix(in srgb, var(--border) 80%, var(--brand) 20%);
-  border-radius: 0.85rem;
+  border-radius: var(--radius-lg);
   padding: 0.65rem 0.75rem 0.55rem;
-  box-shadow: 0 12px 30px color-mix(in srgb, black 45%, transparent), 0 3px 10px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -4854,7 +4524,7 @@ a.managed-task-card:hover {
   resize: vertical;
   color: var(--text);
   font: inherit;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   padding: 0.2rem 0.1rem;
   outline: none;
@@ -4873,13 +4543,13 @@ a.managed-task-card:hover {
 
 .selection-annotation-hint {
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 .selection-annotation-action-btn {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
-  border-radius: 0.45rem;
+  border-radius: var(--radius-md);
   padding: 0.28rem 0.65rem;
   cursor: pointer;
   border: 1px solid transparent;
@@ -4890,7 +4560,7 @@ a.managed-task-card:hover {
   background: var(--text, #fff);
   color: var(--surface, #121212);
   font-weight: 600;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   padding: 0.28rem 0.8rem;
 }
 
@@ -4903,29 +4573,20 @@ a.managed-task-card:hover {
   cursor: not-allowed;
 }
 
-.selection-affordance-buttons,
 .selection-inline-thread-actions {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
 }
 
-.selection-affordance-buttons {
-  padding: 0.18rem;
-  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: 0.55rem;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  box-shadow: 0 6px 12px color-mix(in srgb, var(--text) 9%, transparent);
-}
-
 .selection-affordance-button {
-  width: 1.8rem;
-  height: 1.8rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 0.42rem;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -4957,7 +4618,7 @@ a.managed-task-card:hover {
   gap: 0.4rem;
   padding: 0.5rem;
   border: 1px solid color-mix(in srgb, var(--border) 76%, var(--brand) 24%);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   box-shadow: 0 10px 22px color-mix(in srgb, var(--text) 12%, transparent);
 }
@@ -4967,12 +4628,12 @@ a.managed-task-card:hover {
   min-height: 3.4rem;
   resize: vertical;
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-md);
   padding: 0.45rem 0.5rem;
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.35;
 }
 
@@ -4989,7 +4650,7 @@ a.managed-task-card:hover {
 .selection-inline-thread-error {
   margin: 0;
   color: var(--danger, #b42318);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   line-height: 1.3;
 }
 
@@ -5011,7 +4672,6 @@ a.managed-task-card:hover {
   }
 }
 
-.selection-draft-box,
 .selected-text-quote-list {
   display: flex;
   align-items: stretch;
@@ -5019,24 +4679,9 @@ a.managed-task-card:hover {
   margin-bottom: 0.55rem;
 }
 
-.selection-draft-box {
-  justify-content: space-between;
-  padding: 0.65rem;
-  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--brand) 22%);
-  border-radius: 0.8rem;
-  background: color-mix(in srgb, var(--surface-soft) 88%, var(--brand) 12%);
-}
-
-.selection-draft-box .selected-text-quote,
 .selected-text-quote-list .selected-text-quote {
   min-width: 0;
   flex: 1 1 auto;
-}
-
-.selection-draft-box .selected-text-quote {
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 
 .selected-text-quote-list {
@@ -5046,7 +4691,7 @@ a.managed-task-card:hover {
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
-  border-radius: 0.7rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface-soft) 70%, transparent);
 }
 
@@ -5060,14 +4705,6 @@ a.managed-task-card:hover {
 
 .chat-input-box > .selected-text-quote-list .selected-text-quote {
   padding-inline: 0.2rem;
-}
-
-.selection-draft-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.45rem;
-  flex: 0 0 auto;
 }
 
 .selected-text-quote {
@@ -5088,13 +4725,13 @@ a.managed-task-card:hover {
   width: 1.15rem;
   height: 1.15rem;
   margin-top: 0.05rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--brand) 16%, transparent);
   color: var(--brand);
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
 }
 
@@ -5111,7 +4748,7 @@ a.managed-task-card:hover {
   padding-left: 0.5rem;
   border-left: 2px solid color-mix(in srgb, var(--text-muted) 45%, transparent);
   color: var(--text);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   white-space: pre-line;
   overflow: hidden;
@@ -5123,14 +4760,14 @@ a.managed-task-card:hover {
 
 .selected-text-quote.has-comment blockquote {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   -webkit-line-clamp: 1;
 }
 
 .selected-text-quote-comment {
   margin: 0;
   color: var(--text);
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -5144,7 +4781,7 @@ a.managed-task-card:hover {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -5154,20 +4791,6 @@ a.managed-task-card:hover {
 .selected-text-quote-remove:focus-visible {
   color: var(--text);
   background: color-mix(in srgb, var(--text) 8%, transparent);
-}
-
-@media (max-width: 720px) {
-  .selection-draft-box {
-    flex-direction: column;
-  }
-
-  .selection-draft-actions {
-    justify-content: stretch;
-  }
-
-  .selection-draft-actions .btn {
-    flex: 1 1 0;
-  }
 }
 
 .task-message-outline-backdrop {
@@ -5182,7 +4805,7 @@ a.managed-task-card:hover {
   overflow: hidden;
   margin-right: 0.65rem;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 1.2rem;
+  border-radius: var(--radius-xl);
   background:
     linear-gradient(
       180deg,
@@ -5234,8 +4857,8 @@ a.managed-task-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.95rem;
-  font-weight: 650;
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .task-message-outline-count {
@@ -5244,18 +4867,18 @@ a.managed-task-card:hover {
   align-items: center;
   padding: 0.2rem 0.58rem;
   border: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 70%, transparent);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
 }
 
 .task-message-outline-close-btn {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 68%, transparent);
   color: var(--text-muted);
   display: inline-flex;
@@ -5305,7 +4928,7 @@ a.managed-task-card:hover {
   height: 100%;
   padding: 0.62rem 0.72rem;
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   background:
     linear-gradient(
       180deg,
@@ -5370,13 +4993,13 @@ a.managed-task-card:hover {
 }
 
 .task-message-outline-role {
-  width: 1.65rem;
-  height: 1.65rem;
-  border-radius: 999px;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.02em;
   border: 1px solid color-mix(in srgb, var(--border) 54%, transparent);
@@ -5405,7 +5028,7 @@ a.managed-task-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--text-muted);
@@ -5422,7 +5045,7 @@ a.managed-task-card:hover {
 
 .task-message-outline-item-preview {
   min-width: 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.42;
   color: color-mix(in srgb, var(--text) 88%, var(--text-muted) 12%);
   display: -webkit-box;
@@ -5436,7 +5059,7 @@ a.managed-task-card:hover {
   z-index: 40;
   padding: 0.7rem 0.78rem;
   border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   background:
     linear-gradient(
       180deg,
@@ -5457,14 +5080,14 @@ a.managed-task-card:hover {
   align-items: center;
   gap: 0.38rem;
   margin-bottom: 0.45rem;
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--text-muted);
 }
 
 .task-message-outline-preview-popover-text {
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   line-height: 1.52;
   white-space: pre-wrap;
   overflow: hidden;
@@ -5486,7 +5109,7 @@ a.managed-task-card:hover {
   overflow: hidden;
   margin-right: 0.65rem;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 1.2rem;
+  border-radius: var(--radius-xl);
   background:
     linear-gradient(
       180deg,
@@ -5530,15 +5153,15 @@ a.managed-task-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.95rem;
-  font-weight: 650;
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .task-search-panel-close-btn {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 68%, transparent);
   color: var(--text-muted);
   display: inline-flex;
@@ -5571,11 +5194,11 @@ a.managed-task-card:hover {
   min-width: 0;
   padding: 0.45rem 0.65rem;
   border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   color: var(--text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   outline: none;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -5590,11 +5213,11 @@ a.managed-task-card:hover {
 }
 
 .task-search-panel-search-btn {
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--control-lg);
+  height: var(--control-lg);
   flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 68%, transparent);
   color: var(--text-muted);
   display: inline-flex;
@@ -5627,7 +5250,7 @@ a.managed-task-card:hover {
 }
 
 .task-search-panel-count {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-weight: 500;
 }
@@ -5638,10 +5261,10 @@ a.managed-task-card:hover {
 }
 
 .task-search-panel-nav-btn {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--control-sm);
+  height: var(--control-sm);
   border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface) 68%, transparent);
   color: var(--text-muted);
   display: inline-flex;
@@ -5676,7 +5299,7 @@ a.managed-task-card:hover {
 
 .task-search-panel-status {
   padding: 0.65rem 0.4rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   text-align: center;
 }
@@ -5702,7 +5325,7 @@ a.managed-task-card:hover {
   align-items: flex-start;
   padding: 0.55rem 0.5rem;
   border: 1px solid transparent;
-  border-radius: 0.7rem;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -5730,13 +5353,13 @@ a.managed-task-card:hover {
 
 .task-search-panel-result-role {
   flex-shrink: 0;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 999px;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.65rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   border: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   background: color-mix(in srgb, var(--surface) 80%, transparent);
@@ -5768,19 +5391,19 @@ a.managed-task-card:hover {
 }
 
 .task-search-panel-result-index {
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .task-search-panel-result-number {
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   color: var(--text-muted);
   opacity: 0.7;
 }
 
 .task-search-panel-result-snippet {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   line-height: 1.4;
   color: var(--text-muted);
   overflow: hidden;
@@ -5823,31 +5446,13 @@ a.managed-task-card:hover {
   margin-bottom: 0.6rem;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--brand) 10%, var(--surface));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  font-size: 0.85rem;
-}
-
-.edit-textarea {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.5rem;
-  font-family: inherit;
-  font-size: 0.9rem;
-  background: var(--surface-muted);
-  color: var(--text);
-  resize: vertical;
-}
-
-.edit-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
+  font-size: var(--fs-base);
 }
 
 /* Keep chat/mobile overrides at the end so they win over base chat rules */
@@ -5901,7 +5506,7 @@ a.managed-task-card:hover {
     bottom: 0.55rem;
     width: auto;
     max-height: min(78svh, 760px);
-    border-radius: 1.15rem;
+    border-radius: var(--radius-xl);
   }
 }
 
@@ -5961,7 +5566,7 @@ a.managed-task-card:hover {
   }
 
   .tool-activity-card-title {
-    font-size: 0.82rem;
+    font-size: var(--fs-sm);
   }
 
   .tool-inspector-layer .tool-inspector-backdrop {
@@ -5974,7 +5579,7 @@ a.managed-task-card:hover {
     bottom: 0;
     top: auto;
     max-height: 84svh;
-    border-radius: 1.2rem 1.2rem 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
 
   .tool-inspector-header {
@@ -6132,7 +5737,7 @@ a.managed-task-card:hover {
     width: min(88vw, 340px);
     max-width: 100%;
     z-index: 6;
-    border-radius: 1.05rem;
+    border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lg);
   }
 
@@ -6158,7 +5763,7 @@ a.managed-task-card:hover {
     width: min(88vw, 340px);
     max-width: 100%;
     z-index: 6;
-    border-radius: 1.05rem;
+    border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lg);
   }
 }
@@ -6183,11 +5788,11 @@ a.managed-task-card:hover {
   gap: 0.45rem;
   width: fit-content;
   padding: 0.4rem 0.65rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--border));
   background: color-mix(in srgb, var(--surface-muted) 86%, transparent);
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -6201,7 +5806,7 @@ a.managed-task-card:hover {
   margin: 0;
   max-width: 40rem;
   color: var(--text-muted);
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   line-height: 1.65;
 }
 
@@ -6214,7 +5819,7 @@ a.managed-task-card:hover {
 
 .desktop-choice-card {
   border: 1px solid var(--border);
-  border-radius: 1.1rem;
+  border-radius: var(--radius-xl);
   padding: 1.2rem;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   color: var(--text);
@@ -6252,21 +5857,21 @@ a.managed-task-card:hover {
 
 .desktop-choice-head strong {
   display: block;
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
 }
 
 .desktop-choice-head p {
   margin: 0.3rem 0 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-base);
 }
 
 .desktop-choice-pill {
   padding: 0.28rem 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 14%, transparent);
   color: var(--brand);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -6277,7 +5882,7 @@ a.managed-task-card:hover {
   display: grid;
   gap: 0.6rem;
   color: var(--text-muted);
-  font-size: 0.92rem;
+  font-size: var(--fs-md);
 }
 
 .desktop-choice-list li {
@@ -6292,7 +5897,7 @@ a.managed-task-card:hover {
   height: 0.45rem;
   margin-top: 0.42rem;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--brand);
 }
 
@@ -6315,7 +5920,7 @@ a.managed-task-card:hover {
   margin-top: 1rem;
   padding: 1rem 1.1rem;
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--surface-muted) 88%, transparent);
 }
 
@@ -6341,7 +5946,7 @@ a.managed-task-card:hover {
   align-items: center;
   gap: 0.45rem;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .command-palette-backdrop {
@@ -6359,7 +5964,7 @@ a.managed-task-card:hover {
   width: min(720px, calc(100vw - 2rem));
   max-height: min(70vh, 640px);
   overflow: hidden;
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   border: 1px solid color-mix(in srgb, var(--brand) 16%, var(--border));
   background: color-mix(in srgb, var(--surface) 92%, rgba(255, 255, 255, 0.02));
   box-shadow: var(--shadow-lg);
@@ -6371,7 +5976,7 @@ a.managed-task-card:hover {
   border-bottom: 1px solid var(--border);
   background: transparent;
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   padding: 1rem 1.05rem;
   outline: none;
 }
@@ -6392,7 +5997,7 @@ a.managed-task-card:hover {
   gap: 1rem;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--text);
   padding: 0.8rem 0.9rem;
@@ -6424,24 +6029,6 @@ a.managed-task-card:hover {
     var(--bg);
 }
 
-.quick-agent-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.quick-agent-header h1 {
-  margin: 0.55rem 0 0.25rem;
-  font-size: clamp(1.8rem, 3vw, 2.4rem);
-}
-
-.quick-agent-header p {
-  margin: 0;
-  color: var(--text-muted);
-}
-
 .quick-agent-card {
   width: 100%;
   max-width: 100%;
@@ -6452,7 +6039,7 @@ a.managed-task-card:hover {
   flex-direction: column;
   gap: 0.65rem;
   border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
-  border-radius: 1.2rem;
+  border-radius: var(--radius-xl);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--surface) 95%, transparent), color-mix(in srgb, var(--surface-soft) 90%, transparent));
   box-shadow: var(--shadow-lg);
@@ -6498,13 +6085,13 @@ a.managed-task-card:hover {
 }
 
 .quick-agent-context-select select {
-  min-height: 2.25rem;
+  min-height: var(--control-lg);
   padding: 0.42rem 2rem 0.42rem 0.78rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border-color: color-mix(in srgb, var(--border) 90%, transparent);
   background: color-mix(in srgb, var(--surface-muted) 74%, var(--surface));
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: var(--fs-base);
   font-weight: 500;
   box-shadow: none;
 }
@@ -6521,10 +6108,10 @@ a.managed-task-card:hover {
 }
 
 .quick-agent-action {
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--control-lg);
+  height: var(--control-lg);
   border-color: color-mix(in srgb, var(--border) 90%, transparent);
-  border-radius: 0.72rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface-muted) 68%, var(--surface));
   color: var(--text-muted);
 }
@@ -6534,8 +6121,7 @@ a.managed-task-card:hover {
   color: var(--text);
 }
 
-.quick-agent-loading,
-.quick-agent-meta {
+.quick-agent-loading {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
@@ -6543,11 +6129,7 @@ a.managed-task-card:hover {
 
 .quick-agent-loading {
   padding: 0 0.2rem;
-  font-size: 0.86rem;
-}
-
-.quick-agent-meta {
-  font-size: 0.92rem;
+  font-size: var(--fs-base);
 }
 
 .quick-agent-composer {
@@ -6592,7 +6174,7 @@ a.managed-task-card:hover {
     height: calc(100dvh - 1rem);
     padding: 0.6rem;
     gap: 0.5rem;
-    border-radius: 1rem;
+    border-radius: var(--radius-xl);
   }
 
   .quick-agent-toolbar {
@@ -6600,14 +6182,14 @@ a.managed-task-card:hover {
   }
 
   .quick-agent-context-select select {
-    min-height: 2.05rem;
+    min-height: var(--control-md);
     padding-block: 0.34rem;
-    font-size: 0.84rem;
+    font-size: var(--fs-sm);
   }
 
   .quick-agent-action {
-    width: 2.05rem;
-    height: 2.05rem;
+    width: var(--control-md);
+    height: var(--control-md);
   }
 
   .quick-agent-composer .chat-input-box {
@@ -6616,7 +6198,7 @@ a.managed-task-card:hover {
 
   .quick-agent-composer .chat-textarea {
     min-height: 3.35rem;
-    font-size: 0.96rem;
+    font-size: var(--fs-md);
   }
 }
 
@@ -6687,7 +6269,7 @@ a.managed-task-card:hover {
   }
 
   .project-command-title h2 {
-    font-size: 1.35rem;
+    font-size: var(--fs-2xl);
   }
 
   .project-card-meta {
@@ -6701,7 +6283,7 @@ a.managed-task-card:hover {
   }
 
   .project-command-header .workbench-actions .btn {
-    min-height: 2.4rem;
+    min-height: var(--control-xl);
     padding-inline: var(--space-sm);
   }
 
@@ -6727,12 +6309,12 @@ a.managed-task-card:hover {
   }
 
   .project-command-title h2 {
-    font-size: 1.14rem;
+    font-size: var(--fs-xl);
     line-height: 1.18;
   }
 
   .project-command-header .workbench-actions .btn {
-    min-height: 2.15rem;
+    min-height: var(--control-lg);
   }
 
   .workbench-panel.padded > .section-head {
@@ -6740,7 +6322,7 @@ a.managed-task-card:hover {
   }
 
   .workbench-panel.padded > .section-head h4 {
-    font-size: 1rem;
+    font-size: var(--fs-lg);
   }
 
   .task-toolbar-shell {
@@ -6759,14 +6341,14 @@ a.managed-task-card:hover {
   }
 
   .task-search-input {
-    height: 2.2rem;
+    height: var(--control-lg);
     padding-left: 2rem;
-    font-size: 0.84rem;
+    font-size: var(--fs-sm);
   }
 
   .task-search-submit {
     min-width: 2.2rem;
-    min-height: 2.2rem;
+    min-height: var(--control-lg);
     padding-inline: 0.6rem;
   }
 
@@ -6789,7 +6371,7 @@ a.managed-task-card:hover {
     position: relative;
     width: 2.2rem;
     min-width: 2.2rem;
-    min-height: 2.2rem;
+    min-height: var(--control-lg);
     padding: 0;
   }
 
@@ -6834,7 +6416,7 @@ a.managed-task-card:hover {
   overflow-wrap: anywhere;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   padding: 0.25rem;
 }
@@ -6893,11 +6475,11 @@ a.managed-task-card:hover {
   overflow: auto;
   padding: 0.85rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -6915,7 +6497,7 @@ a.managed-task-card:hover {
   align-items: start;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface-muted);
 }
 
@@ -6938,7 +6520,7 @@ a.managed-task-card:hover {
 
 .memory-record-title code {
   font-family: var(--font-mono);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
@@ -6979,7 +6561,7 @@ a.managed-task-card:hover {
   gap: 0.6rem;
   padding: 0.75rem;
   border: 1px solid color-mix(in srgb, var(--brand) 34%, var(--border));
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface-soft);
 }
 
@@ -7041,9 +6623,9 @@ a.managed-task-card:hover {
   gap: 0.45rem;
   padding: 0.3rem 0.35rem 0.3rem 0.6rem;
   border: 1px dashed var(--border);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .queued-follow-up-icon {
@@ -7062,7 +6644,7 @@ a.managed-task-card:hover {
 .queued-follow-up-send {
   flex-shrink: 0;
   padding: 0.15rem 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .queued-follow-up-edit,

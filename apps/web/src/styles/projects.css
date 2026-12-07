@@ -22,7 +22,7 @@
 }
 
 .task-list-skeleton-status {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 .task-toolbar-shell {
   display: grid;
@@ -65,7 +65,7 @@
 }
 
 .task-filter-toggle {
-  min-height: 2.4rem;
+  min-height: var(--control-xl);
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -80,19 +80,19 @@
   min-width: 1.3rem;
   height: 1.3rem;
   padding: 0 0.3rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--brand) 22%, transparent);
   color: var(--brand);
-  font-size: 0.72rem;
-  font-weight: 550;
+  font-size: var(--fs-xs);
+  font-weight: 500;
 }
 
 .task-filter-panel {
   border: 1px solid var(--border);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   min-width: 0;
   max-width: 100%;
   padding: 0.95rem;
@@ -121,9 +121,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.25rem;
+  min-height: var(--control-lg);
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-base);
 }
 
 .task-filter-group-wide {
@@ -139,7 +139,7 @@
 }
 
 .task-filter-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -150,9 +150,9 @@
 
 .task-filter-dropdown-trigger {
   width: 100%;
-  min-height: 2.4rem;
+  min-height: var(--control-xl);
   padding: 0.6rem 0.8rem;
-  border-radius: 0.7rem;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -180,14 +180,14 @@
   min-width: 1.35rem;
   height: 1.35rem;
   padding: 0 0.35rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--brand) 18%, transparent);
   color: var(--brand);
-  font-size: 0.72rem;
-  font-weight: 550;
+  font-size: var(--fs-xs);
+  font-weight: 500;
 }
 
 .task-filter-dropdown-icon {
@@ -202,7 +202,7 @@
   right: 0;
   z-index: 15;
   border: 1px solid var(--border);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
@@ -219,7 +219,7 @@
   background: none;
   border: none;
   color: var(--brand);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   cursor: pointer;
 }
@@ -236,9 +236,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  min-height: 2.2rem;
+  min-height: var(--control-lg);
   padding: 0.55rem 0.65rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-lg);
   cursor: pointer;
 }
 
@@ -267,7 +267,7 @@
 }
 
 .task-filter-reset {
-  min-height: 2.25rem;
+  min-height: var(--control-lg);
 }
 
 .task-selection-bar {
@@ -278,11 +278,11 @@
   padding: 0.35rem 0.5rem;
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--brand) 10%, var(--surface));
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .task-selection-bar strong {
-  font-weight: 550;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -326,7 +326,7 @@
   border-bottom-color: var(--border-subtle);
   color: var(--text-muted);
   background: var(--surface-soft);
-  font-size: .75rem;
+  font-size: var(--fs-xs);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -360,7 +360,7 @@
 .task-folder-row {
   display: grid;
   grid-template-columns: var(--explorer-columns, 36px minmax(320px, 1fr) 132px 120px 120px 96px);
-  min-height: 38px;
+  min-height: var(--control-lg);
   padding: 0 0.7rem;
   border-bottom: 1px solid var(--border);
   gap: 0.65rem;
@@ -386,9 +386,9 @@
 }
 
 .task-folder-toggle {
-  width: 1.55rem;
-  height: 1.55rem;
-  min-height: 1.55rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  min-height: var(--control-xs);
   padding: 0;
 }
 
@@ -411,12 +411,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .task-folder-count {
   flex: 0 0 auto;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .task-folder-actions-cell {
@@ -429,7 +429,7 @@
 .task-item {
   display: grid;
   grid-template-columns: var(--explorer-columns, 36px minmax(320px, 1fr) 132px 120px 120px 96px);
-  min-height: 44px;
+  min-height: var(--control-2xl);
   padding: 0 0.7rem;
   border-bottom: 1px solid var(--border);
   gap: 0.65rem;
@@ -485,7 +485,7 @@
 
 .task-list-row {
   border: 1px solid var(--border);
-  border-radius: 0.72rem;
+  border-radius: var(--radius-lg);
   background: var(--surface-muted);
   display: grid;
   grid-template-columns: minmax(220px, 1.7fr) auto auto auto minmax(300px, 1.25fr);
@@ -495,7 +495,7 @@
 }
 
 .task-list-row.is-header {
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   background: color-mix(in srgb, var(--surface) 70%, var(--surface-muted));
   border-style: dashed;
@@ -508,7 +508,7 @@
 
 .task-list-empty {
   border: 1px dashed var(--border);
-  border-radius: 0.72rem;
+  border-radius: var(--radius-lg);
   padding: 0.8rem;
   color: var(--text-muted);
   margin: var(--space-sm);
@@ -533,14 +533,14 @@
   gap: 0.9rem;
   padding: 1rem;
   border: 1px solid var(--border);
-  border-radius: 0.8rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
 
 .task-folder-dialog h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--fs-lg);
 }
 
 .task-folder-dialog-select {
@@ -557,23 +557,23 @@
   display: flex;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: var(--surface-muted);
 }
 
 .project-files-view-toggle .icon-btn {
   width: 2rem;
-  height: 1.8rem;
+  height: var(--control-sm);
   border: 0;
 }
 
 .project-files-view-toggle .icon-btn.active {
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
 }
 
 .project-files-selection-count {
-  font-size: 0.83rem;
+  font-size: var(--fs-sm);
 }
 
 .project-files-error {
@@ -585,7 +585,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .project-storage-label.warning,
@@ -598,7 +598,7 @@
 }
 
 .project-storage-remaining {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 
 .project-storage-expanded.warning {
@@ -629,7 +629,7 @@
 
 .project-cleanup-summary {
   margin-top: 0.2rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .project-cleanup-actions {
@@ -656,7 +656,7 @@
 .project-cleanup-target span,
 .project-cleanup-selection-summary,
 .project-cleanup-empty {
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .project-cleanup-target {
@@ -679,7 +679,7 @@
   align-items: start;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -693,15 +693,14 @@
 
 .project-cleanup-suggestion-meta,
 .project-cleanup-suggestion-size {
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .project-cleanup-suggestion-size {
   white-space: nowrap;
 }
 
-.project-canvas-grid,
-.canvas-picker-list {
+.project-canvas-grid {
   display: grid;
   gap: 0.65rem;
 }
@@ -711,20 +710,18 @@
   align-content: start;
 }
 
-.project-canvas-card,
-.canvas-picker-row {
+.project-canvas-card {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   justify-content: space-between;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.75rem;
   background: var(--surface);
 }
 
-.project-canvas-card-main,
-.canvas-picker-main {
+.project-canvas-card-main {
   min-width: 0;
   display: grid;
   gap: 0.2rem;
@@ -742,7 +739,8 @@
 
 .workbench-header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  min-height: var(--control-lg);
   justify-content: space-between;
   gap: var(--space-lg);
 }
@@ -757,16 +755,9 @@
   margin: 0;
   color: var(--text);
   line-height: 1.14;
-  font-size: 1.5rem;
+  font-size: var(--fs-3xl);
   font-weight: 600;
   letter-spacing: -.025em;
-}
-
-.workbench-subtitle {
-  max-width: 68ch;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: .875rem;
 }
 
 .workbench-actions {
@@ -801,14 +792,21 @@
 }
 
 .workbench-search {
-  min-height: 2.4rem;
+  min-height: var(--control-lg);
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--surface-control);
   padding: 0 var(--space-sm);
+  color: var(--text-muted);
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.workbench-search:focus-within {
+  border-color: var(--brand);
+  box-shadow: var(--focus-ring);
 }
 
 .workbench-search input {
@@ -820,12 +818,18 @@
   color: var(--text);
 }
 
-.workbench-search input:focus {
+.workbench-search input:is(:hover, :focus, :focus-visible) {
   outline: none;
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 .workbench-header .env-create-inline {
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--space-xs);
 }
 
 .workbench-header .env-create-inline input {
@@ -882,8 +886,8 @@
 .project-card-icon {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-lg);
+  height: var(--control-lg);
   border-radius: var(--radius-sm);
   background: var(--surface-control);
   color: var(--text-muted);
@@ -903,8 +907,8 @@
   cursor: pointer;
   padding: 0;
   text-align: left;
-  font-size: 0.98rem;
-  font-weight: 550;
+  font-size: var(--fs-lg);
+  font-weight: 500;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -934,7 +938,7 @@
 
 .project-card-rename input {
   width: 100%;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
 }
 
 .project-card-meta {
@@ -948,7 +952,7 @@
 
 .project-card .project-card-meta {
   margin-top: 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .project-card-actions {
@@ -982,7 +986,7 @@
 
 .project-command-title h2 {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: var(--fs-3xl);
   line-height: 1.16;
 }
 
@@ -1005,7 +1009,7 @@
 }
 
 .task-command-panel .project-command-title h2 {
-  font-size: 1.18rem;
+  font-size: var(--fs-xl);
   line-height: 1.12;
 }
 
@@ -1014,7 +1018,7 @@
 }
 
 .task-command-panel .workbench-actions .btn {
-  min-height: 2rem;
+  min-height: var(--control-md);
 }
 
 .persistent-shells-button {
@@ -1026,7 +1030,7 @@
 
 .persistent-shells-description {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
 }
 
 .persistent-shell-list {
@@ -1073,7 +1077,7 @@
 }
 
 .persistent-shell-terminate-btn {
-  min-height: 1.75rem;
+  min-height: var(--control-sm);
   padding: 0 0.35rem;
 }
 
@@ -1101,7 +1105,7 @@
   overflow: hidden;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1124,7 +1128,7 @@
   background: color-mix(in srgb, #080b10 90%, var(--surface));
   color: #d7e1ed;
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   line-height: 1.48;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1133,11 +1137,11 @@
 .persistent-shell-status {
   flex: 0 0 auto;
   padding: 0.14rem 0.42rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 14%, transparent);
   color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 550;
+  font-size: var(--fs-xs);
+  font-weight: 500;
   line-height: 1.2;
   text-transform: capitalize;
 }
@@ -1156,7 +1160,7 @@
   flex-wrap: wrap;
   gap: 0.2rem 0.75rem;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 
 .persistent-shell-meta span:first-child {
@@ -1178,7 +1182,7 @@
   background: color-mix(in srgb, #080b10 90%, var(--surface));
   color: #d7e1ed;
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   line-height: 1.48;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1206,7 +1210,7 @@
 }
 
 .task-list-header.explorer-header {
-  min-height: 32px;
+  min-height: var(--control-md);
 }
 
 .task-tree-container .explorer-body {
@@ -1214,5 +1218,16 @@
 }
 
 .task-pagination-label {
-  font-size: 0.9rem;
+  font-size: var(--fs-base);
+}
+
+.project-archive-toggle {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.project-archive-toggle > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
 }

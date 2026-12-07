@@ -83,7 +83,7 @@
   list-style: none;
   text-align: left;
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -100,7 +100,7 @@
   border-top: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .canvas-frame-issues-bar {
@@ -152,7 +152,7 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  box-shadow: var(--shadow-lg);
 }
 
 .canvas-run-request > svg {
@@ -167,7 +167,7 @@
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .canvas-selection-prompt {
@@ -178,8 +178,8 @@
   border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--border));
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.08);
-  font-size: 0.82rem;
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-sm);
 }
 
 .canvas-selection-prompt.is-picking {
@@ -195,8 +195,8 @@
 }
 
 .canvas-selection-head .icon-btn {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   color: var(--text-muted);
 }
 
@@ -206,10 +206,10 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 12%, var(--surface));
   color: var(--brand);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -245,7 +245,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 @keyframes canvas-selection-pulse {
@@ -303,7 +303,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface) 94%, transparent);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+  box-shadow: var(--shadow-md);
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -336,7 +336,7 @@
   padding: 0.45rem 0.75rem;
   border-top: 1px solid var(--border-subtle);
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .canvas-card-launcher {
@@ -373,12 +373,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .canvas-card-launcher-action {
   color: var(--brand);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -406,7 +406,7 @@
   border: 1px dashed var(--border);
   border-radius: var(--radius-md);
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 /* Panel beside the conversation */
@@ -420,7 +420,7 @@
 }
 
 .canvas-panel-header {
-  min-height: 2.75rem;
+  min-height: var(--control-2xl);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -435,7 +435,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.88rem;
+  font-size: var(--fs-base);
 }
 
 .canvas-panel-tabs {
@@ -456,7 +456,7 @@
   border-radius: var(--radius-sm);
   background: none;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
@@ -486,7 +486,7 @@
 .canvas-panel-viewports .active {
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+  box-shadow: var(--shadow-sm);
 }
 
 .canvas-panel-footer {
@@ -509,10 +509,10 @@
   min-width: 0.95rem;
   height: 0.95rem;
   padding: 0 0.2rem;
-  border-radius: 999px;
-  background: var(--brand-fill, var(--brand));
-  color: var(--brand-contrast, var(--button-text));
-  font-size: 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--fs-2xs);
   font-weight: 600;
   line-height: 0.95rem;
   text-align: center;
@@ -524,7 +524,7 @@
   flex-direction: column;
   border-top: 1px solid var(--border);
   background: var(--surface);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .canvas-comments-header {
@@ -540,7 +540,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .canvas-comments-header .icon-btn {
@@ -554,10 +554,10 @@
 
 .canvas-comments-count {
   padding: 0 0.4rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-muted);
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -620,7 +620,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .canvas-comment p {
@@ -647,8 +647,8 @@
 }
 
 .canvas-comment-actions .icon-btn {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: var(--control-xs);
+  height: var(--control-xs);
   color: var(--text-muted);
 }
 

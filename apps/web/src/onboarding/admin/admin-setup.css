@@ -3,7 +3,7 @@
 }
 
 .admin-setup-kicker {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .admin-setup-model-row {

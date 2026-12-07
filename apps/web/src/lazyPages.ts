@@ -2,9 +2,9 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import { preloadCodeHighlighter } from "./components/taskConversation/useHighlightedCode";
 import { preloadMarkdownRehypePlugins } from "./components/taskConversation/useMarkdownRehypePlugins";
 
-// Pages outside the main path (project landing, task, composer) load on demand, so the first load
-// only downloads what it shows. Once the app is idle they, and the larger message renderers, are
-// fetched in the background, so using one later does not wait on the network.
+// Every page past the workspace shell loads on demand, so the first load only downloads what it
+// shows. Once the app is idle they, and the larger message renderers, are fetched in the background,
+// so opening one later does not wait on the network.
 const loaders: Array<() => Promise<unknown>> = [];
 
 function lazyPage<M extends Record<K, ComponentType<any>>, K extends keyof M>(
@@ -25,6 +25,10 @@ export function preloadDeferredModules(): void {
   else window.setTimeout(run, 2_000);
 }
 
+export const ProjectEntryPage = lazyPage(() => import("./pages/environment/ProjectEntryPage"), "ProjectEntryPage");
+export const EnvironmentOverviewPage = lazyPage(() => import("./pages/environment/EnvironmentOverviewPage"), "EnvironmentOverviewPage");
+export const TaskComposerPage = lazyPage(() => import("./pages/task/TaskComposerPage"), "TaskComposerPage");
+export const TaskDetailPage = lazyPage(() => import("./pages/task/TaskDetailPage"), "TaskDetailPage");
 export const EnvironmentIndexPage = lazyPage(() => import("./pages/environment/EnvironmentIndexPage"), "EnvironmentIndexPage");
 export const EnvironmentSettingsPage = lazyPage(() => import("./pages/environment/EnvironmentSettingsPage"), "EnvironmentSettingsPage");
 export const EnvironmentFilesPage = lazyPage(() => import("./pages/environment/EnvironmentFilesPage"), "EnvironmentFilesPage");

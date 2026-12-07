@@ -10,15 +10,18 @@ import { AnnouncementsModal, getDismissedAnnouncementIds, type Announcement } fr
 import { apiBaseUrl } from "../../lib/runtime";
 import { SidebarAccountMenu } from "./SidebarAccountMenu";
 import { SidebarHelpMenu } from "./SidebarHelpMenu";
+import type { NavItem } from "./SidebarNavItem";
 
 interface SidebarFooterProps {
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
   onLogout: () => void;
+  workspaceMenuItems: NavItem[];
+  accountMenuItems: NavItem[];
   onMobileClose: () => void;
 }
 
-export function SidebarFooter({ themeMode, setThemeMode, onLogout, onMobileClose }: SidebarFooterProps) {
+export function SidebarFooter({ themeMode, setThemeMode, onLogout, workspaceMenuItems, accountMenuItems, onMobileClose }: SidebarFooterProps) {
   const [hasUnseen, setHasUnseen] = useState(() => hasUnseenChangelog());
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -48,38 +51,40 @@ export function SidebarFooter({ themeMode, setThemeMode, onLogout, onMobileClose
 
   return (
     <>
-        <div className="sidebar-footer">
-          <SidebarAccountMenu
-            user={user}
-            activeWorkspaceId={activeWorkspaceId}
-            themeMode={themeMode}
-            setThemeMode={setThemeMode}
-            capabilities={capabilities}
-            activeServerProfile={activeServerProfile}
-            onLogout={onLogout}
-            onMobileClose={onMobileClose}
-          />
-          <SidebarHelpMenu
-            hasHelpUnread={hasHelpUnread}
-            hasUnseen={hasUnseen}
-            hasUnreadAnnouncements={hasUnreadAnnouncements}
-            docsHomeUrl={docsHomeUrl}
-            isTutorialRunning={isTutorialRunning}
-            hasInProgressTutorial={hasInProgressTutorial}
-            tutorialActionLabel={tutorialActionLabel}
-            desktopDownloadUrl={desktopDownloadUrl}
-            desktopDownloadLabel={desktopDownloadLabel}
-            capabilities={capabilities}
-            onSetHasUnseen={setHasUnseen}
-            onOpenAnnouncements={() => {
-              setAnnouncementsOpen(true);
-              setHasUnreadAnnouncements(false);
-            }}
-            onOpenTutorial={openTutorial}
-            onRestartTutorial={restartTutorial}
-            onMobileClose={onMobileClose}
-          />
-        </div>
+      <div className="sidebar-footer">
+        <SidebarAccountMenu
+          user={user}
+          activeWorkspaceId={activeWorkspaceId}
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          workspaceMenuItems={workspaceMenuItems}
+          accountMenuItems={accountMenuItems}
+          capabilities={capabilities}
+          activeServerProfile={activeServerProfile}
+          onLogout={onLogout}
+          onMobileClose={onMobileClose}
+        />
+        <SidebarHelpMenu
+          hasHelpUnread={hasHelpUnread}
+          hasUnseen={hasUnseen}
+          hasUnreadAnnouncements={hasUnreadAnnouncements}
+          docsHomeUrl={docsHomeUrl}
+          isTutorialRunning={isTutorialRunning}
+          hasInProgressTutorial={hasInProgressTutorial}
+          tutorialActionLabel={tutorialActionLabel}
+          desktopDownloadUrl={desktopDownloadUrl}
+          desktopDownloadLabel={desktopDownloadLabel}
+          capabilities={capabilities}
+          onSetHasUnseen={setHasUnseen}
+          onOpenAnnouncements={() => {
+            setAnnouncementsOpen(true);
+            setHasUnreadAnnouncements(false);
+          }}
+          onOpenTutorial={openTutorial}
+          onRestartTutorial={restartTutorial}
+          onMobileClose={onMobileClose}
+        />
+      </div>
       {announcementsOpen && (
         <AnnouncementsModal
           announcements={announcements}

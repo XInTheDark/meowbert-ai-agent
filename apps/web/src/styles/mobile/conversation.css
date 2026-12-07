@@ -20,9 +20,9 @@
   }
 
   .chat-task-topbar :is(.task-topbar-mobile-nav-btn, .task-topbar-icon-btn, .task-topbar-controls .icon-btn-subtle) {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.75rem;
+    width: var(--control-xl);
+    height: var(--control-xl);
+    border-radius: var(--radius-lg);
     border-color: transparent;
     background: transparent;
     color: var(--text);
@@ -45,8 +45,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 1.02rem;
-    font-weight: 650;
+    font-size: var(--fs-lg);
+    font-weight: 600;
   }
 
   .task-topbar-controls {
@@ -68,16 +68,16 @@
 
   .chat-task-topbar .task-tab-row .tab-btn {
     flex: 1 1 0;
-    min-height: 2.5rem;
+    min-height: var(--control-xl);
     justify-content: center;
-    border-radius: 0.65rem;
+    border-radius: var(--radius-lg);
   }
 
   /* Messages */
 
   .msg-action-btn {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: var(--control-lg);
+    height: var(--control-lg);
   }
 
   /* Composer */
@@ -93,14 +93,14 @@
   }
 
   .task-detail-chat-layout .chat-input-mobile-strip {
-    min-height: 2.75rem;
+    min-height: var(--control-2xl);
     padding: 0.3rem 0.3rem 0.3rem 1rem;
     box-shadow: none;
   }
 
   .chat-input-mobile-strip-main span {
     color: var(--text-muted);
-    font-size: 1rem;
+    font-size: var(--fs-lg);
   }
 
   .chat-input-mobile-strip-hint {
@@ -109,9 +109,9 @@
 
   .chat-input-mobile-strip-send {
     flex: 0 0 auto;
-    width: 2.1rem;
-    height: 2.1rem;
-    border-radius: 999px;
+    width: var(--control-md);
+    height: var(--control-md);
+    border-radius: var(--radius-pill);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -120,7 +120,7 @@
   }
 
   .chat-input-mobile-collapse-btn {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: var(--control-lg);
+    height: var(--control-lg);
   }
 }

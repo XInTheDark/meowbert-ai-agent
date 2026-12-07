@@ -1,6 +1,4 @@
-import { Fragment } from "react";
 import { Folder } from "lucide-react";
-import { NavLink } from "react-router-dom";
 import { SidebarNavItem, type NavItem } from "./SidebarNavItem";
 import type { Environment } from "../../lib/types";
 
@@ -8,7 +6,6 @@ interface SidebarWorkspaceNavProps {
   workspaceNavItems: NavItem[];
   recentEnvironments: Environment[];
   activeWorkspaceId: string | null;
-  workspaceSettingsExpanded: boolean;
   prefetchProject: (projectId: string) => void;
   onMobileClose: () => void;
 }
@@ -18,7 +15,7 @@ export function SidebarWorkspaceNav(props: SidebarWorkspaceNavProps) {
   return (
     <div className="sidebar-navigation">
       <nav className="sidebar-nav" aria-label="Workspace">
-        {workspaceNavItems.slice(0, 3).map((item) => (
+        {workspaceNavItems.map((item) => (
           <SidebarNavItem key={item.to} item={item} onNavigate={onMobileClose} />
         ))}
       </nav>
@@ -35,27 +32,6 @@ export function SidebarWorkspaceNav(props: SidebarWorkspaceNavProps) {
           ))}
         </nav>
       ) : null}
-      <nav className="sidebar-nav sidebar-management" aria-label="Workspace management">
-        {workspaceNavItems.slice(3).map((item) => (
-          <Fragment key={item.to}>
-            <SidebarNavItem item={item} onNavigate={onMobileClose} />
-            {item.to === `/app/${activeWorkspaceId}/settings` ? (
-              props.workspaceSettingsExpanded ? (
-                <>
-                  <NavLink to={`/app/${activeWorkspaceId}/memory`}
-                    className={({ isActive }) => `nav-link nested-link ${isActive ? "active" : ""}`} onClick={onMobileClose}>
-                    <span>Memory</span>
-                  </NavLink>
-                  <NavLink to={`/app/${activeWorkspaceId}/connectors`}
-                    className={({ isActive }) => `nav-link nested-link ${isActive ? "active" : ""}`} onClick={onMobileClose}>
-                    <span>Connectors</span>
-                  </NavLink>
-                </>
-              ) : null
-            ) : null}
-          </Fragment>
-        ))}
-      </nav>
     </div>
   );
 }

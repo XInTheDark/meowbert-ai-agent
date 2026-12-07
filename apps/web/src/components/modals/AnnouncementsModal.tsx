@@ -68,7 +68,7 @@ export function AnnouncementsModal({ announcements, onClose }: AnnouncementsModa
           display: "flex",
           flexDirection: "column",
           boxShadow: "0 8px 32px rgba(0,0,0,0.25)",
-          border: "1px solid var(--border-color, #e2e8f0)"
+          border: "1px solid var(--border)"
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -77,7 +77,7 @@ export function AnnouncementsModal({ announcements, onClose }: AnnouncementsModa
           alignItems: "center",
           justifyContent: "space-between",
           padding: "1rem 1.25rem",
-          borderBottom: "1px solid var(--border-color, #e2e8f0)",
+          borderBottom: "1px solid var(--border)",
           flexShrink: 0
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -102,7 +102,7 @@ export function AnnouncementsModal({ announcements, onClose }: AnnouncementsModa
                 padding: "0.9rem 1rem",
                 borderRadius: "8px",
                 background: "var(--surface-muted, #f8fafc)",
-                border: "1px solid var(--border-color, #e2e8f0)"
+                border: "1px solid var(--border)"
               }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem", marginBottom: "0.35rem" }}>
                   <strong style={{ fontSize: "0.9rem" }}>{a.title}</strong>

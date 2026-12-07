@@ -29,7 +29,7 @@ export function Sidebar({ themeMode, setThemeMode, onLogout, mobileOpen, onMobil
     activeEnvironmentId
   } = useWorkspaceApp();
 
-  const { recentEnvironments, workspaceSettingsExpanded, prefetchProject, workspaceNavItems } = useSidebarNavigation();
+  const { recentEnvironments, prefetchProject, workspaceNavItems, workspaceMenuItems, accountMenuItems } = useSidebarNavigation();
   const sidebarClassName = ["sidebar", pinned ? "" : "floating", peeking ? "peek" : "", mobileOpen ? "mobile-open" : ""]
     .filter(Boolean).join(" ");
 
@@ -78,13 +78,12 @@ export function Sidebar({ themeMode, setThemeMode, onLogout, mobileOpen, onMobil
           workspaceNavItems={workspaceNavItems}
           recentEnvironments={recentEnvironments}
           activeWorkspaceId={activeWorkspaceId}
-          workspaceSettingsExpanded={workspaceSettingsExpanded}
           prefetchProject={prefetchProject}
           onMobileClose={onMobileClose}
         />
 
         <SidebarFooter themeMode={themeMode} setThemeMode={setThemeMode} onLogout={onLogout}
-          onMobileClose={onMobileClose} />
+          workspaceMenuItems={workspaceMenuItems} accountMenuItems={accountMenuItems} onMobileClose={onMobileClose} />
       </aside>
     </>
   );

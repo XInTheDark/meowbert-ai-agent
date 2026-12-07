@@ -43,7 +43,7 @@
     display: block;
     margin-bottom: 0.15rem;
     color: var(--text-muted);
-    font-size: 0.72rem;
+    font-size: var(--fs-xs);
     font-weight: 600;
   }
 
@@ -58,7 +58,7 @@
   }
 
   .admin-table :is(.btn, button, select, input:not([type="checkbox"], [type="radio"])) {
-    min-height: 2.5rem;
+    min-height: var(--control-xl);
   }
 
   .admin-user-role-stack :is(.admin-user-role-pill, .admin-user-status-pill) {
@@ -67,18 +67,18 @@
 
   .admin-user-actions-trigger {
     min-width: 2.5rem;
-    min-height: 2.5rem !important;
+    min-height: var(--control-xl) !important;
   }
 
   .admin-nav__trigger {
-    min-height: 2.75rem;
+    min-height: var(--control-2xl);
   }
 
   .admin-stat-toolbar :is(button, select, input),
   .admin-segmented-control button,
   .admin-date-range :is(button, input) {
     min-width: 2.5rem;
-    min-height: 2.5rem;
+    min-height: var(--control-xl);
   }
 
   .users-pagination {

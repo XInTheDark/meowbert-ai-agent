@@ -10,7 +10,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   text-align: left;
@@ -41,7 +41,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
 }
 
 .searchable-popover-list {
@@ -58,7 +58,7 @@
   gap: 0.6rem;
   padding: 0.45rem 0.55rem;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -90,20 +90,20 @@
   white-space: nowrap;
 }
 
-.searchable-popover-label { font-size: 0.84rem; font-weight: 500; }
-.searchable-popover-detail { font-size: 0.74rem; color: var(--text-muted); }
+.searchable-popover-label { font-size: var(--fs-sm); font-weight: 500; }
+.searchable-popover-detail { font-size: var(--fs-xs); color: var(--text-muted); }
 .searchable-popover-check { flex: none; color: var(--brand-strong); }
 
 .searchable-popover-empty {
   padding: 0.75rem;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .searchable-popover-footer {
   padding: 0.55rem 0.75rem;
   border-top: 1px solid var(--border-subtle);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .searchable-popover-result {
@@ -125,7 +125,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.9rem;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
@@ -139,7 +139,7 @@
 
 .picker-dialog-header h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 
@@ -147,7 +147,7 @@
   margin: 0 0.9rem 0.5rem;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
   background: var(--surface-muted);
 }
 
@@ -170,7 +170,7 @@
 .picker-dialog-row {
   display: flex;
   align-items: center;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
 }
 
 .picker-dialog-row:hover,
@@ -194,12 +194,12 @@
 }
 
 .picker-dialog-row-icon {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: var(--surface-muted);
   color: var(--brand-strong);
 }
@@ -216,8 +216,8 @@
   white-space: nowrap;
 }
 
-.picker-dialog-row-text strong { font-size: 0.88rem; font-weight: 600; }
-.picker-dialog-row-text span { font-size: 0.76rem; color: var(--text-muted); }
+.picker-dialog-row-text strong { font-size: var(--fs-base); font-weight: 600; }
+.picker-dialog-row-text span { font-size: var(--fs-xs); color: var(--text-muted); }
 
 .picker-dialog-row-actions {
   display: flex;
@@ -235,15 +235,15 @@
 }
 
 .picker-dialog-open {
-  height: 1.9rem;
+  height: var(--control-md);
   padding: 0 0.7rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .picker-dialog-empty {
   padding: 1.5rem;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   text-align: center;
 }
 
@@ -255,7 +255,7 @@
 }
 
 .environment-file-picker-modal {
-  border-radius: 0.9rem;
+  border-radius: var(--radius-xl);
 }
 
 .environment-file-picker-header {
@@ -265,22 +265,22 @@
 }
 
 .environment-file-picker-header h2 {
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 
 .environment-file-picker-subtitle {
   margin-top: 0.15rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .environment-file-picker-header .legal-close {
-  width: 2rem;
-  height: 2rem;
+  width: var(--control-md);
+  height: var(--control-md);
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -292,10 +292,10 @@
 }
 
 .picker-filter {
-  height: 2rem;
+  height: var(--control-md);
   min-width: 11rem;
   padding: 0 0.6rem;
   border: 1px solid var(--border);
-  border-radius: 0.55rem;
+  border-radius: var(--radius-md);
   background: var(--surface-muted);
 }

@@ -1,11 +1,8 @@
 import "@fontsource-variable/google-sans/opsz.css";
-import "@fontsource/instrument-sans/latin-400.css";
-import "@fontsource/instrument-sans/latin-500.css";
-import "@fontsource/instrument-sans/latin-600.css";
-import "@fontsource/instrument-sans/latin-700.css";
 import "katex/dist/katex.min.css";
 import "./styles/foundation.css";
 import "./styles/themes.css";
+import "./styles/theme-picker.css";
 import "./styles/components.css";
 import "./styles/navigation.css";
 import "./styles/projects.css";
@@ -25,3 +22,4 @@ import "./styles/mobile/admin.css";
 import "./styles/mobile/canvas.css";
 import "./styles/mobile/forms.css";
 import "./styles/mobile/sheet.css";
+import "./styles/theme-personality.css";

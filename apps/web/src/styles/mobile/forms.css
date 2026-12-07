@@ -2,7 +2,7 @@
 
 @media (max-width: 1120px) {
   .page-content label:has(> input:is([type="checkbox"], [type="radio"])) {
-    min-height: 2.5rem;
+    min-height: var(--control-xl);
   }
 
   /* Row checkboxes are drawn by hand so the control itself is a 2.5rem touch target around a 1.15rem box. */
@@ -11,9 +11,9 @@
     -webkit-appearance: none;
     display: grid;
     place-content: center;
-    width: 2.5rem;
+    width: var(--control-xl);
     min-width: 2.5rem;
-    height: 2.5rem;
+    height: var(--control-xl);
     margin: 0;
     padding: 0;
     border: 0;
@@ -28,7 +28,7 @@
     width: 1.15rem;
     height: 1.15rem;
     border: 1.5px solid color-mix(in srgb, var(--text-muted) 70%, transparent);
-    border-radius: 0.3rem;
+    border-radius: var(--radius-xs);
     background: var(--surface) center / 0.8rem no-repeat;
   }
 

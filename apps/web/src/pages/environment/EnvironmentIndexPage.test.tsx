@@ -147,7 +147,10 @@ describe("EnvironmentIndexPage", () => {
       );
     });
 
-    const nameInput = container?.querySelector<HTMLInputElement>('input[placeholder="New project name..."]');
+    await act(async () => {
+      Array.from(container!.querySelectorAll("button")).find((button) => button.textContent?.includes("New project"))?.click();
+    });
+    const nameInput = container?.querySelector<HTMLInputElement>('input[aria-label="New project name"]');
     const form = container?.querySelector<HTMLFormElement>('form.env-create-inline');
 
     await act(async () => {
@@ -172,7 +175,8 @@ describe("EnvironmentIndexPage", () => {
       await deferred.promise;
     });
 
-    expect(container?.querySelector<HTMLButtonElement>('button[title="Create project"]')?.disabled).toBe(true);
+    // A successful create closes the field and brings the New project button back.
+    expect(container?.querySelector('form.env-create-inline')).toBeNull();
   });
   it("renames a project inline from the card menu and discards the draft on Escape", async () => {
     container = document.createElement("div");

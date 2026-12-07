@@ -26,8 +26,8 @@
   }
 
   .explorer-row .explorer-row-action-button {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: var(--control-xl);
+    height: var(--control-xl);
     border-color: transparent;
     background: transparent;
   }

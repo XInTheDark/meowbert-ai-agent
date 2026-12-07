@@ -1,0 +1,92 @@
+/*
+ * What a theme changes beyond its tokens. Keep each block to the few traits that make the theme
+ * recognizable; anything expressible as a token belongs in themes.css.
+ */
+
+/* Google and GPT: fully rounded buttons and a softer, rounder composer. */
+:is([data-theme^="google"], [data-theme^="gpt"]) :is(.btn, .send-btn, .sidebar .sidebar-new-task-link) {
+  border-radius: var(--radius-pill);
+}
+
+:is([data-theme^="google"], [data-theme^="gpt"]) .chat-input-box {
+  border-radius: 1.75rem;
+  padding-inline: 1.125rem;
+}
+
+/* Google: tonal surfaces instead of outlines on the composer and New Task. */
+[data-theme^="google"] .chat-input-box {
+  border-color: transparent;
+  background: var(--surface-soft);
+}
+
+[data-theme^="google"] .sidebar .sidebar-new-task-link {
+  border-color: transparent;
+  background: var(--surface-muted);
+  box-shadow: none;
+}
+
+/* GPT: the composer floats on the page with a light shadow. */
+[data-theme^="gpt"] .chat-input-box {
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+/* High contrast: underlined links, visible outlines on every control and a thick focus ring. */
+[data-theme^="contrast"] .markdown-content a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-theme^="contrast"] :is(.btn, .icon-btn, .nav-link, .sidebar-menu-item):focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+[data-theme^="contrast"] .btn {
+  border-color: var(--border);
+}
+
+/* Reader: larger, roomier prose at a comfortable line length. */
+[data-theme^="reader"] .markdown-content {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+
+[data-theme^="reader"] .markdown-content :is(p, li) {
+  max-width: 70ch;
+}
+
+/* Viber: a terminal. Outlined phosphor buttons, a block caret and green selection. */
+[data-theme="viber"] {
+  caret-color: var(--brand);
+}
+
+[data-theme="viber"] :is(.btn.primary, .send-btn:not(:disabled)) {
+  border: 1px solid var(--brand);
+  background: transparent;
+  color: var(--brand);
+}
+
+[data-theme="viber"] :is(.btn.primary, .send-btn):hover:not(:disabled) {
+  background: var(--brand);
+  color: var(--on-primary);
+  filter: none;
+}
+
+[data-theme="viber"] .chat-input-box {
+  background: var(--bg);
+}
+
+[data-theme="viber"] .chat-input-box:focus-within {
+  border-color: var(--brand);
+  box-shadow: none;
+}
+
+[data-theme="viber"] .markdown-content :is(h1, h2, h3, h4) {
+  color: var(--brand);
+  letter-spacing: 0;
+}
+
+[data-theme="viber"] .nav-link.active {
+  box-shadow: inset 2px 0 0 var(--brand);
+}

@@ -70,7 +70,7 @@ export function AnnouncementsPage(props: AnnouncementsPageProps) {
                 style={{
                   padding: "1.25rem 1.5rem",
                   borderRadius: "8px",
-                  border: "1px solid var(--border-color, #e2e8f0)",
+                  border: "1px solid var(--border)",
                   background: "var(--surface-muted, #f8fafc)"
                 }}
               >

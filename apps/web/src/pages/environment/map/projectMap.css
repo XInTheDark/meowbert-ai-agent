@@ -5,7 +5,7 @@
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
 }
 
 .project-map-scroll {
@@ -25,7 +25,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
-  min-height: 2.1rem;
+  min-height: var(--control-md);
 }
 
 .project-map-layout-switch {
@@ -61,7 +61,7 @@
 
 .project-map-selection-actions span {
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   margin-right: 0.25rem;
   white-space: nowrap;
 }
@@ -71,7 +71,7 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.3rem 0.65rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 /* Brief */
@@ -104,7 +104,7 @@
 .project-map-brief-body {
   max-height: 18rem;
   overflow: auto;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
 }
 
 .project-map.is-page .project-map-brief-body {
@@ -142,7 +142,7 @@
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
-  min-height: 1.95rem;
+  min-height: var(--control-md);
   padding: 0.1rem 0.3rem;
   border-radius: var(--radius-sm);
 }
@@ -225,7 +225,7 @@ button.project-map-item-title:hover {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   text-align: left;
   padding: 0.05rem 0;
   overflow: hidden;
@@ -274,10 +274,10 @@ button.project-map-item-title:hover {
 
 .project-map-card-state {
   flex: 0 0 auto;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   padding: 0.05rem 0.4rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
 }
 
@@ -299,8 +299,8 @@ button.project-map-item-title:hover {
 .project-map-rollup-count {
   min-width: 1.15rem;
   padding: 0 0.3rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   line-height: 1.15rem;
   text-align: center;
   background: var(--surface-soft);
@@ -354,7 +354,7 @@ button.project-map-item-title:hover {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  box-shadow: var(--shadow-lg);
 }
 
 .project-map-menu button {
@@ -362,7 +362,7 @@ button.project-map-item-title:hover {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   text-align: left;
   padding: 0.35rem 0.55rem;
   border-radius: calc(var(--radius-sm) - 2px);
@@ -383,7 +383,7 @@ button.project-map-item-title:hover {
 }
 
 .project-map-section-label {
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -395,12 +395,12 @@ button.project-map-item-title:hover {
   margin: 0;
   padding: 0.25rem 0.3rem;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .project-map-more {
   align-self: flex-start;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 
 .is-drop-target {
@@ -423,7 +423,7 @@ button.project-map-item-title:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .project-map-breadcrumb span {
@@ -482,7 +482,7 @@ button.project-map-item-title:hover {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 1.8rem;
+  min-height: var(--control-sm);
 }
 
 .project-map-column-title {
@@ -536,7 +536,7 @@ button.project-map-item-title:hover {
 
 .project-map-count {
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 /* Dialogs */
@@ -549,7 +549,7 @@ button.project-map-item-title:hover {
 .project-map-note-input {
   resize: vertical;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
 }
 
 .project-map-state-picker {
@@ -562,9 +562,9 @@ button.project-map-item-title:hover {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   padding: 0.25rem 0.7rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
@@ -592,7 +592,7 @@ button.project-map-item-title:hover {
 
 .project-map-page-header h1 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
 }
 
 .project-map-pane {

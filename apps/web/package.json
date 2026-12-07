@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@fontsource-variable/google-sans": "5.3.1",
-    "@fontsource/instrument-sans": "5.2.8",
     "@lexical/plain-text": "0.52.0",
     "@lexical/react": "0.52.0",
     "@lexical/utils": "0.52.0",
