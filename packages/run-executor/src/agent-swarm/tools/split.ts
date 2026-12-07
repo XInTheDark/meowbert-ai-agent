@@ -38,6 +38,7 @@ export async function handleSplit(backend: SwarmBackend, call: ResponseFunctionT
       title: lane.title,
       direction: lane.direction,
       weight: lane.weight ?? 1,
+      context: lane.context === "fresh" ? "fresh" : "fork",
       modelRoute: buildLaneModelRoute(ctx.swarm!.run.router, lane.model, lane.effort),
       boardKeys: boardKeys[index]
     }));
@@ -60,7 +61,8 @@ export async function handleSplit(backend: SwarmBackend, call: ResponseFunctionT
         sharedDir,
         spinePath,
         siblingTitles: lanes.filter((other) => other.label !== lane.label).map((other) => `${other.label} ${other.title}`),
-        boardKeys: lane.boardKeys ?? []
+        boardKeys: lane.boardKeys ?? [],
+        fresh: lane.context === "fresh"
       })
     });
   });

@@ -34,6 +34,9 @@ export function isSwarmToolName(name: string): boolean {
   return (SWARM_TOOL_NAMES as readonly string[]).includes(name);
 }
 
+export const SPLIT_LANE_CONTEXT_MODES = ["fork", "fresh"] as const;
+export type SplitLaneContextMode = (typeof SPLIT_LANE_CONTEXT_MODES)[number];
+
 const laneTitle = z.string().trim().min(1).max(200);
 const laneId = z.string().uuid();
 // Present only when the swarm has a model router; null keeps the parent's model.
@@ -47,6 +50,7 @@ export const splitArgumentsSchema = z.object({
     title: laneTitle,
     direction: z.string().trim().min(1).max(4_000).nullable(),
     weight: z.number().positive().nullable(),
+    context: z.enum(SPLIT_LANE_CONTEXT_MODES).nullable().optional(),
     board_keys: z.array(z.string().trim().min(1)).max(20).nullable().optional(),
     ...laneModel
   })).min(1),
@@ -147,7 +151,7 @@ function modelChoiceProperties(router: PlatformModelRouter | null): Record<strin
 }
 
 function buildSplitTool(router: PlatformModelRouter | null): FunctionTool {
-  return tool(SPLIT_TOOL_NAME, "Fork copies of yourself (lanes) that each take a different, concrete part of the work. Lanes start with everything you know. Must be your last tool call in the response. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they run.", {
+  return tool(SPLIT_TOOL_NAME, "Start lanes that each take a different, concrete part of the work. By default (context \"fork\" or null) each lane inherits everything you know and shares your cache; pass context \"fresh\" for self-contained work that only needs its direction, spine, and files. Must be your last tool call in the response. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they run.", {
     lanes: {
       type: "array",
       minItems: 1,
@@ -155,6 +159,11 @@ function buildSplitTool(router: PlatformModelRouter | null): FunctionTool {
         title: { type: "string", description: "The part this lane owns, in a few words." },
         direction: { type: ["string", "null"], description: "What the lane should do and deliver, beyond what the title says." },
         weight: { type: ["number", "null"], description: "Relative share of the budget when budgets are on; null for an equal share." },
+        context: {
+          type: ["string", "null"],
+          enum: [...SPLIT_LANE_CONTEXT_MODES, null],
+          description: "How this lane starts: \"fork\" (default when null) inherits your conversation and cache; \"fresh\" starts an empty conversation from only its direction, spine, board records, and named files — cheaper for self-contained subtasks or a different model."
+        },
         board_keys: { type: ["array", "null"], items: { type: "string" }, description: "Keys of swarm records (the board) this lane takes on; the lane becomes their owner. Null for none." },
         ...modelChoiceProperties(router)
       })

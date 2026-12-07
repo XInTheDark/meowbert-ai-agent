@@ -23,6 +23,7 @@ export interface ForkSeedTools {
 // What the seed's tools depend on at run time, so their handlers work in the lane.
 export interface ForkSeedCapabilities {
   checkReviewEffort?: ReviewEffort;
+  fresh?: boolean;
   runtime: SubagentRuntime;
   runToolOptions: TaskMessageToolOptions;
   loadedToolGroups: string[];

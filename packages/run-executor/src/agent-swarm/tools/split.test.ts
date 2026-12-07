@@ -5,6 +5,7 @@ import { createPromptEnvelope } from "../../agent/prompt-envelope.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-dispatch/types.js";
 import { createSwarmActivity } from "../activity.js";
 import type { SwarmBackend } from "../backend.js";
+import { prepareLaneRun } from "../lane-run.js";
 import { handleSplit } from "./split.js";
 
 function setup() {
@@ -119,5 +120,78 @@ describe("handleSplit board keys", () => {
     call.arguments = JSON.stringify({ lanes: [{ title: "Data", direction: null, weight: null }], spine_path: null });
     await handleSplit(backend as unknown as SwarmBackend, call, ctx, state);
     expect(backend.forkLanes.mock.calls[0][1].lanes[0].brief).not.toContain("/shared");
+  });
+});
+
+describe("handleSplit context option", () => {
+  it("skips capturing parent history and compaction when every lane starts fresh", async () => {
+    const { backend, call, ctx, state } = setup();
+    state.contextUsage = { usedTokens: 250_000, maxContextTokens: 400_000, percent: 63 };
+    state.conversationItems = [{ role: "user", content: "long prior turn" }, call];
+    call.arguments = JSON.stringify({
+      lanes: [{ title: "Scrape docs", direction: "Read the files in /tmp/docs.", weight: null, context: "fresh" }],
+      spine_path: "/project/spine.md"
+    });
+
+    await handleSplit(backend as unknown as SwarmBackend, call, ctx, state);
+    const forkCall = backend.forkLanes.mock.calls[0]![1];
+    expect(ctx.swarm!.compactForFork).not.toHaveBeenCalled();
+    expect(forkCall.seed.items).toEqual([]);
+    expect(forkCall.seed.capabilities.fresh).toBe(true);
+    expect(forkCall.seed.capabilities.spinePath).toBe("/project/spine.md");
+    expect(forkCall.crossModelSeed).toBeNull();
+    expect(forkCall.lanes[0]).toMatchObject({ fresh: true, crossModel: false });
+    expect(forkCall.lanes[0].brief).toContain("fresh context");
+  });
+
+  it("supports mixed fork and fresh lanes without triggering cross-model compaction for fresh lanes", async () => {
+    const { backend, call, ctx, state } = setup();
+    ctx.swarm!.run.router = {
+      id: "router-1",
+      name: "Default",
+      allowReasoningEffort: false,
+      models: [{ id: "fast", model: "fast-model", description: "Fast" }]
+    };
+    state.contextUsage = { usedTokens: 100_000, maxContextTokens: 400_000, percent: 25 };
+    state.conversationItems = [{ role: "user", content: "parent context" }, call];
+    call.arguments = JSON.stringify({
+      lanes: [
+        { title: "Deep work", direction: "Continue from our findings.", weight: null, context: "fork", model: null },
+        { title: "Sweep", direction: "Run checks.", weight: null, context: "fresh", model: "fast" }
+      ],
+      spine_path: null
+    });
+
+    await handleSplit(backend as unknown as SwarmBackend, call, ctx, state);
+    const forkCall = backend.forkLanes.mock.calls[0]![1];
+    expect(ctx.swarm!.compactForFork).not.toHaveBeenCalled();
+    expect(forkCall.seed.items).toHaveLength(2);
+    expect(forkCall.crossModelSeed).toBeNull();
+    expect(forkCall.lanes[0].fresh).toBeUndefined();
+    expect(forkCall.lanes[1]).toMatchObject({ fresh: true, crossModel: false });
+  });
+
+  it("returns null from prepareLaneRun for fresh split seeds so the lane uses normal setup", async () => {
+    const result = await prepareLaneRun({
+      contextStore: {} as never,
+      taskId: "lane-1",
+      seed: {
+        id: "seed-1",
+        envelope: { baseVersion: "fresh", baseFrames: [], deltas: [] },
+        tools: { response: [], codeMode: [] },
+        items: [],
+        capabilities: {
+          fresh: true,
+          runtime: { model: "fast-model", provider: { kind: "platform", baseUrl: "https://provider" }, payload: {} },
+          runToolOptions: { webSearch: false, memorySearch: false, scheduleTask: false, subtasks: false, computerUse: false, enabledSkills: [], enabledSources: [] },
+          loadedToolGroups: [],
+          spinePath: null
+        }
+      },
+      messages: [],
+      branchLeafMessageId: null,
+      runtimeModel: "fast-model"
+    });
+    expect(result).toBeNull();
   });
 });

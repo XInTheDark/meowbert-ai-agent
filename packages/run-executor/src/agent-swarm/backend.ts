@@ -40,6 +40,8 @@ export interface PreparedForkLane {
   forkOutput: ResponseInputItem;
   // Forks from the compacted copy made for lanes on another model.
   crossModel: boolean;
+  // Starts a fresh conversation from its brief instead of inheriting the parent's history.
+  fresh?: boolean;
   // Keys of swarm records the lane is given. It becomes their owner in the same step that creates it,
   // so it never starts before they are its own.
   boardKeys: string[];

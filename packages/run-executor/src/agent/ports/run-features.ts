@@ -29,7 +29,7 @@ export interface RunFeatures {
     messages: TaskMessageRow[];
     branchLeafMessageId: string | null;
     runtimeModel: string;
-  }): Promise<LaneRunSetup>;
+  }): Promise<LaneRunSetup | null>;
 
   // Mail, notes and budget updates that arrive between turns, appended to the conversation.
   beforeStep(execution: AgentExecutionContext): Promise<void>;

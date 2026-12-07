@@ -95,7 +95,9 @@ export const dbSwarmBackend: SwarmBackend = {
       seed: input.seed,
       crossModelSeed: input.crossModelSeed,
       isCrossModel: (lane) => prepared.get(lane.taskId!)?.crossModel === true,
-      lanes: input.lanes.map(({ taskId, label, title, direction, weight, modelRoute, boardKeys }) => ({ taskId, label, title, direction, weight, modelRoute, boardKeys })),
+      lanes: input.lanes.map(({ taskId, label, title, direction, weight, modelRoute, fresh, boardKeys }) => ({
+        taskId, label, title, direction, weight, modelRoute, ...(fresh ? { fresh: true } : {}), boardKeys
+      })),
       envRoot: "",
       buildForkOutput: (lane) => {
         const own = prepared.get(lane.taskId!)!;

@@ -102,7 +102,7 @@ function checkedForkLanes(swarm: RunApiSwarm, lanes: unknown): PreparedForkLane[
     const boardKeys = Array.isArray(lane.boardKeys) ? lane.boardKeys : [];
     if (!boardKeys.every((key) => typeof key === "string" && key.length > 0 && key.length <= 200)) invalid("Board keys are record keys.");
     return { ...lane, direction: typeof lane.direction === "string" ? lane.direction : null,
-      modelRoute: checkedRoute(swarm, lane.modelRoute), crossModel: lane.crossModel === true, boardKeys };
+      modelRoute: checkedRoute(swarm, lane.modelRoute), crossModel: lane.crossModel === true, fresh: lane.fresh === true, boardKeys };
   });
 }
 

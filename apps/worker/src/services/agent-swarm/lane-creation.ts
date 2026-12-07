@@ -20,6 +20,8 @@ export interface NewLane {
   direction: string | null;
   weight: number;
   modelRoute: ChosenModelRoute | null;
+  // Fresh split lanes start from their brief alone instead of inheriting the parent's history.
+  fresh?: boolean;
   // Keys of swarm records the lane is given; it becomes their owner before any lane starts.
   boardKeys?: string[];
 }
@@ -116,16 +118,27 @@ export async function createForkedLanes(input: {
       return seedId;
     };
     const depth = (swarm.lane?.depth ?? 0) + 1;
+    const freshSeed: Omit<ForkSeed, "id"> = {
+      envelope: { baseVersion: "fresh", baseFrames: [], deltas: [] },
+      tools: { response: [], codeMode: [] },
+      items: [],
+      capabilities: { ...input.seed.capabilities, fresh: true }
+    };
     const created: CreatedLane[] = [];
     for (const [index, lane] of input.lanes.entries()) {
       const taskId = lane.taskId ?? randomUUID();
       const forkOutput = input.buildForkOutput({ ...lane, laneDir: path.resolve(input.envRoot, laneRootPath(root, taskId)) });
+      const laneSeed = lane.fresh
+        ? freshSeed
+        : (input.crossModelSeed && input.isCrossModel(lane) ? input.crossModelSeed : input.seed);
       await insertLaneTaskInTx(client, {
         root,
         swarm,
         taskId,
         title: lane.title,
-        firstMessage: { text: forkOutput.brief, tools: input.seed.capabilities.runToolOptions, swarm_fork_output: forkOutput.item }
+        firstMessage: lane.fresh
+          ? { text: forkOutput.brief, tools: input.seed.capabilities.runToolOptions }
+          : { text: forkOutput.brief, tools: input.seed.capabilities.runToolOptions, swarm_fork_output: forkOutput.item }
       });
       await insertLaneInTx(client, {
         taskId,
@@ -135,7 +148,7 @@ export async function createForkedLanes(input: {
         kind: input.kind,
         title: lane.title,
         direction: lane.direction,
-        forkSeedId: await seedIdFor(input.crossModelSeed && input.isCrossModel(lane) ? input.crossModelSeed : input.seed),
+        forkSeedId: await seedIdFor(laneSeed),
         weight: lane.weight,
         modelRoute: lane.modelRoute,
         shareTokens: shares[index]

@@ -27,6 +27,7 @@ export function inheritedItems(seed: Pick<ForkSeed, "items" | "capabilities">, r
 // Forked lanes never go through normal run setup: every run, resumes included, uses the seed's
 // envelope and its window items exactly as stored, with no window notes prepended and no live state
 // appended, so the prefix stays identical across the lane's runs and to its parent's up to the fork.
+// Fresh split lanes (capabilities.fresh) return null so they go through normal run setup instead.
 export async function prepareLaneRun(input: {
   contextStore: RunContextStore;
   taskId: string;
@@ -34,9 +35,10 @@ export async function prepareLaneRun(input: {
   messages: TaskMessageRow[];
   branchLeafMessageId: string | null;
   runtimeModel: string;
-}): Promise<LaneRunSetup> {
+}): Promise<LaneRunSetup | null> {
   const { seed } = input;
   if (!seed) throw new Error("This lane's fork is no longer available.");
+  if (seed.capabilities.fresh === true) return null;
   const resolved = await resolveContextManagementState(input.contextStore, {
     taskId: input.taskId,
     requestedVersion: "v2",

@@ -16,7 +16,7 @@ export async function prepareLaneRun(input: {
   messages: TaskMessageRow[];
   branchLeafMessageId: string | null;
   runtimeModel: string;
-}): Promise<LaneRunSetup> {
+}): Promise<LaneRunSetup | null> {
   const seed = input.lane.fork_seed_id ? await loadForkSeed(input.lane.fork_seed_id) : null;
   return prepareLaneRunFromSeed({ ...input, seed });
 }

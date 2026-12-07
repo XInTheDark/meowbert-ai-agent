@@ -45,9 +45,11 @@ export function buildLaneBrief(input: {
   siblingTitles: string[];
   // Keys of the swarm records the lane owns from the start.
   boardKeys: string[];
+  fresh?: boolean;
 }): string {
   return [
     `You are lane ${input.label}: ${input.title}.`,
+    input.fresh ? "You started with a fresh context and do not see your parent's conversation; work from this brief, the spine, and the files named here." : null,
     input.direction ? `Direction: ${input.direction}` : null,
     input.boardKeys.length > 0
       ? `You own these swarm records: ${input.boardKeys.map((key) => `\`${key}\``).join(", ")}. Keep their values current and retire each one when it is finished.`

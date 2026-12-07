@@ -23,6 +23,7 @@ export interface NewLane {
   direction: string | null;
   weight: number;
   modelRoute: ChosenModelRoute | null;
+  context?: "fork" | "fresh";
   boardKeys?: string[];
 }
 
@@ -105,6 +106,22 @@ function logForkPrefix(ctx: ToolDispatchContext, swarm: SwarmDispatchContext, cr
   }));
 }
 
+// Minimal seed for a split where every lane starts fresh: no parent history or tools are captured.
+function buildFreshSeed(swarm: SwarmDispatchContext, spinePath: string | null): Omit<ForkSeed, "id"> {
+  return {
+    envelope: { baseVersion: "fresh", baseFrames: [], deltas: [] },
+    tools: { response: [], codeMode: [] },
+    items: [],
+    capabilities: {
+      fresh: true,
+      runtime: structuredClone(swarm.runtime),
+      runToolOptions: structuredClone(swarm.runToolOptions),
+      loadedToolGroups: [...swarm.loadedToolGroups],
+      spinePath
+    }
+  };
+}
+
 // Forks the lanes of a split or diverge call and parks the caller when waiting. Each lane's own result
 // for this call is its brief; the caller's result lists the lanes it started.
 export async function forkLanesFromCall(backend: SwarmBackend, input: {
@@ -121,18 +138,23 @@ export async function forkLanesFromCall(backend: SwarmBackend, input: {
   const wait = input.wait !== false;
   const swarm = ctx.swarm!;
   await ctx.assertNotCancelled();
-  const seed = await captureSeed(swarm, state, input.spinePath);
-  const isCrossModel = (lane: NewLane) => routesToOtherModel(lane.modelRoute, swarm.run.router, swarm.runtime);
-  const crossModelSeed = await captureCrossModelSeed(swarm, state, seed, input.lanes.filter(isCrossModel).length);
+  const hasForkedLane = input.lanes.some((lane) => lane.context !== "fresh");
+  const seed = hasForkedLane ? await captureSeed(swarm, state, input.spinePath) : buildFreshSeed(swarm, input.spinePath);
+  const isCrossModel = (lane: NewLane) => lane.context !== "fresh" && routesToOtherModel(lane.modelRoute, swarm.run.router, swarm.runtime);
+  const crossModelSeed = hasForkedLane
+    ? await captureCrossModelSeed(swarm, state, seed, input.lanes.filter(isCrossModel).length)
+    : null;
   const lanes = input.lanes.map((lane): PreparedForkLane => {
     const taskId = randomUUID();
     const brief = input.buildBrief({ ...lane, laneDir: laneDirectory(ctx, taskId) });
+    const fresh = lane.context === "fresh";
     return {
       ...lane,
       taskId,
       brief,
       forkOutput: { type: "function_call_output", call_id: call.call_id, output: serializeToolOutput({ assignment: brief }, state) },
-      crossModel: crossModelSeed !== null && isCrossModel(lane),
+      crossModel: !fresh && crossModelSeed !== null && isCrossModel(lane),
+      ...(fresh ? { fresh: true } : {}),
       boardKeys: lane.boardKeys ?? []
     };
   });
