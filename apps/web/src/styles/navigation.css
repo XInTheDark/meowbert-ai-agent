@@ -38,6 +38,7 @@
 }
 
 .sidebar-toggle-btn:hover {
+  background: var(--hover-bg);
   color: var(--text);
 }
 
@@ -165,7 +166,7 @@
 
 .workspace-switcher-trigger:hover,
 .workspace-switcher-trigger[aria-expanded="true"] {
-  background: var(--surface-control);
+  background: var(--hover-bg);
 }
 
 .workspace-switcher-chevron {
@@ -317,7 +318,7 @@
 }
 
 .workspace-switcher-option:hover {
-  background: var(--surface-control);
+  background: var(--hover-bg);
 }
 
 .workspace-switcher-option.selected {
@@ -430,7 +431,7 @@
 }
 
 .nav-link:hover {
-  background: var(--surface-control);
+  background: var(--hover-bg);
   color: var(--text);
 }
 
@@ -547,7 +548,7 @@
 
 .sidebar-menu-trigger:hover,
 .sidebar-menu-trigger.open {
-  background: var(--surface-control);
+  background: var(--hover-bg);
 }
 
 .sidebar-avatar {
@@ -699,7 +700,7 @@
 }
 
 .sidebar-menu-item:hover:not(:disabled) {
-  background: var(--surface-control);
+  background: var(--hover-bg);
 }
 
 .sidebar-menu-item:disabled {
@@ -745,7 +746,7 @@
 .sidebar .sidebar-new-task-link:hover,
 .sidebar .sidebar-new-task-link.active,
 .sidebar .sidebar-new-task-link.open {
-  background: var(--surface-soft);
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
   border-color: color-mix(in srgb, var(--text-muted) 35%, var(--border));
   color: var(--text);
 }

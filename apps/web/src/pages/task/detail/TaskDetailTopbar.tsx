@@ -26,6 +26,7 @@ import type { TaskDetailTab } from "./taskDetailConstants";
 import { TaskDetailDisplaySettingsDropdown } from "./TaskDetailDisplaySettingsDropdown";
 import { getUsageSummary, TaskDetailUsageChip } from "./TaskDetailUsageChip";
 import { MenuSheet } from "../../../components/mobile/MenuSheet";
+import { useChatToolsDropdownPlacement } from "../../../components/tasks/useChatToolsDropdownPlacement";
 import { SubscriptionUsageWarningLink, type SubscriptionUsageWarning } from "../../../subscription/usageLimits";
 
 interface TaskDetailTopbarProps {
@@ -135,6 +136,12 @@ function TaskDetailActionsMenu(props: {
   isMessageOutlineOpen: boolean;
   onMessageOutlineToggle: () => void;
 }) {
+  const { popoverRef, popoverStyle } = useChatToolsDropdownPlacement({
+    triggerRef: props.actionsMenuRef,
+    isOpen: props.actionsMenuOpen,
+    placement: "bottom-end"
+  });
+
   return (
     <div className="topbar-dropdown" ref={props.actionsMenuRef}>
       <button
@@ -148,7 +155,7 @@ function TaskDetailActionsMenu(props: {
       </button>
       {props.actionsMenuOpen ? (
         <MenuSheet label="Task actions" onClose={props.onToggle}>
-          <div className="topbar-dropdown-menu">
+          <div ref={popoverRef} className="topbar-dropdown-menu" style={popoverStyle}>
             <button onClick={props.onMessageOutlineToggle} aria-pressed={props.isMessageOutlineOpen}>
               <TaskMessageOutlineToggleIcon /> {props.isMessageOutlineOpen ? "Hide Messages" : "Show Messages"}
             </button>
@@ -478,6 +485,7 @@ function TaskDetailTabBar(props: {
         <button
           role="tab"
           aria-selected={props.activeTab === "conversation"}
+          aria-label="Conversation"
           className={`tab-btn ${props.activeTab === "conversation" ? "active" : ""}`}
           onClick={() => props.onTabChange("conversation")}
           title="Conversation"
@@ -488,6 +496,7 @@ function TaskDetailTabBar(props: {
         <button
           role="tab"
           aria-selected={props.activeTab === "events"}
+          aria-label="Events"
           className={`tab-btn ${props.activeTab === "events" ? "active" : ""}`}
           onClick={() => props.onTabChange("events")}
           title="Events"
@@ -498,6 +507,7 @@ function TaskDetailTabBar(props: {
         <button
           role="tab"
           aria-selected={props.activeTab === "artifacts"}
+          aria-label="Artifacts"
           className={`tab-btn ${props.activeTab === "artifacts" ? "active" : ""}`}
           onClick={() => props.onTabChange("artifacts")}
           title="Artifacts"
@@ -508,6 +518,7 @@ function TaskDetailTabBar(props: {
         <button
           role="tab"
           aria-selected={props.activeTab === "notifications"}
+          aria-label="Notifications"
           className={`tab-btn ${props.activeTab === "notifications" ? "active" : ""}`}
           onClick={() => props.onTabChange("notifications")}
           title="Notifications"
@@ -519,6 +530,7 @@ function TaskDetailTabBar(props: {
           <button
             role="tab"
             aria-selected={props.activeTab === "shells"}
+            aria-label={`Shells (${props.persistentShellCount})`}
             className={`tab-btn ${props.activeTab === "shells" ? "active" : ""}`}
             onClick={() => props.onTabChange("shells")}
             title={`${props.persistentShellCount} shells created`}
@@ -532,6 +544,7 @@ function TaskDetailTabBar(props: {
           <button
             role="tab"
             aria-selected={props.activeTab === "debug"}
+            aria-label="Debug"
             className={`tab-btn debug-tab-btn ${props.activeTab === "debug" ? "active" : ""}`}
             onClick={() => props.onTabChange("debug")}
             title="Debug"

@@ -54,6 +54,8 @@
   --nav-active-bg: var(--surface-muted);
   --nav-active-text: var(--text);
   --surface-control: var(--surface-soft);
+  --hover-bg: color-mix(in srgb, var(--text) 8%, transparent);
+  --hover-bg-strong: color-mix(in srgb, var(--text) 13%, transparent);
   --border-subtle: color-mix(in srgb, var(--border) 62%, transparent);
   --shadow-md: var(--shadow-sm);
   --shadow-popover: var(--shadow-lg);

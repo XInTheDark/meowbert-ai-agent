@@ -468,4 +468,63 @@ describe("useChatToolsDropdownPlacement", () => {
       container.remove();
     }
   });
+
+  it("shifts bottom-end popovers right when the trigger sits near the left edge", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const parent = document.createElement("div");
+    parent.style.overflowX = "hidden";
+    vi.spyOn(parent, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      bottom: 800,
+      left: 20,
+      right: 520,
+      width: 500,
+      height: 800,
+      x: 20,
+      y: 0,
+      toJSON: () => {}
+    });
+    document.body.appendChild(parent);
+
+    const trigger = document.createElement("button");
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+      top: 50,
+      bottom: 80,
+      left: 30,
+      right: 60,
+      width: 30,
+      height: 30,
+      x: 30,
+      y: 50,
+      toJSON: () => {}
+    });
+    parent.appendChild(trigger);
+
+    let result!: ChatToolsDropdownPlacementResult;
+
+    try {
+      await act(async () => {
+        root.render(
+          <HookHarness
+            trigger={trigger}
+            options={{ isOpen: true, placement: "bottom-end" }}
+            onResult={(r) => {
+              result = r;
+            }}
+          />
+        );
+      });
+
+      // Trigger right is 60, default popoverWidth 300 -> projectedLeft = -240, minAllowedLeft = 28 -> shiftRight = 268px.
+      expect(result.popoverStyle?.left).toBe("auto");
+      expect(result.popoverStyle?.right).toBe("-268px");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      parent.remove();
+    }
+  });
 });

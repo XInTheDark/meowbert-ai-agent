@@ -33,6 +33,11 @@
   box-shadow: none;
 }
 
+[data-theme^="google"] .sidebar .sidebar-new-task-link:is(:hover, .active, .open) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 7%, var(--surface-muted));
+}
+
 /* GPT: the composer floats on the page with a light shadow. */
 [data-theme^="gpt"] .chat-input-box {
   background: var(--surface);

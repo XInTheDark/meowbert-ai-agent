@@ -12,20 +12,47 @@
   /* Top bar */
 
   .main-column.task-detail-route .chat-task-topbar {
-    padding: calc(env(safe-area-inset-top) + 0.2rem) max(0.5rem, env(safe-area-inset-right)) 0.35rem max(0.25rem, env(safe-area-inset-left));
+    padding: calc(env(safe-area-inset-top) + 0.25rem) max(0.6rem, env(safe-area-inset-right)) 0.45rem max(0.35rem, env(safe-area-inset-left));
     border: 0;
     border-bottom: 1px solid var(--border-subtle);
     border-radius: 0;
     background: var(--bg);
   }
 
+  .main-column.task-detail-route .chat-task-topbar.collapsed {
+    max-height: calc(env(safe-area-inset-top) + 4.5rem);
+    padding: calc(env(safe-area-inset-top) + 0.3rem) max(0.6rem, env(safe-area-inset-right)) 0.35rem max(0.6rem, env(safe-area-inset-left));
+    gap: 0;
+  }
+
   .chat-task-topbar :is(.task-topbar-mobile-nav-btn, .task-topbar-icon-btn, .task-topbar-controls .icon-btn-subtle) {
-    width: var(--control-xl);
-    height: var(--control-xl);
-    border-radius: var(--radius-lg);
+    width: var(--control-lg);
+    height: var(--control-lg);
+    border-radius: var(--radius-md);
     border-color: transparent;
     background: transparent;
+    color: var(--text-muted);
+  }
+
+  .chat-task-topbar :is(.task-topbar-mobile-nav-btn, .task-topbar-icon-btn, .task-topbar-controls .icon-btn-subtle):hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
     color: var(--text);
+  }
+
+  .chat-task-topbar-collapsed-bar .task-topbar-mobile-nav-btn {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+
+  .chat-task-topbar .task-topbar-primary-row {
+    flex-wrap: nowrap;
+    column-gap: 0.4rem;
+  }
+
+  .chat-task-topbar .task-topbar-summary {
+    flex: 1 1 0%;
+    min-width: 0;
   }
 
   .task-topbar-title-row {
@@ -45,12 +72,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-lg);
+    font-size: var(--fs-md);
     font-weight: 600;
   }
 
   .task-topbar-controls {
-    gap: 0;
+    gap: 0.1rem;
   }
 
   /* Segmented tabs */
@@ -60,19 +87,38 @@
     border: 0;
     background: transparent;
     padding: 0.15rem 0 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chat-task-topbar .task-tab-row::-webkit-scrollbar {
+    display: none;
   }
 
   .chat-task-topbar .task-tab-row-main {
     flex: 1 1 auto;
+    width: 100%;
     gap: 0.25rem;
   }
 
   .chat-task-topbar .task-tab-row .tab-btn {
     flex: 1 1 0;
-    height: var(--control-xl);
-    min-height: var(--control-xl);
+    height: 2.125rem;
+    min-height: 2.125rem;
     justify-content: center;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
+  }
+
+  @media (pointer: coarse) {
+    .chat-task-topbar :is(.task-topbar-mobile-nav-btn, .task-topbar-icon-btn, .task-topbar-controls .icon-btn-subtle) {
+      width: var(--control-xl);
+      height: var(--control-xl);
+    }
+
+    .chat-task-topbar .task-tab-row .tab-btn {
+      height: var(--control-xl);
+      min-height: var(--control-xl);
+    }
   }
 
   /* Messages */

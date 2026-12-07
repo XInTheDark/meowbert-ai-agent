@@ -3,6 +3,7 @@ import { Check, Settings2 } from "lucide-react";
 import { hasCustomTaskAssistantMessageDisplayPreferences } from "../../../task/taskPagePreferences";
 import type { TaskAssistantMessageDisplayPreferences } from "../../../lib/types";
 import { MenuSheet } from "../../../components/mobile/MenuSheet";
+import { useChatToolsDropdownPlacement } from "../../../components/tasks/useChatToolsDropdownPlacement";
 
 interface TaskDetailDisplaySettingsDropdownProps {
   newMessageOrganizationEnabled?: boolean;
@@ -61,6 +62,11 @@ export function TaskDetailDisplaySettingsDropdown(props: TaskDetailDisplaySettin
   const menuRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const hasCustomPreferences = hasCustomTaskAssistantMessageDisplayPreferences(value);
+  const { popoverRef, popoverStyle, popoverClassName } = useChatToolsDropdownPlacement({
+    triggerRef: menuRef,
+    isOpen,
+    placement: "bottom-end"
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -97,10 +103,11 @@ export function TaskDetailDisplaySettingsDropdown(props: TaskDetailDisplaySettin
       {isOpen ? (
         <MenuSheet label="Message display settings" onClose={() => setIsOpen(false)}>
           <div
-            className="chat-tools-popover task-detail-display-settings-popover"
+            ref={popoverRef}
+            className={`chat-tools-popover task-detail-display-settings-popover ${popoverClassName}`}
             role="menu"
             aria-label="Message display settings"
-            style={{ top: "calc(100% + 0.35rem)", bottom: "auto", left: "auto", right: 0 }}
+            style={popoverStyle}
           >
             <div className="chat-tools-popover-scroll">
               {getDisplaySettingsSections(value, props.newMessageOrganizationEnabled === true).map((section) => (

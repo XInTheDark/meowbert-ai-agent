@@ -85,7 +85,7 @@
 
 .searchable-popover-list button:hover:not(:disabled),
 .searchable-popover-list button.active {
-  background: var(--surface-soft);
+  background: var(--hover-bg);
 }
 
 .searchable-popover-icon {
@@ -194,7 +194,7 @@
 
 .picker-dialog-row:hover,
 .picker-dialog-row:focus-within {
-  background: var(--surface-soft);
+  background: var(--hover-bg);
 }
 
 .picker-dialog-row-main {
@@ -306,7 +306,7 @@
 }
 
 .environment-file-picker-header .legal-close:hover {
-  background: var(--surface-soft);
+  background: var(--hover-bg);
   color: var(--text);
 }
 

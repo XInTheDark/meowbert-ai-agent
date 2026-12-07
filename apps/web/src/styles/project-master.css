@@ -304,7 +304,7 @@ body.is-resizing-split iframe {
 
 .project-task-pane .explorer-row.task-folder-row:is(:hover, .menu-open),
 .project-task-pane .explorer-row.task-item:is(:hover, .menu-open) {
-  background: var(--surface-soft);
+  background: var(--hover-bg);
 }
 
 .project-task-pane .explorer-row.task-item.is-active,

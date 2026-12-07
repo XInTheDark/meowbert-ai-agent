@@ -72,8 +72,8 @@
 }
 
 .btn.ghost:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--brand) 18%, var(--border));
-  background: color-mix(in srgb, var(--surface-muted) 74%, var(--surface));
+  border-color: var(--border);
+  background: var(--hover-bg);
 }
 
 .btn.ghost.active {
@@ -97,7 +97,7 @@
 }
 
 .icon-btn:hover {
-  background: var(--surface-muted);
+  background: var(--hover-bg);
 }
 
 .task-fork-dialog-footer .btn {
@@ -261,7 +261,7 @@
 }
 
 .topbar-dropdown-submenu summary:hover {
-  background: var(--surface-muted);
+  background: var(--hover-bg);
 }
 
 .topbar-dropdown-submenu-chevron {
@@ -280,7 +280,7 @@
 }
 
 .topbar-dropdown-menu button:hover:not(:disabled) {
-  background: var(--surface-muted);
+  background: var(--hover-bg);
 }
 
 .topbar-dropdown-menu button:disabled {
@@ -399,7 +399,7 @@
 }
 
 .icon-btn-subtle:hover:not(:disabled) {
-  background: var(--surface-soft);
+  background: var(--hover-bg);
   color: var(--text);
 }
 
@@ -413,14 +413,18 @@
   color: var(--brand-strong);
 }
 
-.btn.ghost:hover:not(:disabled),
+.icon-btn-subtle.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 25%, transparent);
+  color: var(--brand-strong);
+}
+
 .btn.ghost.active {
   background: var(--surface-muted);
   border-color: var(--border);
 }
 
 .tab-btn:hover {
-  background: var(--surface-soft);
+  background: var(--hover-bg);
   color: var(--text);
 }
 

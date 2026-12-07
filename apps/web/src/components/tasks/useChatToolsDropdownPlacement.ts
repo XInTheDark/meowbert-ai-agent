@@ -123,6 +123,21 @@ function computePlacementStyle(
   if (isEndAligned) {
     nextStyle.left = "auto";
     nextStyle.right = 0;
+
+    if (triggerRect.width > 0) {
+      const popoverWidth = popover?.offsetWidth || 300;
+      const minAllowedLeft = bounds.left + 8;
+      const maxAllowedRight = bounds.right - 8;
+      const projectedLeft = triggerRect.right - popoverWidth;
+      if (projectedLeft < minAllowedLeft) {
+        const maxShift = Math.max(0, maxAllowedRight - triggerRect.right);
+        const shiftRight = Math.min(minAllowedLeft - projectedLeft, maxShift);
+        if (shiftRight > 0) {
+          nextStyle.right = `${-shiftRight}px`;
+        }
+      }
+    }
+
     return { style: nextStyle, direction };
   }
 
