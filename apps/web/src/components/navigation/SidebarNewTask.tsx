@@ -17,7 +17,7 @@ export function SidebarNewTask(props: {
   }
   return (
     <SidebarMenu label="New Task" triggerClassName="sidebar-new-task-link"
-      trigger={<><Plus size={18} /><span>New Task</span></>}>
+      trigger={<><Plus size={16} /><span>New Task</span></>}>
       {(close) => (
         <>
           <div className="sidebar-menu-header"><strong>Choose a project</strong></div>

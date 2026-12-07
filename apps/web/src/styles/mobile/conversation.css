@@ -57,7 +57,8 @@
 
   .chat-task-topbar .task-tab-row {
     width: 100%;
-    border-bottom: 0;
+    border: 0;
+    background: transparent;
     padding: 0.15rem 0 0;
   }
 
@@ -68,6 +69,7 @@
 
   .chat-task-topbar .task-tab-row .tab-btn {
     flex: 1 1 0;
+    height: var(--control-xl);
     min-height: var(--control-xl);
     justify-content: center;
     border-radius: var(--radius-lg);

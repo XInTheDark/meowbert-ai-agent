@@ -5,9 +5,11 @@ import type { NavItem } from "./SidebarNavItem";
 
 export function useSidebarNavigation() {
   const { user, environments, activeWorkspaceId, activeEnvironmentId, api } = useWorkspaceApp();
-  const recentEnvironments = [...environments].sort((a, b) =>
-    Number(b.id === activeEnvironmentId) - Number(a.id === activeEnvironmentId)
-  ).slice(0, 6);
+  const recentEnvironments = [...environments]
+    .filter((env) => env.status !== "archived")
+    .sort((a, b) => Number(b.id === activeEnvironmentId) - Number(a.id === activeEnvironmentId))
+    .slice(0, 6);
+
   function prefetchSidebarProject(projectId: string): void {
     const project = environments.find((item) => item.id === projectId);
     if (project) prefetchProject(api, activeWorkspaceId, project);
@@ -19,18 +21,26 @@ export function useSidebarNavigation() {
     { to: `/app/${activeWorkspaceId}/notifications`, icon: Bell, label: "Notifications" }
   ];
 
-  // Workspace and account destinations live in the account menu so the sidebar stays about work.
-  const workspaceMenuItems: NavItem[] = [
-    { to: `/app/${activeWorkspaceId}/settings`, icon: Settings, label: "Workspace Settings" },
+  // Workspace-scoped destinations stay in the sidebar under Workspace, never buried in the personal account menu.
+  const workspaceManageItems: NavItem[] = [
+    { to: `/app/${activeWorkspaceId}/memory`, icon: Brain, label: "Memory" },
     { to: `/app/${activeWorkspaceId}/connectors`, icon: Cable, label: "Connectors" },
-    { to: `/app/${activeWorkspaceId}/memory`, icon: Brain, label: "Memory" }
+    { to: `/app/${activeWorkspaceId}/settings`, icon: Settings, label: "Workspace Settings" }
   ];
+  if (user?.is_super_admin) {
+    workspaceManageItems.push({ to: `/app/${activeWorkspaceId}/admin`, icon: Shield, label: "Admin Panel" });
+  }
+
+  // Personal account destinations only.
   const accountMenuItems: NavItem[] = [
     { to: `/app/${activeWorkspaceId}/subscription`, icon: Wallet, label: "Subscription" }
   ];
-  if (user?.is_super_admin) {
-    accountMenuItems.push({ to: `/app/${activeWorkspaceId}/admin`, icon: Shield, label: "Admin Panel" });
-  }
 
-  return { recentEnvironments, prefetchProject: prefetchSidebarProject, workspaceNavItems, workspaceMenuItems, accountMenuItems };
+  return {
+    recentEnvironments,
+    prefetchProject: prefetchSidebarProject,
+    workspaceNavItems,
+    workspaceManageItems,
+    accountMenuItems
+  };
 }

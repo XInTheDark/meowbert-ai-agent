@@ -1041,9 +1041,11 @@
   padding: 0.34rem 0.5rem;
 }
 
-.files-path-input:focus {
-  outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
-  outline-offset: 1px;
+.files-path-input:is(:focus, :focus-visible) {
+  outline: none;
+  border-color: var(--brand);
+  background: var(--surface);
+  box-shadow: var(--focus-ring);
 }
 
 .files-scope-select {
@@ -1078,9 +1080,11 @@
   color: var(--text);
 }
 
-.files-scope-select:focus {
-  outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
-  outline-offset: 1px;
+.files-scope-select:is(:focus, :focus-visible) {
+  outline: none;
+  border-color: var(--brand);
+  background: var(--surface);
+  box-shadow: var(--focus-ring);
 }
 
 .files-path-scroll {

@@ -1,4 +1,4 @@
-import { ChevronDown, Check, Plus, Search, Settings } from "lucide-react";
+import { ChevronsUpDown, Check, Plus, Search, Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace } from "../../lib/types";
 import { WorkspaceIcon } from "../workspaceIcon/WorkspaceIcon";
@@ -88,7 +88,7 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
           <strong>{activeWorkspace?.name ?? "Workspace"}</strong>
           <span>{activeWorkspace?.role ?? "member"}</span>
         </span>
-        <ChevronDown size={15} aria-hidden="true" />
+        <ChevronsUpDown size={14} className="workspace-switcher-chevron" aria-hidden="true" />
       </button>
 
       {open ? (

@@ -20,7 +20,6 @@ export const THEME_FAMILIES: ThemeFamily[] = [
   { id: "meowbert", label: "Meowbert", group: "Everyday", description: "Quiet neutrals for all-day work.", light: "light", dark: "dark" },
   { id: "google", label: "Google", group: "Everyday", description: "Material tones and rounded controls.", light: "google-classic", dark: "google-dark" },
   { id: "midnight", label: "Midnight", group: "Comfort", description: "True black with a warm accent for night.", dark: "midnight" },
-  { id: "contrast", label: "High contrast", group: "Comfort", description: "Strong text and solid edges.", light: "contrast-light", dark: "contrast-dark" },
   { id: "reader", label: "Reader", group: "Comfort", description: "Serif text for long reports.", light: "reader-light", dark: "reader-dark" },
   { id: "viber", label: "Viber", group: "Code", description: "Terminal look for coding sessions.", dark: "viber" },
   { id: "github", label: "GitHub", group: "Code", description: "Familiar GitHub colors.", light: "github-light", dark: "github-dark" },

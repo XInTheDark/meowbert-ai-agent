@@ -4,8 +4,8 @@
 .section-card {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--surface) 97%, transparent);
-  box-shadow: 0 12px 24px color-mix(in srgb, var(--bg) 10%, transparent);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .section-card {

@@ -184,20 +184,30 @@ describe("Sidebar", () => {
     expect(panel?.querySelector('[data-testid="theme-switch"]')).not.toBeNull();
   });
 
-  it("moves workspace and billing destinations from the sidebar into the account menu", () => {
+  it("keeps workspace destinations in the sidebar and personal account actions in the account menu", () => {
     renderSidebar();
     const sidebarLinks = Array.from(container.querySelectorAll(".sidebar .nav-link")).map((node) => node.getAttribute("href"));
-    for (const path of ["settings", "connectors", "memory", "subscription"]) {
-      expect(sidebarLinks).not.toContain(`/app/ws1/${path}`);
-    }
+    expect(sidebarLinks).toEqual(expect.arrayContaining([
+      "/app/ws1/projects",
+      "/app/ws1/search",
+      "/app/ws1/notifications",
+      "/app/ws1/memory",
+      "/app/ws1/connectors",
+      "/app/ws1/settings"
+    ]));
+    expect(sidebarLinks).not.toContain("/app/ws1/subscription");
+    expect(sidebarLinks).not.toContain("/app/ws1/admin");
 
     clickByLabel("Ada Lovelace");
     const panel = document.querySelector(".sidebar-menu-panel");
     const menuLinks = Array.from(panel?.querySelectorAll("a") ?? []).map((node) => node.getAttribute("href"));
     expect(menuLinks).toEqual(expect.arrayContaining([
-      "/app/ws1/settings", "/app/ws1/connectors", "/app/ws1/memory", "/app/ws1/subscription", "/app/ws1/preferences"
+      "/app/ws1/subscription",
+      "/app/ws1/preferences"
     ]));
-    expect(menuLinks).not.toContain("/app/ws1/admin");
+    for (const workspacePath of ["settings", "connectors", "memory", "admin"]) {
+      expect(menuLinks).not.toContain(`/app/ws1/${workspacePath}`);
+    }
   });
 
   it("exposes help resources in the help menu", () => {

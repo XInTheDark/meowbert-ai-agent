@@ -92,7 +92,7 @@ export function TaskDetailDisplaySettingsDropdown(props: TaskDetailDisplaySettin
         aria-haspopup="menu"
         aria-expanded={isOpen}
       >
-        <Settings2 size={18} />
+        <Settings2 size={16} />
       </button>
       {isOpen ? (
         <MenuSheet label="Message display settings" onClose={() => setIsOpen(false)}>

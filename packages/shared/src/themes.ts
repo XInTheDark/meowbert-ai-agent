@@ -5,8 +5,6 @@ export const THEME_MODE_VALUES = [
   "google-classic",
   "google-dark",
   "midnight",
-  "contrast-light",
-  "contrast-dark",
   "reader-light",
   "reader-dark",
   "viber",
@@ -35,6 +33,8 @@ export type ThemeMode = (typeof THEME_MODE_VALUES)[number];
 
 /** Canonical replacements for saved preferences from retired themes. */
 export const LEGACY_THEME_MODES: Readonly<Record<string, ThemeMode>> = {
+  "contrast-light": "light",
+  "contrast-dark": "dark",
   "openai-pride": "dark",
   "usa": "dark",
   "index-light": "reader-light",

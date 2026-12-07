@@ -75,12 +75,10 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: var(--font-ui);
+  font-feature-settings: "cv02", "cv03", "cv04", "kern";
   font-size: 1rem;
   line-height: 1.5;
   color: var(--text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
 }
 
 ::selection {
@@ -133,6 +131,11 @@ select:focus-visible {
   background: var(--surface);
   border-color: var(--brand);
   box-shadow: var(--focus-ring);
+}
+
+:is(button, a, summary, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 h1,

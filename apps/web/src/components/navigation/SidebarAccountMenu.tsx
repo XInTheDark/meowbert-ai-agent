@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Cable, Keyboard, LogOut, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Cable, ChevronsUpDown, Keyboard, LogOut, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { ThemeMode, UserProfile } from "../../lib/types";
 import { SidebarMenu } from "./SidebarMenu";
@@ -11,7 +11,6 @@ interface SidebarAccountMenuProps {
   activeWorkspaceId: string | null;
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
-  workspaceMenuItems: NavItem[];
   accountMenuItems: NavItem[];
   capabilities: PlatformCapabilities;
   activeServerProfile: ServerProfile | null;
@@ -58,6 +57,7 @@ export function SidebarAccountMenu(props: SidebarAccountMenuProps) {
             <strong>{name}</strong>
             <span className="muted-text">{user?.email}</span>
           </span>
+          <ChevronsUpDown size={14} className="sidebar-account-chevron" aria-hidden="true" />
         </>
       }
     >
@@ -77,20 +77,18 @@ export function SidebarAccountMenu(props: SidebarAccountMenuProps) {
               <ThemeSwitch themeMode={props.themeMode} setThemeMode={props.setThemeMode} />
             </div>
 
-            <div className="sidebar-menu-group" role="group" aria-label="Workspace">
-              {props.workspaceMenuItems.map((item) => (
-                <MenuLink key={item.to} to={item.to} icon={item.icon} label={item.label} onSelect={select} />
-              ))}
-            </div>
-
             <div className="sidebar-menu-group" role="group" aria-label="Account">
               <MenuLink to={`/app/${props.activeWorkspaceId}/preferences`} icon={SlidersHorizontal} label="Preferences" onSelect={select} />
               {props.accountMenuItems.map((item) => (
                 <MenuLink key={item.to} to={item.to} icon={item.icon} label={item.label} onSelect={select} />
               ))}
               {capabilities.supportsServerProfiles ? (
-                <MenuLink to="/servers" icon={Cable} onSelect={select}
-                  label={activeServerProfile ? `Server: ${activeServerProfile.label}` : "Choose Server"} />
+                <MenuLink
+                  to="/servers"
+                  icon={Cable}
+                  onSelect={select}
+                  label={activeServerProfile ? `Server: ${activeServerProfile.label}` : "Choose Server"}
+                />
               ) : null}
               {capabilities.isDesktop ? (
                 <MenuLink to="/desktop/preferences" icon={Keyboard} label="Desktop Preferences" onSelect={select} />

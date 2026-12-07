@@ -1307,16 +1307,18 @@
 
 .task-topbar-summary {
   min-width: 0;
-  flex: 1;
-  display: grid;
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
   gap: 0.4rem;
 }
 
 .task-topbar-title-row {
   min-width: 0;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 0.32rem;
+  gap: 0.4rem;
   flex-wrap: wrap;
 }
 
@@ -1368,9 +1370,9 @@
 .task-topbar-mobile-nav-btn:hover:not(:disabled),
 .task-topbar-icon-btn:hover:not(:disabled),
 .task-topbar-toggle-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: none;
   border-color: color-mix(in srgb, var(--border) 70%, var(--brand) 30%);
-  background: color-mix(in srgb, var(--surface-soft) 82%, var(--brand) 18%);
+  background: var(--surface-soft);
   color: var(--text);
 }
 
@@ -3285,20 +3287,38 @@ a.citation-pill:hover {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.4rem 0.5rem;
+  padding: 0.4rem 0.55rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-soft);
   color: var(--text-muted);
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.chat-tools-search:focus-within {
+  border-color: var(--brand);
+  background: var(--surface);
+  box-shadow: var(--focus-ring);
 }
 
 .chat-tools-search-input {
   flex: 1;
   min-width: 0;
   border: none;
+  border-radius: 0;
+  padding: 0;
   background: transparent;
+  box-shadow: none;
   color: var(--text);
   font-size: var(--fs-sm);
+  outline: none;
+}
+
+.chat-tools-search-input:is(:hover, :focus, :focus-visible) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   outline: none;
 }
 
@@ -3534,20 +3554,36 @@ a.citation-pill:hover {
 
 .send-btn-group {
   display: inline-flex;
+  align-items: stretch;
   flex-shrink: 0;
 }
 
+.send-btn-group-split {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.send-btn-group-split > .send-btn {
+  border-radius: 0;
+}
+
 .send-btn-group-split > .send-btn:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  width: 2.125rem;
+  padding-left: 0.1rem;
+  border-radius: 0;
 }
 
 .send-btn-group-split > .send-btn-menu {
-  width: 1.25rem;
-  min-width: 1.25rem;
-  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+  width: 1.45rem;
+  min-width: 1.45rem;
+  padding-right: 0.1rem;
+  border-left: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 0;
+}
+
+.send-btn-group-split > .send-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
 }
 
 .send-btn {
@@ -4296,8 +4332,10 @@ a.citation-pill:hover {
 
 .chat-input-box .chat-textarea,
 .chat-input-box .chat-textarea:hover,
-.chat-input-box .chat-textarea:focus {
+.chat-input-box .chat-textarea:focus,
+.chat-input-box .chat-textarea:focus-visible {
   border: 0;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
   outline: none;

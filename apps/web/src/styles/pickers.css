@@ -31,17 +31,34 @@
 .searchable-popover-search {
   padding: 0.55rem 0.75rem;
   border-bottom: 1px solid var(--border-subtle);
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.searchable-popover-search:focus-within {
+  border-bottom-color: var(--brand);
+  background: color-mix(in srgb, var(--surface-soft) 55%, transparent);
 }
 
 :is(.searchable-popover-search, .picker-dialog-search, .picker-filter) input {
   flex: 1;
   min-width: 0;
   border: 0;
+  border-radius: 0;
+  padding: 0;
   outline: none;
   background: transparent;
+  box-shadow: none;
   color: var(--text);
   font: inherit;
   font-size: var(--fs-base);
+}
+
+:is(.searchable-popover-search, .picker-dialog-search, .picker-filter) input:is(:hover, :focus, :focus-visible) {
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 .searchable-popover-list {
@@ -153,7 +170,9 @@
 
 .picker-dialog-search:focus-within,
 .picker-filter:focus-within {
-  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  border-color: var(--brand);
+  background: var(--surface);
+  box-shadow: var(--focus-ring);
 }
 
 .picker-dialog-list {

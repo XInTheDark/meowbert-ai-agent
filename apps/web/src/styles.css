@@ -4894,11 +4894,9 @@ a.managed-task-card:hover {
 }
 
 .task-message-outline-close-btn:hover {
-  transform: translateY(-1px);
-  background: color-mix(in srgb, var(--surface-soft) 78%, transparent);
+  background: var(--surface-soft);
   color: var(--text);
-  border-color: color-mix(in srgb, var(--border) 44%, var(--brand) 56%);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--bg) 16%, transparent);
+  border-color: var(--border);
 }
 
 .task-message-outline-list {
@@ -5177,10 +5175,9 @@ a.managed-task-card:hover {
 }
 
 .task-search-panel-close-btn:hover {
-  transform: translateY(-1px);
-  background: color-mix(in srgb, var(--surface-soft) 78%, transparent);
+  background: var(--surface-soft);
   color: var(--text);
-  border-color: color-mix(in srgb, var(--border) 44%, var(--brand) 56%);
+  border-color: var(--border);
 }
 
 .task-search-panel-input-row {
@@ -5203,9 +5200,11 @@ a.managed-task-card:hover {
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.task-search-panel-input:focus {
-  border-color: color-mix(in srgb, var(--border) 40%, var(--brand) 60%);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 18%, transparent);
+.task-search-panel-input:is(:focus, :focus-visible) {
+  border-color: var(--brand);
+  background: var(--surface);
+  box-shadow: var(--focus-ring);
+  outline: none;
 }
 
 .task-search-panel-input::placeholder {
@@ -5974,10 +5973,21 @@ a.managed-task-card:hover {
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--border);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font-size: var(--fs-lg);
   padding: 1rem 1.05rem;
+  outline: none;
+  box-shadow: none;
+}
+
+.command-palette-input:is(:hover, :focus, :focus-visible) {
+  border: 0;
+  border-bottom: 1px solid var(--brand);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   outline: none;
 }
 
@@ -6200,11 +6210,6 @@ a.managed-task-card:hover {
     min-height: 3.35rem;
     font-size: var(--fs-md);
   }
-}
-
-:is(input, textarea, select, button, a):focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 /* Footer popover triggers (account, help) */

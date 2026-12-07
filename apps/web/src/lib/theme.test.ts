@@ -40,7 +40,7 @@ describe("theme lineup", () => {
   });
 
   it("no longer accepts retired themes", () => {
-    for (const retired of ["usa", "openai-pride", "index-light", "tide-dark", "signal-light"]) {
+    for (const retired of ["usa", "openai-pride", "index-light", "tide-dark", "signal-light", "contrast-light", "contrast-dark"]) {
       expect(isThemeMode(retired)).toBe(false);
       expect(themesCss).not.toContain(`"${retired}"`);
     }

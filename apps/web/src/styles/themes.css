@@ -60,13 +60,13 @@
 [data-theme="google-classic"],
 [data-theme="google-dark"] {
   --font-ui: "Google Sans Variable", Roboto, Arial, sans-serif;
-  --font-content: var(--font-ui);
-  --font-heading: var(--font-ui);
-  --radius-xs: 0.375rem;
+  --font-content: "Google Sans Variable", Roboto, Arial, sans-serif;
+  --font-heading: "Google Sans Variable", Roboto, Arial, sans-serif;
+  --radius-xs: 0.25rem;
   --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
 }
 
 [data-theme="google-classic"] {
@@ -135,54 +135,6 @@
   --shadow-sm: none;
   --shadow-md: 0 0 0 1px #262626;
   --shadow-lg: 0 0 0 1px #2a2a2a, 0 18px 48px rgb(0 0 0 / 80%);
-}
-
-/* High contrast: AAA text, solid edges, strong focus rings, no soft shadows. */
-[data-theme="contrast-light"],
-[data-theme="contrast-dark"] {
-  --shadow-sm: none;
-  --shadow-md: 0 0 0 1px var(--border);
-  --shadow-lg: 0 0 0 2px var(--border);
-  --focus-ring: 0 0 0 3px var(--brand);
-  --border-subtle: var(--border);
-}
-
-[data-theme="contrast-light"] {
-  color-scheme: light;
-  --bg: #ffffff;
-  --bg-soft: #ffffff;
-  --surface: #ffffff;
-  --surface-soft: #f0f0f0;
-  --surface-muted: #dcdcdc;
-  --border: #1a1a1a;
-  --text: #000000;
-  --text-muted: #333333;
-  --brand: #0037b3;
-  --brand-strong: #002a8a;
-  --danger: #a00000;
-  --warning: #6b4500;
-  --success: #005a1f;
-  --button-text: #ffffff;
-  --primary: #000000;
-  --on-primary: #ffffff;
-}
-
-[data-theme="contrast-dark"] {
-  color-scheme: dark;
-  --bg: #000000;
-  --bg-soft: #000000;
-  --surface: #000000;
-  --surface-soft: #141414;
-  --surface-muted: #2a2a2a;
-  --border: #e6e6e6;
-  --text: #ffffff;
-  --text-muted: #e0e0e0;
-  --brand: #ffd60a;
-  --brand-strong: #ffe45c;
-  --danger: #ff8a80;
-  --warning: #ffb347;
-  --success: #69f0ae;
-  --button-text: #000000;
 }
 
 /* Reader: paper tones, serif reading text and a calmer, slightly roomier layout for long output. */

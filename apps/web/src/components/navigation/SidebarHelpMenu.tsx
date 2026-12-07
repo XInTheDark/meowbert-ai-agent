@@ -50,12 +50,8 @@ export function SidebarHelpMenu({
       label="Help and resources"
       triggerClassName="sidebar-help-trigger"
       hasUnread={hasHelpUnread}
-      trigger={
-        <>
-          <CircleQuestionMark size={16} />
-          <span>Help</span>
-        </>
-      }
+      align="end"
+      trigger={<CircleQuestionMark size={16} aria-hidden="true" />}
     >
       {(close) => (
         <>

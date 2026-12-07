@@ -34,7 +34,7 @@ export function SidebarNavItem({
       onPointerEnter={item.onPrefetch}
       onFocus={item.onPrefetch}
     >
-      <Icon size={18} />
+      <Icon size={16} />
       <span>{item.label}</span>
     </NavLink>
   );

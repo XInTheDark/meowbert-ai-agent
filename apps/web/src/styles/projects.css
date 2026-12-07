@@ -813,7 +813,9 @@
   min-width: 0;
   width: 100%;
   border: none;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
   padding: 0.55rem 0;
   color: var(--text);
 }
@@ -821,6 +823,7 @@
 .workbench-search input:is(:hover, :focus, :focus-visible) {
   outline: none;
   border: none;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
 }

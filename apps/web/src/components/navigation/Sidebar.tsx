@@ -29,7 +29,13 @@ export function Sidebar({ themeMode, setThemeMode, onLogout, mobileOpen, onMobil
     activeEnvironmentId
   } = useWorkspaceApp();
 
-  const { recentEnvironments, prefetchProject, workspaceNavItems, workspaceMenuItems, accountMenuItems } = useSidebarNavigation();
+  const {
+    recentEnvironments,
+    prefetchProject,
+    workspaceNavItems,
+    workspaceManageItems,
+    accountMenuItems
+  } = useSidebarNavigation();
   const sidebarClassName = ["sidebar", pinned ? "" : "floating", peeking ? "peek" : "", mobileOpen ? "mobile-open" : ""]
     .filter(Boolean).join(" ");
 
@@ -71,19 +77,29 @@ export function Sidebar({ themeMode, setThemeMode, onLogout, mobileOpen, onMobil
           />
         </div>
 
-        <SidebarNewTask projectId={activeEnvironmentId} workspaceId={activeWorkspaceId} projects={environments}
-          onNavigate={onMobileClose} />
+        <SidebarNewTask
+          projectId={activeEnvironmentId}
+          workspaceId={activeWorkspaceId}
+          projects={environments}
+          onNavigate={onMobileClose}
+        />
 
         <SidebarWorkspaceNav
           workspaceNavItems={workspaceNavItems}
+          workspaceManageItems={workspaceManageItems}
           recentEnvironments={recentEnvironments}
           activeWorkspaceId={activeWorkspaceId}
           prefetchProject={prefetchProject}
           onMobileClose={onMobileClose}
         />
 
-        <SidebarFooter themeMode={themeMode} setThemeMode={setThemeMode} onLogout={onLogout}
-          workspaceMenuItems={workspaceMenuItems} accountMenuItems={accountMenuItems} onMobileClose={onMobileClose} />
+        <SidebarFooter
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onLogout={onLogout}
+          accountMenuItems={accountMenuItems}
+          onMobileClose={onMobileClose}
+        />
       </aside>
     </>
   );

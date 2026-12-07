@@ -16,12 +16,11 @@ interface SidebarFooterProps {
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
   onLogout: () => void;
-  workspaceMenuItems: NavItem[];
   accountMenuItems: NavItem[];
   onMobileClose: () => void;
 }
 
-export function SidebarFooter({ themeMode, setThemeMode, onLogout, workspaceMenuItems, accountMenuItems, onMobileClose }: SidebarFooterProps) {
+export function SidebarFooter({ themeMode, setThemeMode, onLogout, accountMenuItems, onMobileClose }: SidebarFooterProps) {
   const [hasUnseen, setHasUnseen] = useState(() => hasUnseenChangelog());
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -57,7 +56,6 @@ export function SidebarFooter({ themeMode, setThemeMode, onLogout, workspaceMenu
           activeWorkspaceId={activeWorkspaceId}
           themeMode={themeMode}
           setThemeMode={setThemeMode}
-          workspaceMenuItems={workspaceMenuItems}
           accountMenuItems={accountMenuItems}
           capabilities={capabilities}
           activeServerProfile={activeServerProfile}
