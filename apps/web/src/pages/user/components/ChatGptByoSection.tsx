@@ -38,16 +38,16 @@ export function ChatGptByoSection(props: ChatGptByoSectionProps) {
 
   if (!isConnected) {
     return (
-      <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)", display: "grid", gap: "0.75rem", padding: "1rem" }}>
+      <div className="info-panel byo-panel">
         <div>
           <strong>Sign in with ChatGPT</strong>
-          <p className="muted-text" style={{ margin: "0.25rem 0 0", fontSize: "0.9rem" }}>
-            Connect your personal ChatGPT Plus, Pro, or Team subscription using OpenAI OAuth to power tasks without an API key.
+          <p className="muted-text byo-panel-desc">
+            Connect your ChatGPT Plus, Pro, or Team subscription via OAuth.
           </p>
         </div>
         <div>
           <button className="btn primary" type="button" onClick={props.onOpenAuthModal} disabled={props.disabled}>
-            <Sparkles size={16} />
+            <Sparkles size={15} />
             <span>Sign in with ChatGPT</span>
           </button>
         </div>
@@ -56,15 +56,15 @@ export function ChatGptByoSection(props: ChatGptByoSectionProps) {
   }
 
   return (
-    <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)", display: "grid", gap: "0.75rem", padding: "1rem" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+    <div className="info-panel byo-panel">
+      <div className="byo-panel-head">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-            <CheckCircle2 size={16} color="var(--accent, #10a37f)" />
+          <div className="byo-status-row">
+            <CheckCircle2 size={15} color="var(--success)" />
             <strong>ChatGPT Connected</strong>
           </div>
-          <p className="muted-text" style={{ margin: "0.2rem 0 0", fontSize: "0.85rem" }}>
-            Account: {props.chatgpt?.email || props.chatgpt?.accountId || "Authorized"}
+          <p className="muted-text byo-panel-desc">
+            {props.chatgpt?.email || props.chatgpt?.accountId || "Authorized"}
           </p>
         </div>
         <button className="btn ghost danger" type="button" onClick={() => void props.onDisconnect()} disabled={props.disabled} title="Disconnect account">
@@ -73,8 +73,8 @@ export function ChatGptByoSection(props: ChatGptByoSectionProps) {
         </button>
       </div>
 
-      <div style={{ display: "grid", gap: "0.5rem" }}>
-        <label style={{ fontSize: "0.9rem", display: "grid", gap: "0.3rem" }}>
+      <div className="byo-model-row">
+        <label className="byo-model-field">
           Force default model
           <input
             type="text"
@@ -84,12 +84,9 @@ export function ChatGptByoSection(props: ChatGptByoSectionProps) {
             disabled={props.disabled || updatingModel}
           />
         </label>
-        <p className="muted-text" style={{ margin: 0, fontSize: "0.8rem" }}>
-          Leave blank to use the model selected for each task.
-        </p>
         <div>
           <button className="btn ghost" type="button" onClick={() => void handleForceDefaultModelSave()} disabled={props.disabled || updatingModel}>
-            {updatingModel ? "Saving..." : "Save"}
+            {updatingModel ? "Saving…" : "Save"}
           </button>
         </div>
       </div>
@@ -97,7 +94,7 @@ export function ChatGptByoSection(props: ChatGptByoSectionProps) {
       {!props.isCurrentProvider ? (
         <div>
           <button className="btn primary" type="button" onClick={() => void props.onEnable()} disabled={props.disabled}>
-            Use ChatGPT as Active BYO Provider
+            Activate ChatGPT
           </button>
         </div>
       ) : null}

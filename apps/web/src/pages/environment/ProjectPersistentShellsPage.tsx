@@ -25,7 +25,6 @@ export function ProjectPersistentShellsPage() {
     <section className="workbench-page">
       <PersistentShellsPanel
         title="Background shells"
-        description="Read-only live output from active project shell sessions."
         items={shells.items}
         isLoading={shells.isLoading}
         error={shells.error}

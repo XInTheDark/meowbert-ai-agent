@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
+import { Check, Copy } from "lucide-react";
 import type { LiveEvent } from "../../../lib/types";
 import { InlineProgressBar } from "../../../components/InlineProgressBar";
 import { badgeClass, formatRelative } from "../../../lib/utils";
@@ -225,23 +226,26 @@ export function TaskDetailEventsPane(props: TaskDetailEventsPaneProps) {
 
   return (
     <div className="page-content task-tab-pane events-pane" ref={props.eventsFeedRef} onScroll={props.onScroll}>
-      <div className="events-pane-toolbar">
-        <button
-          type="button"
-          className={`btn ghost icon-btn events-copy-btn ${copyState === "copied" ? "active" : ""}`}
-          onClick={() => void handleCopyEvents()}
-          disabled={props.events.length === 0}
-          title={copyTitle}
-          aria-label={copyTitle}
-        >
-          {copyState === "copied" ? "✓" : "⧉"}
-        </button>
-      </div>
-      <div className="event-list">
-        {props.isBootstrapping ? <InlineProgressBar pin="top" /> : null}
-        {props.events.map((event) => <TaskDetailEventRow key={event.id} event={event} />)}
-        {props.isPageLoading ? <InlineProgressBar pin="top" /> : null}
-        {props.events.length === 0 && !props.isBootstrapping ? <p className="empty-hint">No events captured.</p> : null}
+      <div className="task-tab-pane-inner">
+        <div className="task-tab-pane-header">
+          <h2>Events</h2>
+          <button
+            type="button"
+            className={`btn ghost icon-btn events-copy-btn ${copyState === "copied" ? "active" : ""}`}
+            onClick={() => void handleCopyEvents()}
+            disabled={props.events.length === 0}
+            title={copyTitle}
+            aria-label={copyTitle}
+          >
+            {copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}
+          </button>
+        </div>
+        <div className="event-list">
+          {props.isBootstrapping ? <InlineProgressBar pin="top" /> : null}
+          {props.events.map((event) => <TaskDetailEventRow key={event.id} event={event} />)}
+          {props.isPageLoading ? <InlineProgressBar pin="top" /> : null}
+          {props.events.length === 0 && !props.isBootstrapping ? <p className="empty-hint">No events captured.</p> : null}
+        </div>
       </div>
     </div>
   );

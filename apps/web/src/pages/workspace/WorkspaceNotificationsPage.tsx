@@ -42,7 +42,7 @@ export function WorkspaceNotificationsPage() {
 
   if (!activeWorkspaceId) {
     return (
-      <section className="page-content">
+      <section className="page-content settings-page">
         <article className="section-card empty-card">
           <h3>Workspace unavailable</h3>
           <p>Select a workspace to view notifications.</p>
@@ -52,53 +52,51 @@ export function WorkspaceNotificationsPage() {
   }
 
   return (
-    <section className="page-content">
+    <section className="page-content settings-page">
       <article className="section-card">
         <div className="section-head" data-onboarding-id="notifications-header">
-          <div>
-            <h3>Notifications</h3>
-            <p className="muted-text">All task notifications across this workspace.</p>
-          </div>
+          <h3>Notifications</h3>
           <button
             type="button"
-            className="btn ghost"
+            className="btn ghost icon-btn"
             onClick={feed.refresh}
             disabled={feed.isLoading}
+            title="Refresh"
+            aria-label="Refresh notifications"
           >
-            <RefreshCw size={16} />
-            Refresh
+            <RefreshCw size={15} />
           </button>
         </div>
 
-        <div style={{ marginTop: "0.9rem", display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+        <div className="notifications-toolbar">
           <button
             type="button"
             className="btn ghost"
             onClick={() => setIsOptionsOpen((current) => !current)}
           >
-            <SlidersHorizontal size={16} />
-            Notification options
-            {isOptionsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            <SlidersHorizontal size={15} />
+            Options
+            {isOptionsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
-          <span className="muted-text" style={{ fontSize: "0.84rem" }}>
+          <span className="muted-text notifications-count">
             {unreadCount} unread
           </span>
-          <label className="muted-text" style={{ display: "inline-flex", gap: "0.45rem", alignItems: "center", fontSize: "0.84rem" }}>
+          <label className="muted-text notifications-toggle-label">
             <input type="checkbox" checked={showRead} onChange={(event) => setShowRead(event.target.checked)} />
             Show read
           </label>
           {unreadCount > 0 ? (
             <button type="button" className="btn ghost" onClick={readState.markAllUnreadRead}>
-              Mark all unread as read
+              Mark all read
             </button>
           ) : null}
         </div>
 
         {isOptionsOpen ? <NotificationOptionsPanel preferences={preferences} isDesktop={capabilities.isDesktop} /> : null}
 
-        {feed.loadError ? <p className="error-text" style={{ marginTop: "0.8rem" }}>{feed.loadError}</p> : null}
+        {feed.loadError ? <p className="error-text notifications-error">{feed.loadError}</p> : null}
 
-        <div className="event-list" style={{ marginTop: "0.9rem" }}>
+        <div className="event-list notifications-feed">
           {feed.isLoading ? <InlineProgressBar pin="top" /> : null}
           {!feed.isLoading && feed.notifications.length === 0 ? <p className="empty-hint">No notifications yet.</p> : null}
           {!feed.isLoading && feed.notifications.length > 0 && visibleNotifications.length === 0 ? (

@@ -341,7 +341,7 @@ export function ConnectorSettingsTab(props: ConnectorSettingsTabProps) {
               <article
                 key={event.id}
                 style={{
-                  border: "1px solid var(--border-muted)",
+                  border: "1px solid var(--border-subtle)",
                   borderRadius: "0.5rem",
                   padding: "0.65rem 0.75rem",
                   background: "var(--surface)"

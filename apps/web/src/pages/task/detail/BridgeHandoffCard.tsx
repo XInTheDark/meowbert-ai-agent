@@ -103,7 +103,7 @@ export function BridgeHandoffCard(props: { taskId: string }) {
         padding: "0.65rem 0.85rem",
         borderRadius: "10px",
         border: "1px solid var(--border)",
-        background: "var(--surface-elevated, var(--surface))",
+        background: "var(--surface)",
         display: "flex",
         flexDirection: "column",
         gap: "0.5rem",

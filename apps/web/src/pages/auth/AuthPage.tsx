@@ -48,7 +48,7 @@ export function AuthPage(props: { onToken: (token: string) => void; setFlash: (f
         </Link>
         <h1>Your AI agent.<br />Any task.</h1>
         <ul className="auth-features">
-          <li><Monitor size={15} /><span>Its own computer — runs real shell commands and code</span></li>
+          <li><Monitor size={15} /><span>Its own sandboxed shell for commands and code</span></li>
           <li><Plug size={15} /><span>Connects to Telegram, Discord, and more</span></li>
           <li><MessageSquare size={15} /><span>Full visibility into every step it takes</span></li>
         </ul>
@@ -62,14 +62,16 @@ export function AuthPage(props: { onToken: (token: string) => void; setFlash: (f
         <h2>{authScreenTitle(screen)}</h2>
         <p>{authScreenSubtitle(screen, authScreen.registrationStatus)}</p>
         {capabilities.supportsServerProfiles ? (
-          <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)", marginBottom: "1rem" }}>
+          <div className="info-panel auth-server-panel">
             <strong>Server</strong>
-            <p className="muted-text" style={{ margin: "0.35rem 0 0" }}>
+            <p className="muted-text">
               {activeServerProfile ? `${activeServerProfile.label} (${activeServerProfile.baseUrl})` : "Choose a desktop server profile."}
             </p>
-            <button className="btn ghost" type="button" style={{ marginTop: "0.75rem" }} onClick={() => navigate("/servers")}>
-              Server Profiles
-            </button>
+            <div>
+              <button className="btn ghost" type="button" onClick={() => navigate("/servers")}>
+                Server Profiles
+              </button>
+            </div>
           </div>
         ) : null}
         <AuthScreenForm

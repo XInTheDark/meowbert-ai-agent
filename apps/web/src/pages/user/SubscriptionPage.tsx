@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { InlineProgressBar } from "../../components/InlineProgressBar";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { ChatGptDeviceAuthModal } from "./components/ChatGptDeviceAuthModal";
 import { ChatGptByoSection } from "./components/ChatGptByoSection";
@@ -107,8 +108,6 @@ export function SubscriptionPage() {
 
   useEffect(() => { void loadSummary(); }, []);
 
-  const activePlans = useMemo(() => (summary?.plans ?? []).filter((plan) => plan.isActive), [summary?.plans]);
-
   async function saveCustomByo(event: FormEvent): Promise<void> {
     event.preventDefault();
     setSaving(true);
@@ -198,9 +197,12 @@ export function SubscriptionPage() {
 
   if (loading) {
     return (
-      <section className="page-content">
-        <article className="section-card empty-card">
-          <h3>Loading subscription details...</h3>
+      <section className="page-content settings-page">
+        <article className="section-card">
+          <div className="section-head">
+            <h3>Subscription</h3>
+          </div>
+          <InlineProgressBar pin="top" />
         </article>
       </section>
     );
@@ -208,7 +210,7 @@ export function SubscriptionPage() {
 
   if (!summary) {
     return (
-      <section className="page-content">
+      <section className="page-content settings-page">
         <article className="section-card empty-card">
           <h3>Subscription unavailable</h3>
           <p>{error ?? "Unable to load subscription details."}</p>
@@ -221,84 +223,76 @@ export function SubscriptionPage() {
   const isCustomApiActive = summary.byo.enabled && summary.byo.provider === "openai_compatible";
 
   return (
-    <section className="page-content">
+    <section className="page-content settings-page">
       <article className="section-card">
         <div className="section-head">
-          <div>
-            <h3>Subscription & Providers</h3>
-            <p className="muted-text">Track quota usage and manage your BYO (Bring Your Own) provider settings.</p>
-          </div>
+          <h3>Subscription</h3>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.75rem", marginTop: "1rem" }}>
-          <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)" }}>
-            <strong>Current mode</strong>
-            <p className="muted-text" style={{ margin: "0.4rem 0 0" }}>{ACCESS_MODE_LABELS[summary.mode]}</p>
+        <div className="subscription-summary-grid">
+          <div className="subscription-stat-card">
+            <span className="subscription-stat-label">Access mode</span>
+            <strong className="subscription-stat-value">{ACCESS_MODE_LABELS[summary.mode]}</strong>
           </div>
           {summary.usage.limits.length > 0 ? summary.usage.limits.map((limit) => (
             <div key={limit.durationDays} className="subscription-usage-limit-card">
-              <strong>{limit.durationDays} day usage limit</strong>
+              <span className="subscription-stat-label">{limit.durationDays}-day usage limit</span>
               <p className="subscription-usage-limit-percent">
                 {limit.percentRemaining}% <span>remaining</span>
               </p>
               <div className="subscription-usage-limit-meter" aria-hidden="true">
                 <span style={{ width: `${limit.percentRemaining}%` }} />
               </div>
-              <p className="muted-text" style={{ margin: "0.2rem 0 0" }}>{formatResetTime(limit.resetAtUtc)}</p>
+              <p className="muted-text subscription-stat-sub">{formatResetTime(limit.resetAtUtc)}</p>
             </div>
           )) : (
-            <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)" }}>
-              <strong>Usage limits</strong>
-              <p className="muted-text" style={{ margin: "0.4rem 0 0" }}>No active token limit</p>
+            <div className="subscription-stat-card">
+              <span className="subscription-stat-label">Usage limits</span>
+              <strong className="subscription-stat-value">No active limit</strong>
             </div>
           )}
-          <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)" }}>
-            <strong>Messages</strong>
+          <div className="subscription-stat-card">
+            <span className="subscription-stat-label">Messages</span>
             {summary.usage.freeMessageLimit === null ? (
-              <p className="muted-text" style={{ margin: "0.4rem 0 0" }}>Unlimited</p>
+              <strong className="subscription-stat-value">Unlimited</strong>
             ) : (
               <>
-                <p className="muted-text" style={{ margin: "0.4rem 0 0" }}>
+                <strong className="subscription-stat-value">
                   {summary.usage.freeMessagesUsed} / {summary.usage.freeMessageLimit}
-                </p>
-                <p className="muted-text" style={{ margin: "0.2rem 0 0" }}>Remaining: {summary.usage.freeMessagesRemaining}</p>
+                </strong>
+                <p className="muted-text subscription-stat-sub">{summary.usage.freeMessagesRemaining} remaining</p>
               </>
             )}
           </div>
         </div>
 
-        <div className="stack-form" style={{ marginTop: "1rem" }}>
-          <strong>Assigned plans</strong>
+        <div className="subscription-section">
+          <h4 className="subscription-section-title">Assigned plans</h4>
           {summary.plans.length > 0 ? (
-            <div style={{ display: "grid", gap: "0.5rem" }}>
+            <div className="subscription-plan-list">
               {summary.plans.map((plan) => (
-                <div key={plan.id} style={{ border: "1px solid var(--border)", borderRadius: "8px", padding: "0.75rem" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                <div key={plan.id} className="subscription-plan-card">
+                  <div className="subscription-plan-head">
                     <strong>{plan.name}</strong>
-                    <span className="muted-text">{plan.isActive ? "Active" : "Inactive"}</span>
+                    <span className={`badge ${plan.isActive ? "good" : "muted"}`}>{plan.isActive ? "Active" : "Inactive"}</span>
                   </div>
-                  <p className="muted-text" style={{ margin: "0.3rem 0 0" }}>
+                  <p className="muted-text subscription-plan-meta">
                     {(plan.usageLimits.length > 0 ? plan.usageLimits : [{ weightedTokens: plan.monthlyTokenQuota, durationDays: 30 }])
-                      .map((limit) => `${limit.durationDays} day limit`)
-                      .join(", ")}
+                      .map((limit) => `${limit.durationDays}-day limit`)
+                      .join(" · ")}
                   </p>
-                  {plan.notes ? <p className="muted-text" style={{ margin: "0.25rem 0 0" }}>{plan.notes}</p> : null}
+                  {plan.notes ? <p className="muted-text subscription-plan-meta">{plan.notes}</p> : null}
                 </div>
               ))}
             </div>
           ) : (
             <p className="muted-text">No subscription plans assigned.</p>
           )}
-          {activePlans.length === 0 ? (
-            <p className="muted-text" style={{ marginTop: "0.2rem" }}>
-              Free-message quota is used when you have no active plans and BYO is disabled.
-            </p>
-          ) : null}
         </div>
 
-        <div style={{ marginTop: "1.5rem", display: "grid", gap: "1rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong>Bring your own provider (BYO)</strong>
+        <div className="subscription-section">
+          <div className="subscription-section-head">
+            <h4 className="subscription-section-title">Bring your own provider</h4>
             {summary.byo.enabled ? (
               <button className="btn ghost danger" type="button" onClick={() => void handleToggleByo(false)} disabled={saving}>
                 Disable BYO
@@ -306,20 +300,20 @@ export function SubscriptionPage() {
             ) : null}
           </div>
 
-          <div style={{ display: "flex", gap: "0.5rem", borderBottom: "1px solid var(--border)", paddingBottom: "0.5rem" }}>
+          <div className="tab-row">
             <button
-              className={`btn ${activeTab === "chatgpt" ? "primary" : "ghost"}`}
+              className={`tab-btn ${activeTab === "chatgpt" ? "active" : ""}`}
               type="button"
               onClick={() => setActiveTab("chatgpt")}
             >
-              Sign in with ChatGPT {isChatGptActive ? " (Active)" : ""}
+              ChatGPT{isChatGptActive ? " (Active)" : ""}
             </button>
             <button
-              className={`btn ${activeTab === "custom" ? "primary" : "ghost"}`}
+              className={`tab-btn ${activeTab === "custom" ? "active" : ""}`}
               type="button"
               onClick={() => setActiveTab("custom")}
             >
-              Custom API Key {isCustomApiActive ? " (Active)" : ""}
+              Custom API Key{isCustomApiActive ? " (Active)" : ""}
             </button>
           </div>
 

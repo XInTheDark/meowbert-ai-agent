@@ -868,7 +868,7 @@
 .context-usage-meter {
   height: 0.28rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface) 70%, #000);
+  background: var(--surface-muted);
   overflow: hidden;
 }
 
@@ -1667,15 +1667,15 @@
 }
 
 .chat-bubble.user .bubble-content {
-  background: var(--surface-control);
+  background: var(--surface-soft);
   color: var(--text);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
-  border-bottom-right-radius: 0.35rem;
-  padding: 0.75rem 1.15rem;
+  border-bottom-right-radius: var(--radius-xs);
+  padding: 0.72rem 1.05rem;
   font-size: var(--fs-md);
   line-height: 1.55;
-  box-shadow: var(--shadow-md);
+  box-shadow: none;
 }
 
 .chat-bubble.assistant .bubble-content {
@@ -3416,8 +3416,9 @@ a.citation-pill:hover {
 }
 
 .model-slider-current {
-  color: var(--text-primary);
+  color: var(--text);
   font-size: var(--fs-md);
+  font-weight: 550;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -3429,7 +3430,7 @@ a.citation-pill:hover {
   border-radius: var(--radius-pill);
   background: linear-gradient(
     to right,
-    #3569ba 0 calc(1rem + (100% - 2rem) * var(--model-slider-position)),
+    var(--brand) 0 calc(1rem + (100% - 2rem) * var(--model-slider-position)),
     var(--surface-muted) calc(1rem + (100% - 2rem) * var(--model-slider-position)) 100%
   );
 }
@@ -3528,7 +3529,7 @@ a.citation-pill:hover {
 }
 
 .chat-tools-link:hover {
-  color: var(--text-primary);
+  color: var(--text);
   background: var(--surface-soft);
 }
 
@@ -3722,6 +3723,19 @@ a.citation-pill:hover {
   width: 100%;
   margin: 1rem 0;
   font-size: var(--fs-base);
+}
+
+.markdown-content th,
+.markdown-content td {
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.markdown-content th {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-soft);
 }
 
 .markdown-content .katex-display {
@@ -4611,11 +4625,7 @@ a.citation-pill:hover {
   }
 }
 
-/* Compact task navigation keeps the header focused on the conversation. */
-.task-tab-row { background: transparent; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; padding: 0; box-shadow: none; }
-.task-tab-row-main { gap: .2rem; }
-.task-tab-row .tab-btn { border-radius: var(--radius-sm); background: transparent; box-shadow: none; padding: .42rem .65rem; min-height: var(--control-md); }
-.task-tab-row .tab-btn.active { background: var(--surface-soft); }
+/* Compact task navigation rules live in task-topbar.css. */
 
 .chat-bubble.activity-notices {
   width: 100%;

@@ -281,10 +281,7 @@ export function ProjectSettingsPage() {
     <section className="page-content settings-page">
       <article className="section-card">
         <div className="section-head">
-          <div>
-            <h3>Project Settings</h3>
-            <p className="muted-text">These override the workspace settings for this project.</p>
-          </div>
+          <h3>Project Settings</h3>
           <div className="row-actions">
             <button className="btn ghost" onClick={() => navigate(`/app/${activeWorkspaceId}/settings`)}>
               Workspace Settings
@@ -410,8 +407,7 @@ export function ProjectSettingsPage() {
           {activeTab === "json" ? (
             <label>
               <strong>Advanced JSON</strong>
-              <p className="hint-text">Edit the raw project payload directly.</p>
-              <textarea value={payloadDraft} onChange={(event) => setPayloadDraft(event.target.value)} rows={20} spellCheck={false} style={{ fontFamily: "var(--font-mono, monospace)" }} />
+              <textarea value={payloadDraft} onChange={(event) => setPayloadDraft(event.target.value)} rows={20} spellCheck={false} className="mono-input" />
             </label>
           ) : null}
 

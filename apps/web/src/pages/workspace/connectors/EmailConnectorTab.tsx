@@ -84,7 +84,7 @@ export function EmailConnectorTab(props: EmailConnectorTabProps) {
         </span>
       </div>
 
-      <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)" }}>
+      <div className="info-panel">
         <strong>Inbound status</strong>
         <p className="hint-text" style={{ margin: "0.35rem 0 0" }}>
           {emailAdminReady

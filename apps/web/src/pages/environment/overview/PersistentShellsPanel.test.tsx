@@ -60,7 +60,7 @@ describe("PersistentShellsPanel", () => {
     });
 
     expect(container.querySelectorAll(".persistent-shell-terminate-btn")).toHaveLength(1);
-    expect(container.textContent).toContain("Terminate all shells");
+    expect(container.textContent).toContain("Terminate all");
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".persistent-shell-terminate-btn")?.click();

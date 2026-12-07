@@ -3,6 +3,7 @@ import { normalizeWorkspaceFileHost } from "@meowbert/shared/workspace-file-host
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { InlineProgressBar } from "../../components/InlineProgressBar";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { badgeClass, formatDateTime } from "../../lib/utils";
 import { MemoryRecordsSection } from "./memory-records/MemoryRecordsSection";
@@ -85,16 +86,27 @@ export function WorkspaceMemoryPage() {
   }, [activeWorkspaceId, api, load, selectedProjectId, setFlash]);
 
   if (loading) {
-    return <section className="page-content"><article className="section-card"><p className="muted-text">Loading Memory…</p></article></section>;
+    return (
+      <section className="page-content settings-page">
+        <article className="section-card">
+          <div className="section-head">
+            <h3>Memory</h3>
+          </div>
+          <InlineProgressBar pin="top" />
+        </article>
+      </section>
+    );
   }
 
   if (!data?.enabled) {
     return (
-      <section className="page-content">
-        <article className="section-card stack-form" style={{ maxWidth: "52rem" }}>
-          <div>
-            <h3>Memory</h3>
-            <p className="muted-text">Enable Workspace Memory in Workspace Settings to keep durable workspace and Project notes.</p>
+      <section className="page-content settings-page">
+        <article className="section-card stack-form">
+          <div className="section-head">
+            <div>
+              <h3>Memory</h3>
+              <p className="muted-text">Workspace Memory is disabled. Enable it in Workspace Settings to store durable notes and records.</p>
+            </div>
           </div>
           <div className="row-actions">
             <button className="btn primary" type="button" onClick={() => navigate(`/app/${activeWorkspaceId}/settings`)}>Open Workspace Settings</button>
@@ -105,19 +117,16 @@ export function WorkspaceMemoryPage() {
   }
 
   return (
-    <section className="page-content">
+    <section className="page-content settings-page">
       <article className="section-card stack-form">
         <div className="section-head">
-          <div>
-            <h3>Memory</h3>
-            <p className="muted-text">Records and notes that every task in this workspace can use, with more for a selected Project.</p>
-          </div>
+          <h3>Memory</h3>
           <div className="row-actions">
             <button className="btn ghost" type="button" onClick={() => navigate(`/app/${activeWorkspaceId}/files?path=.memory`)}>
-              <FolderOpen size={16} /> Open in Files
+              <FolderOpen size={15} /> Open in Files
             </button>
             {features.memorySynthesis ? <button className="btn primary" type="button" disabled={!selectedProjectId || refreshing} onClick={() => void queueRefresh()}>
-              <RefreshCw size={16} /> {refreshing ? "Queueing…" : "Refresh memory"}
+              <RefreshCw size={15} /> {refreshing ? "Queueing…" : "Refresh memory"}
             </button> : null}
           </div>
         </div>
@@ -151,8 +160,8 @@ export function WorkspaceMemoryPage() {
 
 function MemoryFileSection(props: { title: string; file: MemoryFile | null; emptyText?: string }) {
   return (
-    <section className="stack-form" style={{ gap: "0.7rem" }}>
-      <h4 style={{ margin: 0 }}>{props.title}</h4>
+    <section className="memory-section-block">
+      <h4>{props.title}</h4>
       {props.file ? <pre className="memory-file-preview">{props.file.content}</pre> : <p className="muted-text">{props.emptyText ?? "Memory is unavailable."}</p>}
     </section>
   );
@@ -165,12 +174,9 @@ function RecentSynthesisRuns(props: {
   onOpenTask: (path: string) => void;
 }) {
   return (
-    <section className="stack-form" style={{ gap: "0.7rem" }}>
-      <div>
-        <h4 style={{ margin: 0 }}>Recent synthesizer runs</h4>
-        <p className="hint-text" style={{ margin: "0.2rem 0 0" }}>Memory refresh tasks for this Project.</p>
-      </div>
-      {props.runs.length === 0 ? <p className="muted-text">No Memory refreshes have run for this Project yet.</p> : (
+    <section className="memory-section-block">
+      <h4>Recent refreshes</h4>
+      {props.runs.length === 0 ? <p className="muted-text">No refreshes for this project yet.</p> : (
         <div className="table-container">
           <div className="table-list">
             {props.runs.map((run) => (

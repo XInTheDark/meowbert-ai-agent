@@ -13,10 +13,7 @@ export function WorkspaceConnectorsPage() {
     <section className="page-content settings-page">
       <article className="section-card">
         <div className="section-head" data-onboarding-id="connectors-header">
-          <div>
-            <h3>Workspace Connectors</h3>
-            <p className="muted-text">Manage external integrations for this workspace.</p>
-          </div>
+          <h3>Connectors</h3>
         </div>
 
         <div className="tab-row connectors-tab-row" style={{ marginTop: "1rem" }}>

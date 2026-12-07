@@ -831,7 +831,12 @@
   align-self: stretch;
   gap: 1.25rem;
   overflow-x: auto;
+  scrollbar-width: none;
   min-width: 0;
+}
+
+.project-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .project-tab {

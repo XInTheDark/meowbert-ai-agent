@@ -56,31 +56,23 @@ export function AnnouncementsPage(props: AnnouncementsPageProps) {
         </div>
       </header>
 
-      <section style={{ maxWidth: "720px", margin: "0 auto", padding: "2rem 1.5rem 4rem" }}>
-        <h1 style={{ marginBottom: "2rem" }}>Announcements</h1>
+      <section className="public-doc-container">
+        <h1 className="public-doc-title">Announcements</h1>
         {isLoading ? (
-          <p className="muted-text">Loading...</p>
+          <p className="muted-text">Loading…</p>
         ) : announcements.length === 0 ? (
           <p className="muted-text">No announcements yet.</p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+          <div className="announcement-list">
             {announcements.map((a) => (
-              <article
-                key={a.id}
-                style={{
-                  padding: "1.25rem 1.5rem",
-                  borderRadius: "8px",
-                  border: "1px solid var(--border)",
-                  background: "var(--surface-muted, #f8fafc)"
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", marginBottom: "0.5rem" }}>
-                  <h3 style={{ margin: 0 }}>{a.title}</h3>
-                  <span className="muted-text" style={{ fontSize: "0.8rem" }}>
+              <article key={a.id} className="announcement-card">
+                <div className="announcement-card-head">
+                  <h3>{a.title}</h3>
+                  <span className="muted-text announcement-card-date">
                     {new Date(a.created_at).toLocaleDateString()}
                   </span>
                 </div>
-                <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{a.body}</p>
+                <p className="announcement-card-body">{a.body}</p>
               </article>
             ))}
           </div>

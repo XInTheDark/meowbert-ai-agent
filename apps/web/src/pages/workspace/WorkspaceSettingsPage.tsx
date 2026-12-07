@@ -750,10 +750,7 @@ export function WorkspaceSettingsPage() {
     <section className="page-content settings-page">
       <article className="section-card">
         <div className="section-head">
-          <div>
-            <h3>Workspace Settings</h3>
-            <p className="muted-text">Defaults for every project in {activeWorkspace.name}.</p>
-          </div>
+          <h3>Workspace Settings</h3>
           <button className="btn ghost" onClick={() => navigate(`/app/${activeWorkspaceId}/projects`)}>
             Back to Workspace
           </button>

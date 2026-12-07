@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { InlineProgressBar } from "../../components/InlineProgressBar";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { AdminSettingsTabBar } from "./settings/AdminSettingsTabBar";
 import { AdminSettingsTabContent } from "./settings/AdminSettingsTabContent";
@@ -65,8 +66,11 @@ export function AdminSettingsPage() {
   if (isLoading) {
     return (
       <section className="page-content settings-page admin-page">
-        <article className="section-card empty-card">
-          <h3>Loading admin settings...</h3>
+        <article className="section-card">
+          <div className="section-head">
+            <h3>Admin Panel</h3>
+          </div>
+          <InlineProgressBar pin="top" />
         </article>
       </section>
     );
@@ -76,10 +80,7 @@ export function AdminSettingsPage() {
     <section className="page-content settings-page admin-page">
       <article className="section-card" style={{ minWidth: 0 }}>
         <div className="section-head">
-          <div>
-            <h3>Admin Panel</h3>
-            <p className="muted-text">Platform-level controls for user access, model behavior, quotas, and subscriptions.</p>
-          </div>
+          <h3>Admin Panel</h3>
         </div>
 
         <AdminSettingsTabBar

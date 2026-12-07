@@ -198,7 +198,7 @@ function MessageItemsPanel(props: { api: ApiClient; taskId: string }) {
       {items ? (
         <pre className="debug-json-preview">{JSON.stringify(items, null, 2)}</pre>
       ) : (
-        <p className="empty-hint">Fetch message items from the database when needed.</p>
+        <p className="empty-hint">No message items loaded.</p>
       )}
     </div>
   );
@@ -209,24 +209,29 @@ export function TaskDetailDebugPane(props: TaskDetailDebugPaneProps) {
 
   return (
     <div className="page-content task-tab-pane debug-pane">
-      <div className="debug-pane-tabs">
-        <button
-          type="button"
-          className={activeSubTab === "network" ? "active" : ""}
-          onClick={() => setActiveSubTab("network")}
-        >
-          Network
-        </button>
-        <button
-          type="button"
-          className={activeSubTab === "message-items" ? "active" : ""}
-          onClick={() => setActiveSubTab("message-items")}
-        >
-          Message items
-        </button>
+      <div className="task-tab-pane-inner">
+        <div className="task-tab-pane-header">
+          <h2>Debug</h2>
+        </div>
+        <div className="tab-row debug-pane-tabs">
+          <button
+            type="button"
+            className={`tab-btn ${activeSubTab === "network" ? "active" : ""}`}
+            onClick={() => setActiveSubTab("network")}
+          >
+            Network
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeSubTab === "message-items" ? "active" : ""}`}
+            onClick={() => setActiveSubTab("message-items")}
+          >
+            Message items
+          </button>
+        </div>
+        {activeSubTab === "network" ? <NetworkDebugPanel events={props.events} /> : null}
+        {activeSubTab === "message-items" ? <MessageItemsPanel api={props.api} taskId={props.taskId} /> : null}
       </div>
-      {activeSubTab === "network" ? <NetworkDebugPanel events={props.events} /> : null}
-      {activeSubTab === "message-items" ? <MessageItemsPanel api={props.api} taskId={props.taskId} /> : null}
     </div>
   );
 }

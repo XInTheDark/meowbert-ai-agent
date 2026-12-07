@@ -105,7 +105,7 @@ export function GitHubConnectorTab(props: GitHubConnectorTabProps) {
       />
 
       <form className="stack-form" onSubmit={onAppConfigSubmit}>
-        <div className="section-card" style={{ boxShadow: "none", background: "var(--surface-muted)" }}>
+        <div className="info-panel">
           <strong>GitHub App setup checklist</strong>
           <ol className="hint-text" style={{ margin: "0.45rem 0 0", paddingLeft: "1.2rem" }}>
             <li>Create a GitHub App in Developer Settings.</li>

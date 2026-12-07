@@ -616,17 +616,16 @@ function TaskSecondaryTabs({ model }: ModelProps) {
   }
   if (tab === "shells") {
     return (
-      <div className="page-content task-tab-pane">
+      <div className="page-content task-tab-pane task-shells-pane">
         <PersistentShellsPanel
-          title="Shells created by this task"
-          description="Read-only live output from persistent shell sessions created by this task."
+          title="Shells"
           items={model.persistentShells.items}
           isLoading={model.persistentShells.isLoading}
           error={model.persistentShells.error}
           onRefresh={model.persistentShells.refresh}
           onTerminate={model.persistentShells.terminateSession}
           onTerminateAll={model.persistentShells.terminateAll}
-          emptyMessage="This task has not created any shells."
+          emptyMessage="No shells for this task."
         />
       </div>
     );

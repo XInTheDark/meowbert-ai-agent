@@ -99,7 +99,7 @@ export function ChangelogPage({ themeMode, setThemeMode }: ChangelogPageProps) {
         </div>
       </header>
 
-      <section style={{ maxWidth: "720px", margin: "0 auto", padding: "2rem 1.5rem 4rem" }}>
+      <section className="public-doc-container">
         <div className="changelog-content">{renderMarkdown(rawChangelog)}</div>
       </section>
     </main>

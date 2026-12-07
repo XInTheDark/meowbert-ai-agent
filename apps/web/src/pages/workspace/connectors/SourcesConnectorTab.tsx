@@ -108,26 +108,26 @@ export function SourcesConnectorTab(props: SourcesConnectorTabProps) {
 
             <div className="stack-form" style={{ gap: "0.45rem", marginBottom: "0.9rem" }}>
               <div className="muted-text">
-                <strong style={{ color: "var(--text-primary)" }}>Status:</strong> {getWorkspaceSourceSetupLabel(source)}
+                <strong style={{ color: "var(--text)" }}>Status:</strong> {getWorkspaceSourceSetupLabel(source)}
               </div>
               {source.requiresWorkspaceConnection && source.connection.accountLabel ? (
                 <div className="muted-text">
-                  <strong style={{ color: "var(--text-primary)" }}>Account:</strong> {source.connection.accountLabel}
+                  <strong style={{ color: "var(--text)" }}>Account:</strong> {source.connection.accountLabel}
                 </div>
               ) : null}
               {source.requiresWorkspaceConnection && source.connection.connectedAt ? (
                 <div className="muted-text">
-                  <strong style={{ color: "var(--text-primary)" }}>Connected:</strong> {new Date(source.connection.connectedAt).toLocaleString()}
+                  <strong style={{ color: "var(--text)" }}>Connected:</strong> {new Date(source.connection.connectedAt).toLocaleString()}
                 </div>
               ) : null}
               {source.supportsLiveSync && source.requiresWorkspaceConnection ? (
                 <div className="muted-text">
-                  <strong style={{ color: "var(--text-primary)" }}>Write access:</strong> {!source.connection.connected ? "Not connected" : source.connection.canWrite ? "Enabled" : "Reconnect required"}
+                  <strong style={{ color: "var(--text)" }}>Write access:</strong> {!source.connection.connected ? "Not connected" : source.connection.canWrite ? "Enabled" : "Reconnect required"}
                 </div>
               ) : null}
               {!source.requiresWorkspaceConnection ? (
                 <div className="muted-text">
-                  <strong style={{ color: "var(--text-primary)" }}>Setup:</strong> No workspace connection required.
+                  <strong style={{ color: "var(--text)" }}>Setup:</strong> No workspace connection required.
                 </div>
               ) : null}
             </div>

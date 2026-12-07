@@ -101,7 +101,6 @@ export function TelegramConnectorTab(props: TelegramConnectorTabProps) {
           <option value="custom">Custom bot token</option>
           <option value="shared">Shared bot (platform-managed)</option>
         </select>
-        <span className="hint-text">Workspace owners can switch between custom and shared bot setup.</span>
       </label>
 
       {connectionMode === "custom" ? (

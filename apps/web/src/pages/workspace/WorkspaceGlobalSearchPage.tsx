@@ -212,8 +212,10 @@ export function WorkspaceGlobalSearchPage() {
   return (
     <section className="workbench-page">
       <article className="workbench-panel padded task-command-panel">
-        <div className="section-head" style={{ marginBottom: "1rem" }}>
-          <h3 style={{ margin: 0 }}>Search</h3>
+        <div className="project-command-header">
+          <div className="project-command-title">
+            <h2>Search</h2>
+          </div>
         </div>
 
         <div className="task-toolbar-shell">

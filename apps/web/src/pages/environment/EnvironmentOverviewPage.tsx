@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { InlineProgressBar } from "../../components/InlineProgressBar";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { useProjectTaskBrowser } from "./overview/useProjectTaskBrowser";
 import { useProjectPersistentShellSessions } from "./overview/useProjectPersistentShellSessions";
@@ -23,13 +24,8 @@ export function ProjectOverviewPage() {
   if (!project && (workspaceApp.isBootstrapping || workspaceApp.isEnvironmentsLoading)) {
     return (
       <section className="workbench-page">
-        <article className="workbench-panel padded">
-          <div className="project-command-header">
-            <div style={{ minWidth: 0 }}>
-              <h3 style={{ margin: "0 0 0.2rem 0" }}>Loading project...</h3>
-              <p className="muted-text" style={{ margin: 0 }}>Fetching project details.</p>
-            </div>
-          </div>
+        <article className="workbench-panel padded task-command-panel">
+          <InlineProgressBar pin="top" />
         </article>
       </section>
     );

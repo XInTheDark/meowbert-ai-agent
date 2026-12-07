@@ -72,7 +72,6 @@ describe("ProjectPersistentShellsPage", () => {
       "/api/projects/project-1/persistent-shell-sessions?includeOutput=true&outputTailLines=800"
     );
     expect(container.textContent).toContain("Background shells");
-    expect(container.textContent).toContain("Read-only live output");
     expect(container.textContent).toContain("npm run dev");
     expect(container.textContent).toContain("Listening on http://localhost:3000");
     expect(container.textContent).toContain("running");
