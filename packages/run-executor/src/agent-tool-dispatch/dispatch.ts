@@ -45,6 +45,7 @@ import type { ToolDispatchContext, ToolDispatchResult, ToolDispatchState } from 
 import { recordContextItems } from "../context-management-v2/window.js";
 import { getHighestCallNumber, getProviderCallId, isToolCallItem } from "../context-management-v2/call-numbers.js";
 import { trackRepeatedToolCall } from "./repeated-tool-calls.js";
+import { MAX_PARALLEL_TOP_LEVEL_TOOL_CALLS, partitionDispatchBatches, runWithBoundedConcurrency } from "./parallel.js";
 import { getErrorMessage } from "./utils.js";
 import { normalizeToolArgumentsText } from "./normalize-tool-arguments.js";
 import { FUNCTION_TOOL_ROUTES } from "./function-tool-routes.js";
@@ -329,17 +330,14 @@ async function runApplyPatchCustomCall(outputItem: ApplyPatchCustomToolCall, ctx
   await ctx.assertNotCancelled();
 }
 
-/** Runs a function tool call and records its result, plus a reminder when the model keeps repeating a call. */
-async function runFunctionCall(
+async function executeFunctionCall(
   outputItem: ResponseFunctionToolCall,
   ctx: ToolDispatchContext,
-  state: ToolDispatchState,
-  repeatedCallReminder: string | null
+  state: ToolDispatchState
 ): Promise<ToolCallResult> {
   await ctx.assertNotCancelled();
-  let result: ToolCallResult;
   try {
-    result = isCutOffFunctionCall(outputItem)
+    return isCutOffFunctionCall(outputItem)
       ? toolErrorResult(CUT_OFF_TOOL_CALL_ERROR)
       : await runRecordedToolCall(
         ctx,
@@ -347,8 +345,17 @@ async function runFunctionCall(
         () => dispatchFunctionToolCall(outputItem, ctx, state)
       );
   } catch (error) {
-    result = toolErrorResult(await reportUnhandledToolFailure(outputItem.name, outputItem.call_id, ctx, error));
+    return toolErrorResult(await reportUnhandledToolFailure(outputItem.name, outputItem.call_id, ctx, error));
   }
+}
+
+async function commitFunctionCallResult(
+  outputItem: ResponseFunctionToolCall,
+  result: ToolCallResult,
+  repeatedCallReminder: string | null,
+  ctx: ToolDispatchContext,
+  state: ToolDispatchState
+): Promise<ToolCallResult> {
   await recordInContext(ctx, recordFunctionCallResult(state, outputItem.call_id, outputItem.name, result));
   if (outputItem.name === SEND_MESSAGE_TOOL_NAME && state.pendingMidRunMessages?.length) {
     await ctx.publishMidRunMessages?.();
@@ -364,6 +371,46 @@ async function runFunctionCall(
   }
   await ctx.assertNotCancelled();
   return result;
+}
+
+/** Runs a function tool call and records its result, plus a reminder when the model keeps repeating a call. */
+async function runFunctionCall(
+  outputItem: ResponseFunctionToolCall,
+  ctx: ToolDispatchContext,
+  state: ToolDispatchState,
+  repeatedCallReminder: string | null
+): Promise<ToolCallResult> {
+  const result = await executeFunctionCall(outputItem, ctx, state);
+  return commitFunctionCallResult(outputItem, result, repeatedCallReminder, ctx, state);
+}
+
+function applyToolCallOutcome(outcome: ToolDispatchResult, result: ToolCallResult | undefined): void {
+  if (result?.finalResponse) outcome.finalResponse = result.finalResponse;
+  if (result?.waitRequest) outcome.waitRequest = result.waitRequest;
+  if (result?.stopRequest) outcome.stopRequest = result.stopRequest;
+  if (result?.workflowPause) outcome.workflowPause = result.workflowPause;
+}
+
+async function dispatchParallelBatch(
+  items: ResponseFunctionToolCall[],
+  ctx: ToolDispatchContext,
+  state: ToolDispatchState,
+  outcome: ToolDispatchResult
+): Promise<void> {
+  await ctx.assertNotCancelled();
+  const results = await runWithBoundedConcurrency(
+    items,
+    MAX_PARALLEL_TOP_LEVEL_TOOL_CALLS,
+    (item) => executeFunctionCall(item, ctx, state)
+  );
+  outcome.sawToolCall = true;
+  outcome.sawFunctionToolCall = true;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]!;
+    const repeatedCallReminder = trackRepeatedToolCall(state, item.name, item.arguments);
+    const result = await commitFunctionCallResult(item, results[index]!, repeatedCallReminder, ctx, state);
+    applyToolCallOutcome(outcome, result);
+  }
 }
 
 /** Answers one item of a model response: runs or rejects its tool call, or skips a non-call item. */
@@ -438,15 +485,16 @@ export async function dispatchResponseOutput(
   // response order in history for replay and prompt caching.
   const isSendMessage = (item: ResponseOutputItem) => isFunctionCallItem(item) && item.name === SEND_MESSAGE_TOOL_NAME;
   const dispatchItems = [...effectiveItems.filter(isSendMessage), ...effectiveItems.filter((item) => !isSendMessage(item))];
-  for (const outputItem of dispatchItems) {
+  for (const batch of partitionDispatchBatches(dispatchItems, ctx, state)) {
+    if (batch.kind === "parallel") {
+      await dispatchParallelBatch(batch.items, ctx, state, outcome);
+      continue;
+    }
     await ctx.assertNotCancelled();
-    const { kind, result } = await dispatchOutputItem(outputItem, ctx, state);
+    const { kind, result } = await dispatchOutputItem(batch.item, ctx, state);
     outcome.sawToolCall ||= kind !== "none";
     outcome.sawFunctionToolCall ||= kind === "function";
-    if (result?.finalResponse) outcome.finalResponse = result.finalResponse;
-    if (result?.waitRequest) outcome.waitRequest = result.waitRequest;
-    if (result?.stopRequest) outcome.stopRequest = result.stopRequest;
-    if (result?.workflowPause) outcome.workflowPause = result.workflowPause;
+    applyToolCallOutcome(outcome, result);
   }
 
   return outcome;

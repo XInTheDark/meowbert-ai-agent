@@ -1,4 +1,6 @@
+import path from "node:path";
 import type { ResponseFunctionToolCall, ResponseInputItem } from "openai/resources/responses/responses";
+import { SHELL_OUTPUT_DIRNAME, isOutputOverWindow, saveShellOutputFile, windowShellOutput } from "@meowbert/shared";
 import {
   RUN_SHELL_DEFAULT_OUTPUT_LIMIT_END_CHARS,
   RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS
@@ -16,6 +18,10 @@ import type { ToolDispatchContext, ToolDispatchState } from "../types.js";
 import { getErrorMessage, normalizeToolEventText } from "../utils.js";
 
 const SUMMARY_MAX_CHARS = 160;
+const EXEC_OUTPUT_WINDOW = {
+  head: RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS,
+  tail: RUN_SHELL_DEFAULT_OUTPUT_LIMIT_END_CHARS
+};
 
 // The summary is one line in the activity view; keep it that way whatever the model sends.
 function normalizeSummary(summary: string | null | undefined): string | null {
@@ -23,17 +29,53 @@ function normalizeSummary(summary: string | null | undefined): string | null {
   return line && line.length > SUMMARY_MAX_CHARS ? `${line.slice(0, SUMMARY_MAX_CHARS - 1)}…` : line;
 }
 
-function limitText(text: string): string {
-  const limit = RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS + RUN_SHELL_DEFAULT_OUTPUT_LIMIT_END_CHARS;
-  if (text.length <= limit) return text;
-  return `${text.slice(0, RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS)}\n...[truncated; full length: ${text.length} characters]\n${text.slice(-RUN_SHELL_DEFAULT_OUTPUT_LIMIT_END_CHARS)}`;
+// Output past the window is saved in task scratch so the agent can read the omitted middle.
+async function presentExecOutputText(input: {
+  ctx: ToolDispatchContext;
+  step: number;
+  kind: "logs" | "result";
+  extension: "txt" | "json";
+  text: string;
+}): Promise<string> {
+  if (!isOutputOverWindow(input.text.length, EXEC_OUTPUT_WINDOW)) {
+    return input.text;
+  }
+  const name = `${Date.now().toString(36)}-step${input.step}-exec-${input.kind}.${input.extension}`;
+  const savedTo = input.ctx.taskScratchDir
+    ? await saveShellOutputFile({
+        dir: path.join(input.ctx.taskScratchDir, SHELL_OUTPUT_DIRNAME),
+        name,
+        text: input.text
+      }).then(() => `$TASK_SCRATCH_DIR/${SHELL_OUTPUT_DIRNAME}/${name}`, () => null)
+    : null;
+  return windowShellOutput(input.text, input.text.length, EXEC_OUTPUT_WINDOW, savedTo);
 }
 
-function limitResult(result: unknown): unknown {
-  const serialized = JSON.stringify(result);
-  return serialized !== undefined && serialized.length > RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS + RUN_SHELL_DEFAULT_OUTPUT_LIMIT_END_CHARS
-    ? limitText(serialized)
-    : result;
+async function presentExecResult(input: {
+  ctx: ToolDispatchContext;
+  step: number;
+  result: unknown;
+}): Promise<unknown> {
+  if (typeof input.result === "string") {
+    return presentExecOutputText({
+      ctx: input.ctx,
+      step: input.step,
+      kind: "result",
+      extension: "txt",
+      text: input.result
+    });
+  }
+  const serialized = JSON.stringify(input.result);
+  if (serialized === undefined || !isOutputOverWindow(serialized.length, EXEC_OUTPUT_WINDOW)) {
+    return input.result;
+  }
+  return presentExecOutputText({
+    ctx: input.ctx,
+    step: input.step,
+    kind: "result",
+    extension: "json",
+    text: serialized
+  });
 }
 
 // Names the files behind shown images and PDFs, in the order they follow exec's output.
@@ -76,9 +118,25 @@ async function finishExecResult(input: {
   const errorText = input.script.error
     ? (savedFailure ? `${input.script.error}\n\n${savedFailure.note}` : input.script.error)
     : null;
+  const logs = input.script.logs
+    ? await presentExecOutputText({
+        ctx: input.ctx,
+        step: input.execution.step,
+        kind: "logs",
+        extension: "txt",
+        text: input.script.logs
+      })
+    : undefined;
+  const result = input.script.result !== undefined
+    ? await presentExecResult({
+        ctx: input.ctx,
+        step: input.execution.step,
+        result: input.script.result
+      })
+    : undefined;
   const output = {
-    ...(input.script.logs ? { logs: limitText(input.script.logs) } : {}),
-    ...(input.script.result !== undefined ? { result: limitResult(input.script.result) } : {}),
+    ...(logs !== undefined ? { logs } : {}),
+    ...(result !== undefined ? { result } : {}),
     tool_calls: input.toolCallCount,
     ...(input.shownFiles.length > 0 ? { shown_files: input.shownFiles } : {}),
     ...(savedFailure?.scriptPath ? { saved_script_path: savedFailure.scriptPath } : {}),
