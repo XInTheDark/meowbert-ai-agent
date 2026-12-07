@@ -29,10 +29,12 @@
 - Style: 2-space indentation, semicolons, and double quotes.
 - STRICT SRP RULE: every file must have exactly one reason to change. This is the highest-priority design rule and must not be violated.
 - File size is only a smell, not the rule. A file may be long if and only if it still cleanly has one reason to change. If a file starts handling multiple domains, flows, or UI sections, split it immediately.
-- Function/component length limits:
-  - Target max: 60 lines per function.
-  - Hard max: 120 lines per function.
-  - If a function or React component exceeds the hard max, split it into smaller helpers/hooks/components before continuing.
+- Function and component size:
+  - Target: 60 lines per function.
+  - Hard max: 120 lines of a function's own logic. Own logic leaves out blank and comment lines, JSX markup, and the bodies of nested callbacks, which are measured on their own. So a route-registration function is judged handler by handler, not as a whole.
+  - Flat declarative code may run longer: a lookup or route table, or a `switch` of independent simple cases. Put `// function-size: declarative <reason>` on the line above the function.
+  - Split a hook or component by flow once it owns several unrelated pieces of state, effects or async flows, whatever its line count. A hook made of many callbacks is still one hook, and the check below caps how many React hooks one function may call.
+  - `npm run check:function-size` enforces both limits in CI. Functions already over them are listed in `scripts/function-size-baseline.json`: they may shrink but not grow, and nothing new may be added. After splitting one, run `npm run check:function-size -- --update` to drop it from the baseline.
 - Do not hide SRP violations behind “utility” files, giant hooks, or giant config objects. The split must produce focused modules with clear ownership.
 - Keep route handlers in `apps/api/src/routes`, domain logic in `apps/api/src/services`.
 - React components use `PascalCase`; hooks/utilities use `camelCase`.

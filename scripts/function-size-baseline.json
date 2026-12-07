@@ -1,0 +1,144 @@
+{
+  "apps/api/src/routes/connectors/telegram.ts > telegramConnectorRoutes > fastify.post(\"/api/workspaces/:wsId/connectors/telegram\")": {
+    "ownLines": 176
+  },
+  "apps/api/src/services/admin/admin-settings.ts > updateAdminSettings": {
+    "ownLines": 152
+  },
+  "apps/api/src/services/admin/admin-users.ts > getUsers": {
+    "ownLines": 144
+  },
+  "apps/api/src/services/billing/subscriptions.ts > updateSubscriptionPlan": {
+    "ownLines": 126
+  },
+  "apps/api/src/services/connectors/discord/discord-shared.ts > processSharedDiscordMessage": {
+    "ownLines": 338
+  },
+  "apps/api/src/services/connectors/email/inbound-ingest.ts > processInboundEmailForWorkspace": {
+    "ownLines": 137
+  },
+  "apps/api/src/services/connectors/telegram/telegram-shared.ts > processSharedTelegramUpdate": {
+    "ownLines": 151
+  },
+  "apps/api/src/services/source-file-links/service.ts > createLiveSyncSourceAttachment": {
+    "ownLines": 180
+  },
+  "apps/api/src/services/source-file-links/status.ts > buildSourceFileLinkStatus": {
+    "ownLines": 131
+  },
+  "apps/api/src/services/sources/source-attachments.ts > attachWorkspaceSource": {
+    "ownLines": 125
+  },
+  "apps/api/src/services/tasks/task-threads.ts > createThreadTask > withTransaction": {
+    "ownLines": 143
+  },
+  "apps/desktop/src/main/computer.ts > performAction": {
+    "ownLines": 210
+  },
+  "apps/desktop/src/main/index.ts > computerUsePopupHtml": {
+    "ownLines": 161
+  },
+  "apps/web/src/components/modals/EnvironmentFilePickerModal.tsx > EnvironmentFilePickerModal": {
+    "hookCalls": 35
+  },
+  "apps/web/src/components/modals/SourceFilePickerModal.tsx > SourceFilePickerFileModal": {
+    "hookCalls": 44
+  },
+  "apps/web/src/components/taskConversation/AssistantSelectionContent.tsx > AssistantSelectionContent": {
+    "hookCalls": 27
+  },
+  "apps/web/src/onboarding/OnboardingManager.tsx > OnboardingManager": {
+    "hookCalls": 28
+  },
+  "apps/web/src/pages/admin/settings/useAdminPlatformSettings.ts > useAdminPlatformDraftState": {
+    "hookCalls": 22
+  },
+  "apps/web/src/pages/auth/AuthPage.tsx > AuthPage": {
+    "hookCalls": 23
+  },
+  "apps/web/src/pages/desktop/QuickAgentPage.tsx > QuickAgentPage": {
+    "hookCalls": 35
+  },
+  "apps/web/src/pages/task/detail/TaskThreadSidebar.tsx > ThreadComposerPanel": {
+    "hookCalls": 24
+  },
+  "apps/web/src/pages/task/detail/TaskThreadSidebar.tsx > ThreadConversationPanel": {
+    "hookCalls": 35
+  },
+  "apps/web/src/pages/task/detail/useTaskDetailComposer.ts > useTaskComposerDraftState": {
+    "hookCalls": 21
+  },
+  "apps/web/src/pages/task/detail/useTaskDetailConversation.ts > useTaskDetailConversation": {
+    "hookCalls": 54
+  },
+  "apps/web/src/pages/task/detail/useTaskDetailData.ts > useTaskDetailData": {
+    "hookCalls": 25
+  },
+  "apps/web/src/pages/task/detail/useTaskDetailEventState.ts > useTaskDetailEventState": {
+    "hookCalls": 26
+  },
+  "apps/web/src/pages/task/TaskComposerPage.tsx > TaskComposerPage": {
+    "hookCalls": 34
+  },
+  "apps/web/src/pages/workspace/connectors/useWorkspaceConnectorsController.ts > useWorkspaceConnectorsController": {
+    "ownLines": 344,
+    "hookCalls": 65
+  },
+  "apps/web/src/pages/workspace/layout/commandPaletteActions.ts > buildWorkspaceCommandPaletteActions": {
+    "ownLines": 158
+  },
+  "apps/web/src/pages/workspace/layout/useWorkspaceLayoutController.ts > useWorkspaceLayoutController": {
+    "hookCalls": 25
+  },
+  "apps/web/src/pages/workspace/manage/useWorkspaceManageController.ts > useWorkspaceManageController": {
+    "hookCalls": 32
+  },
+  "apps/web/src/pages/workspace/WorkspaceNotificationsPage.tsx > WorkspaceNotificationsPage": {
+    "hookCalls": 23
+  },
+  "apps/worker/src/services/agent-db/snapshot.ts > loadTaskSnapshotBase": {
+    "ownLines": 156
+  },
+  "apps/worker/src/services/communications/discord.ts > sendDiscordResultIfNeeded": {
+    "ownLines": 140
+  },
+  "apps/worker/src/services/communications/telegram.ts > sendTelegramResultIfNeeded": {
+    "ownLines": 136
+  },
+  "apps/worker/src/services/email/index.ts > sendEmailResultIfNeeded": {
+    "ownLines": 166
+  },
+  "apps/worker/src/services/github/index.ts > sendGitHubResultIfNeeded": {
+    "ownLines": 148
+  },
+  "apps/worker/src/services/run-host/bootstrap.ts > resolveRuntimeConfig": {
+    "ownLines": 156
+  },
+  "apps/worker/src/services/task-schedules/authoring.ts > createRecurringTaskFromTool > withTransaction": {
+    "ownLines": 124
+  },
+  "apps/worker/src/services/task-schedules/recurring-run-entitlement.ts > getPromptEntitlementStatusInTx": {
+    "ownLines": 130
+  },
+  "apps/worker/src/services/tasks/task-run-retry.ts > scheduleTaskRunRetry > withTransaction": {
+    "ownLines": 181
+  },
+  "packages/run-executor/src/agent-tool-dispatch/dispatch.ts > dispatchFunctionToolCall": {
+    "ownLines": 164
+  },
+  "packages/run-executor/src/agent-tool-dispatch/dispatch.ts > dispatchResponseOutput": {
+    "ownLines": 148
+  },
+  "packages/run-executor/src/agent-tools/availability.ts > isToolEnabled": {
+    "ownLines": 130
+  },
+  "packages/run-executor/src/agent/prompt.ts > buildSystemPrompt": {
+    "ownLines": 180
+  },
+  "packages/run-executor/src/agent/setup.ts > initializeAgentExecution": {
+    "ownLines": 196
+  },
+  "packages/shared/src/docker-sandbox.ts > createPersistentSandbox": {
+    "ownLines": 175
+  }
+}
