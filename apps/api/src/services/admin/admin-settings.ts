@@ -202,7 +202,22 @@ export async function getRegistrationAvailability(client?: PoolClient): Promise<
   };
 }
 
-export async function updateAdminSettings(input: AdminSettings): Promise<AdminSettings> {
+/** Every Agent Swarm preset must point at presets and model routers that exist. */
+function assertAgentPresetReferences(agentPresets: PlatformAgentPreset[], modelRouters: PlatformModelRouter[]): void {
+  const routerIds = new Set(modelRouters.map((router) => router.id));
+  const presetErrors = [
+    ...validatePlatformAgentPresetReferences(agentPresets),
+    ...agentPresets
+      .filter((preset) => preset.routerId && !routerIds.has(preset.routerId))
+      .map((preset) => `Agent Swarm preset ${preset.id} references unknown model router ${preset.routerId}.`)
+  ];
+  if (presetErrors.length > 0) {
+    throw new InvalidAdminSettingsError(presetErrors.join(" "));
+  }
+}
+
+/** Normalizes the submitted settings into the column values `$1`-`$18` of the platform settings writes. */
+function buildAdminSettingsParams(input: AdminSettings): unknown[] {
   const defaultTaskSchedulerSettings = buildDefaultTaskSchedulerSettings({
     defaultEnvironmentConcurrency: config.limits.defaultTaskConcurrencyPerEnv,
     maxWorkspaceConcurrency: config.limits.maxConcurrentTasksWorkspace
@@ -211,21 +226,12 @@ export async function updateAdminSettings(input: AdminSettings): Promise<AdminSe
   const normalizedModelMetadata = normalizePlatformModelMetadata(input.modelMetadata);
   const normalizedModelRouters = normalizePlatformModelRouters(input.modelRouters);
   const normalizedAgentPresets = normalizePlatformAgentPresets(input.agentPresets);
-  const routerIds = new Set(normalizedModelRouters.map((router) => router.id));
-  const presetErrors = [
-    ...validatePlatformAgentPresetReferences(normalizedAgentPresets),
-    ...normalizedAgentPresets
-      .filter((preset) => preset.routerId && !routerIds.has(preset.routerId))
-      .map((preset) => `Agent Swarm preset ${preset.id} references unknown model router ${preset.routerId}.`)
-  ];
-  if (presetErrors.length > 0) {
-    throw new InvalidAdminSettingsError(presetErrors.join(" "));
-  }
+  assertAgentPresetReferences(normalizedAgentPresets, normalizedModelRouters);
   const normalizedSpecializedModels = normalizePlatformSpecializedModels(input.specializedModels);
   const normalizedModelSliderAgentIds = normalizeModelSliderAgentIds(input.modelSliderAgentIds);
   const normalizedTaskScheduler = normalizeTaskSchedulerSettings(input.taskScheduler, defaultTaskSchedulerSettings);
 
-  const params = [
+  return [
     input.allowUserSignup,
     input.requireAdminSignupApproval,
     input.enableForgotPassword,
@@ -245,7 +251,9 @@ export async function updateAdminSettings(input: AdminSettings): Promise<AdminSe
     input.idleCompactionDelaySeconds,
     JSON.stringify(normalizeCachebeatSettings(input.cachebeat))
   ];
+}
 
+async function updatePlatformSettingsRow(params: unknown[]): Promise<AdminSettingsRow | null> {
   const updated = await query<AdminSettingsRow>(
     `UPDATE platform_settings
         SET allow_user_signup = $1,
@@ -290,10 +298,11 @@ export async function updateAdminSettings(input: AdminSettings): Promise<AdminSe
     params
   );
 
-  if ((updated.rowCount ?? 0) > 0) {
-    return mapAdminSettings(updated.rows[0]);
-  }
+  return (updated.rowCount ?? 0) > 0 ? updated.rows[0] : null;
+}
 
+/** Creates the singleton settings row on first save; a concurrent first save turns into an update. */
+async function insertPlatformSettingsRow(params: unknown[]): Promise<AdminSettingsRow> {
   const inserted = await query<AdminSettingsRow>(
     `INSERT INTO platform_settings (
       id,
@@ -360,7 +369,13 @@ export async function updateAdminSettings(input: AdminSettings): Promise<AdminSe
     params
   );
 
-  return mapAdminSettings(inserted.rows[0]);
+  return inserted.rows[0];
+}
+
+export async function updateAdminSettings(input: AdminSettings): Promise<AdminSettings> {
+  const params = buildAdminSettingsParams(input);
+  const updated = await updatePlatformSettingsRow(params);
+  return mapAdminSettings(updated ?? await insertPlatformSettingsRow(params));
 }
 
 export async function resolveContextWindowTokensForModel(model: string, client?: PoolClient): Promise<number> {

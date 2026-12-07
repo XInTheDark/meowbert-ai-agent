@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../lib/api";
 import { loadLastWorkspaceId, saveLastWorkspaceId } from "./utils";
-import { shouldLogoutForWorkspaceBootstrapError, upsertEnvironment } from "./useWorkspaceLayoutController";
+import { upsertEnvironment } from "./projectListOrder";
+import { shouldLogoutForWorkspaceBootstrapError } from "./workspaceBootstrapErrors";
 
 describe("upsertEnvironment", () => {
   it("inserts a newly created environment at the top using its fresh timestamp", () => {

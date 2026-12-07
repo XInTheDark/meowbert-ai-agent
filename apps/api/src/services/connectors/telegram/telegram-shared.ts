@@ -6,7 +6,9 @@ import {
   findSharedWorkspaceBindingBySlug,
   getConnectorChatContext,
   listSharedWorkspaceCandidates,
-  upsertConnectorChatContext
+  upsertConnectorChatContext,
+  type ExternalConnectorIdentity,
+  type SharedWorkspaceCandidate
 } from "../shared-connector-chat.js";
 import {
   getTelegramBindingById,
@@ -109,176 +111,185 @@ function buildPairingAttemptResponse(outcome: ConsumeConnectorPairCodeResult["ou
   return "Pairing code not recognized. Generate a fresh code from the Connectors page.";
 }
 
-export async function processSharedTelegramUpdate(input: {
-  update: TelegramUpdate;
-  sharedBotToken: string | null;
-}): Promise<TelegramUpdateProcessResult> {
-  const update = input.update;
-  const rawText = (update.message?.text ?? update.message?.caption ?? "").trim();
-  const chatIdRaw = update.message?.chat.id;
-  const messageIdRaw = update.message?.message_id;
-  const senderUserIdRaw = update.message?.from?.id;
-  const isSenderBot = update.message?.from?.is_bot === true;
-  const hasAttachments = !!(update.message?.photo?.length || update.message?.document);
+interface InboundSharedTelegramMessage {
+  message: NonNullable<TelegramUpdate["message"]>;
+  rawText: string;
+  chatId: string;
+  threadId: string;
+  senderUserId: string;
+  inboundMessageId: string | null;
+}
 
-  if ((!rawText && !hasAttachments) || !chatIdRaw || typeof senderUserIdRaw !== "number" || !Number.isInteger(senderUserIdRaw) || isSenderBot) {
-    return { processed: false };
+interface SharedTelegramSender {
+  identity: ExternalConnectorIdentity | null;
+  candidates: SharedWorkspaceCandidate[];
+}
+
+type Reply = (text: string) => Promise<void>;
+
+/** The update's message and ids, or null when the shared bot should ignore it (bots, groups, empty messages). */
+function readInboundSharedMessage(update: TelegramUpdate): InboundSharedTelegramMessage | null {
+  const message = update.message;
+  const rawText = (message?.text ?? message?.caption ?? "").trim();
+  const chatIdRaw = message?.chat.id;
+  const messageIdRaw = message?.message_id;
+  const senderUserIdRaw = message?.from?.id;
+  const isSenderBot = message?.from?.is_bot === true;
+  const hasAttachments = !!(message?.photo?.length || message?.document);
+
+  if (!message || (!rawText && !hasAttachments) || !chatIdRaw || typeof senderUserIdRaw !== "number" || !Number.isInteger(senderUserIdRaw) || isSenderBot) {
+    return null;
   }
 
   // Shared Telegram v1 is DM-only. Telegram private chat ids are positive integers.
   if (chatIdRaw <= 0) {
-    return { processed: false };
+    return null;
   }
 
-  const chatId = String(chatIdRaw);
-  const threadId = String(update.message?.message_thread_id ?? "");
-  const senderUserId = String(senderUserIdRaw);
-  const inboundMessageId =
-    typeof messageIdRaw === "number" && Number.isInteger(messageIdRaw)
-      ? String(messageIdRaw)
-      : null;
+  return {
+    message,
+    rawText,
+    chatId: String(chatIdRaw),
+    threadId: String(message.message_thread_id ?? ""),
+    senderUserId: String(senderUserIdRaw),
+    inboundMessageId: typeof messageIdRaw === "number" && Number.isInteger(messageIdRaw) ? String(messageIdRaw) : null
+  };
+}
 
-  if (rawText) {
-    const pairingAttempt = await consumeConnectorPairCodeForConnectorIfPresent({
-      connectorType: "telegram",
-      externalUserId: senderUserId,
-      messageText: rawText
-    });
-
-    if (pairingAttempt.handled) {
-      await sendTelegramTextMessage({
-        botToken: input.sharedBotToken,
-        chatId,
-        threadId,
-        text: buildPairingAttemptResponse(pairingAttempt.outcome)
-      });
-      return { processed: false };
-    }
+/** Consumes a pairing code in the message, if any, and tells the sender how it went. */
+async function replyToPairingCode(inbound: InboundSharedTelegramMessage, reply: Reply): Promise<boolean> {
+  if (!inbound.rawText) {
+    return false;
   }
 
-  const command = rawText ? parseWorkspaceCommand(rawText) : null;
-  const candidateResult = await listSharedWorkspaceCandidates({
+  const pairingAttempt = await consumeConnectorPairCodeForConnectorIfPresent({
     connectorType: "telegram",
-    externalUserId: senderUserId
+    externalUserId: inbound.senderUserId,
+    messageText: inbound.rawText
   });
+  if (pairingAttempt.handled) {
+    await reply(buildPairingAttemptResponse(pairingAttempt.outcome));
+  }
+  return pairingAttempt.handled;
+}
 
-  if (command?.command === "workspace_list") {
-    await sendTelegramTextMessage({
-      botToken: input.sharedBotToken,
-      chatId,
-      threadId,
-      text: formatWorkspaceListMessage(candidateResult.candidates)
-    });
-    return { processed: false };
+/** `/workspace use <slug>`: points this chat at a shared workspace the sender may use. */
+async function useWorkspace(inbound: InboundSharedTelegramMessage, sender: SharedTelegramSender, slug: string, reply: Reply): Promise<void> {
+  const targetBinding = await findSharedWorkspaceBindingBySlug({ connectorType: "telegram", workspaceSlug: slug });
+  if (!targetBinding) {
+    await reply("Workspace not found or Telegram shared connector is not enabled for that workspace.");
+    return;
   }
 
-  if (command?.command === "workspace_use") {
-    const targetBinding = await findSharedWorkspaceBindingBySlug({
-      connectorType: "telegram",
-      workspaceSlug: command.slug ?? ""
-    });
-
-    if (!targetBinding) {
-      await sendTelegramTextMessage({
-        botToken: input.sharedBotToken,
-        chatId,
-        threadId,
-        text: "Workspace not found or Telegram shared connector is not enabled for that workspace."
-      });
-      return { processed: false };
-    }
-
-    const isAllowed =
-      candidateResult.identity?.isSuperAdmin === true ||
-      candidateResult.candidates.some((candidate) => candidate.bindingId === targetBinding.bindingId);
-
-    if (!isAllowed) {
-      await sendTelegramTextMessage({
-        botToken: input.sharedBotToken,
-        chatId,
-        threadId,
-        text: "This Telegram account is not authorized for that workspace."
-      });
-      return { processed: false };
-    }
-
-    await upsertConnectorChatContext({
-      connectorType: "telegram",
-      externalChatId: chatId,
-      externalThreadId: threadId,
-      bindingId: targetBinding.bindingId,
-      workspaceId: targetBinding.workspaceId,
-      updatedByUserId: candidateResult.identity?.userId ?? null
-    });
-
-    await sendTelegramTextMessage({
-      botToken: input.sharedBotToken,
-      chatId,
-      threadId,
-      text: `Workspace set to ${targetBinding.workspaceSlug}.`
-    });
-    return { processed: false };
+  const isAllowed = sender.identity?.isSuperAdmin === true
+    || sender.candidates.some((candidate) => candidate.bindingId === targetBinding.bindingId);
+  if (!isAllowed) {
+    await reply("This Telegram account is not authorized for that workspace.");
+    return;
   }
 
-  if (candidateResult.candidates.length === 0) {
-    return { processed: false };
-  }
+  await upsertConnectorChatContext({
+    connectorType: "telegram",
+    externalChatId: inbound.chatId,
+    externalThreadId: inbound.threadId,
+    bindingId: targetBinding.bindingId,
+    workspaceId: targetBinding.workspaceId,
+    updatedByUserId: sender.identity?.userId ?? null
+  });
+  await reply(`Workspace set to ${targetBinding.workspaceSlug}.`);
+}
 
+/** The workspace this chat uses: its chosen one, else the sender's only one; asks to pick when there are several. */
+async function resolveActiveCandidate(
+  inbound: InboundSharedTelegramMessage,
+  sender: SharedTelegramSender,
+  reply: Reply
+): Promise<SharedWorkspaceCandidate | null> {
   const existingContext = await getConnectorChatContext({
     connectorType: "telegram",
-    externalChatId: chatId,
-    externalThreadId: threadId
+    externalChatId: inbound.chatId,
+    externalThreadId: inbound.threadId
   });
-
   const selectedCandidate = existingContext
-    ? candidateResult.candidates.find((candidate) => candidate.bindingId === existingContext.bindingId) ?? null
+    ? sender.candidates.find((candidate) => candidate.bindingId === existingContext.bindingId) ?? null
     : null;
+  if (selectedCandidate) {
+    return selectedCandidate;
+  }
 
-  let activeCandidate = selectedCandidate;
+  if (sender.candidates.length !== 1) {
+    await reply("Multiple workspaces are available. Use /workspace list then /workspace use <slug>.");
+    return null;
+  }
+
+  const onlyCandidate = sender.candidates[0];
+  await upsertConnectorChatContext({
+    connectorType: "telegram",
+    externalChatId: inbound.chatId,
+    externalThreadId: inbound.threadId,
+    bindingId: onlyCandidate.bindingId,
+    workspaceId: onlyCandidate.workspaceId,
+    updatedByUserId: sender.identity?.userId ?? null
+  });
+  return onlyCandidate;
+}
+
+export async function processSharedTelegramUpdate(input: {
+  update: TelegramUpdate;
+  sharedBotToken: string | null;
+}): Promise<TelegramUpdateProcessResult> {
+  const inbound = readInboundSharedMessage(input.update);
+  if (!inbound) {
+    return { processed: false };
+  }
+
+  const reply: Reply = (text) => sendTelegramTextMessage({
+    botToken: input.sharedBotToken,
+    chatId: inbound.chatId,
+    threadId: inbound.threadId,
+    text
+  });
+  if (await replyToPairingCode(inbound, reply)) {
+    return { processed: false };
+  }
+
+  const command = inbound.rawText ? parseWorkspaceCommand(inbound.rawText) : null;
+  const sender = await listSharedWorkspaceCandidates({ connectorType: "telegram", externalUserId: inbound.senderUserId });
+  if (command?.command === "workspace_list") {
+    await reply(formatWorkspaceListMessage(sender.candidates));
+    return { processed: false };
+  }
+  if (command?.command === "workspace_use") {
+    await useWorkspace(inbound, sender, command.slug ?? "", reply);
+    return { processed: false };
+  }
+  if (sender.candidates.length === 0) {
+    return { processed: false };
+  }
+
+  const activeCandidate = await resolveActiveCandidate(inbound, sender, reply);
   if (!activeCandidate) {
-    if (candidateResult.candidates.length === 1) {
-      activeCandidate = candidateResult.candidates[0];
-      await upsertConnectorChatContext({
-        connectorType: "telegram",
-        externalChatId: chatId,
-        externalThreadId: threadId,
-        bindingId: activeCandidate.bindingId,
-        workspaceId: activeCandidate.workspaceId,
-        updatedByUserId: candidateResult.identity?.userId ?? null
-      });
-    } else {
-      await sendTelegramTextMessage({
-        botToken: input.sharedBotToken,
-        chatId,
-        threadId,
-        text: "Multiple workspaces are available. Use /workspace list then /workspace use <slug>."
-      });
-      return { processed: false };
-    }
+    return { processed: false };
   }
 
   const binding = await getTelegramBindingById(activeCandidate.bindingId);
   if (!binding || binding.status !== "active") {
     return { processed: false };
   }
-  if (!candidateResult.identity?.userId) {
-    await sendTelegramTextMessage({
-      botToken: input.sharedBotToken,
-      chatId,
-      threadId,
-      text: "Pair your Telegram account before sending shared-workspace task requests."
-    });
+  const actorUserId = sender.identity?.userId;
+  if (!actorUserId) {
+    await reply("Pair your Telegram account before sending shared-workspace task requests.");
     return { processed: false };
   }
 
   return processAuthorizedTelegramMessageForBinding({
     binding,
-    message: update.message!,
-    rawText,
-    chatId,
-    threadId,
-    inboundMessageId,
-    actorUserId: candidateResult.identity.userId,
+    message: inbound.message,
+    rawText: inbound.rawText,
+    chatId: inbound.chatId,
+    threadId: inbound.threadId,
+    inboundMessageId: inbound.inboundMessageId,
+    actorUserId,
     botTokenOverride: input.sharedBotToken
   });
 }

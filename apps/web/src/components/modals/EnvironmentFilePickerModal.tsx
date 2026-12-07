@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useMemo, type FormEvent } from "react";
 import { ArrowUp, Home, Search, Upload, X } from "lucide-react";
 import type { ApiClient } from "../../lib/api";
 import { useAppRuntime } from "../../contexts/AppRuntimeContext";
@@ -10,18 +10,16 @@ import {
 } from "../../environment/environmentFiles";
 import type {
   EnvironmentFileEntry,
-  EnvironmentFileListResponse,
-  EnvironmentFilePreview,
   TaskAttachment
 } from "../../lib/types";
 import { FileBrowserEntries } from "../files/FileBrowserEntries";
 import { FilePreviewPane } from "../files/FilePreviewPane";
-
-interface UploadedEnvironmentFilePayload {
-  file: {
-    relativePath: string;
-  };
-}
+import { useEscapeToClose } from "./useEscapeToClose";
+import { usePickerSelectionHandlers, usePickerSelectionState } from "./usePickerSelection";
+import { usePickerSort } from "./usePickerSort";
+import { useProjectFileListing } from "./useProjectFileListing";
+import { useLoadSelectedFilePreview, useProjectFilePreview } from "./useProjectFilePreview";
+import { useProjectFileUpload } from "./useProjectFileUpload";
 
 interface EnvironmentFilePickerModalProps {
   api: ApiClient;
@@ -47,22 +45,24 @@ function toTaskAttachment(entry: EnvironmentFileEntry): TaskAttachment {
 export function EnvironmentFilePickerModal(props: EnvironmentFilePickerModalProps) {
   const targetEnvironmentId = props.projectId ?? props.environmentId;
   const { platform, capabilities } = useAppRuntime();
-  const [cwd, setCwd] = useState("");
-  const [parentPath, setParentPath] = useState<string | null>(null);
-  const [entries, setEntries] = useState<EnvironmentFileEntry[]>([]);
-  const [pathInput, setPathInput] = useState("/");
-  const [sortColumn, setSortColumn] = useState<FileSortColumn>("name");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
-  const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
-  const [filePreview, setFilePreview] = useState<EnvironmentFilePreview | null>(null);
-  const [isLoadingList, setIsLoadingList] = useState(false);
-  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [statusText, setStatusText] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [nameFilter, setNameFilter] = useState("");
+  const sort = usePickerSort<FileSortColumn>("name");
+  const { sortColumn, sortDirection, handleSortToggle, renderSortIndicator } = sort;
+  const selection = usePickerSelectionState();
+  const { selectedPaths, setSelectedPaths, resetSelection } = selection;
+  const preview = useProjectFilePreview(props.api, targetEnvironmentId);
+  const { filePreview, isLoadingPreview, setFilePreview } = preview;
+  const leaveFolder = useCallback(() => {
+    resetSelection();
+    setFilePreview(null);
+  }, [resetSelection, setFilePreview]);
+  const listing = useProjectFileListing({
+    api: props.api,
+    projectId: targetEnvironmentId,
+    isOpen: props.isOpen,
+    onFolderLeave: leaveFolder,
+    onOpen: sort.resetSort
+  });
+  const { entries, error, isLoadingList, loadFiles, nameFilter, parentPath, pathInput, setNameFilter, setPathInput, statusText } = listing;
 
   const sortedEntries = useMemo(() => {
     const needle = nameFilter.trim().toLowerCase();
@@ -78,179 +78,14 @@ export function EnvironmentFilePickerModal(props: EnvironmentFilePickerModalProp
   const selectedEntry = selectedPaths.size === 1
     ? sortedEntries.find((entry) => selectedPaths.has(entry.relativePath)) ?? null
     : null;
-  const allEntriesSelected = entries.length > 0 && selectedPaths.size === entries.length;
+  const { allEntriesSelected, handleEntryCheckboxClick, handleEntryClick, handleToggleSelectAll } = usePickerSelectionHandlers({
+    selection,
+    entries,
+    sortedEntries
+  });
 
-  const loadFiles = useCallback(async (nextPath: string = "") => {
-    if (!targetEnvironmentId) {
-      return;
-    }
-
-    setIsLoadingList(true);
-    setNameFilter("");
-    setError(null);
-    setStatusText(null);
-    setSelectedPaths(new Set());
-    setLastSelectedIndex(null);
-    setFilePreview(null);
-
-    try {
-      const query = `?path=${encodeURIComponent(nextPath)}`;
-      const response = await props.api.get<EnvironmentFileListResponse>(
-        `/api/projects/${targetEnvironmentId}/files${query}`
-      );
-      setCwd(response.cwd);
-      setParentPath(response.parentPath);
-      setEntries(response.items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoadingList(false);
-    }
-  }, [props.api, targetEnvironmentId]);
-
-  const loadPreview = useCallback(async (relativePath: string) => {
-    if (!targetEnvironmentId) {
-      return;
-    }
-
-    setIsLoadingPreview(true);
-    try {
-      const preview = await props.api.get<EnvironmentFilePreview>(
-        `/api/projects/${targetEnvironmentId}/files/content?path=${encodeURIComponent(relativePath)}`
-      );
-      setFilePreview(preview);
-    } catch {
-      setFilePreview(null);
-    } finally {
-      setIsLoadingPreview(false);
-    }
-  }, [props.api, targetEnvironmentId]);
-
-  useEffect(() => {
-    if (!props.isOpen) {
-      return;
-    }
-
-    setSortColumn("name");
-    setSortDirection("asc");
-    setError(null);
-    setStatusText(null);
-    setPathInput("/");
-    void loadFiles("");
-  }, [loadFiles, props.isOpen, targetEnvironmentId]);
-
-  useEffect(() => {
-    if (!props.isOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        props.onClose();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [props.isOpen, props.onClose]);
-
-  useEffect(() => {
-    setPathInput(`/${cwd}`);
-  }, [cwd]);
-
-  useEffect(() => {
-    if (!props.isOpen) {
-      return;
-    }
-
-    if (selectedPaths.size !== 1) {
-      setFilePreview(null);
-      return;
-    }
-
-    const path = Array.from(selectedPaths)[0];
-    const entry = entries.find((candidate) => candidate.relativePath === path);
-    if (!entry || entry.kind !== "file") {
-      setFilePreview(null);
-      return;
-    }
-
-    void loadPreview(path);
-  }, [entries, loadPreview, props.isOpen, selectedPaths]);
-
-  const selectEntryRange = useCallback((targetIndex: number, additive: boolean) => {
-    if (lastSelectedIndex === null || targetIndex < 0 || targetIndex >= sortedEntries.length) {
-      return;
-    }
-
-    const start = Math.min(lastSelectedIndex, targetIndex);
-    const end = Math.max(lastSelectedIndex, targetIndex);
-    setSelectedPaths((current) => {
-      const next = additive ? new Set(current) : new Set<string>();
-      for (let index = start; index <= end; index += 1) {
-        const entry = sortedEntries[index];
-        if (entry) {
-          next.add(entry.relativePath);
-        }
-      }
-      return next;
-    });
-  }, [lastSelectedIndex, sortedEntries]);
-
-  const handleEntryClick = useCallback((entry: EnvironmentFileEntry, index: number, event: MouseEvent<HTMLDivElement>) => {
-    if (event.shiftKey && lastSelectedIndex !== null) {
-      selectEntryRange(index, event.metaKey || event.ctrlKey);
-      setLastSelectedIndex(index);
-      return;
-    }
-
-    if (event.metaKey || event.ctrlKey) {
-      setSelectedPaths((current) => {
-        const next = new Set(current);
-        if (next.has(entry.relativePath)) {
-          next.delete(entry.relativePath);
-        } else {
-          next.add(entry.relativePath);
-        }
-        return next;
-      });
-      setLastSelectedIndex(index);
-      return;
-    }
-
-    setSelectedPaths(new Set([entry.relativePath]));
-    setLastSelectedIndex(index);
-  }, [lastSelectedIndex, selectEntryRange]);
-
-  const handleEntryCheckboxClick = useCallback((entry: EnvironmentFileEntry, index: number, event: MouseEvent<HTMLInputElement>) => {
-    event.stopPropagation();
-
-    if (event.shiftKey && lastSelectedIndex !== null) {
-      selectEntryRange(index, true);
-      setLastSelectedIndex(index);
-      return;
-    }
-
-    setSelectedPaths((current) => {
-      const next = new Set(current);
-      if (next.has(entry.relativePath)) {
-        next.delete(entry.relativePath);
-      } else {
-        next.add(entry.relativePath);
-      }
-      return next;
-    });
-    setLastSelectedIndex(index);
-  }, [lastSelectedIndex, selectEntryRange]);
-
-  const handleToggleSelectAll = useCallback(() => {
-    if (allEntriesSelected) {
-      setSelectedPaths(new Set());
-      return;
-    }
-
-    setSelectedPaths(new Set(entries.map((entry) => entry.relativePath)));
-  }, [allEntriesSelected, entries]);
+  useEscapeToClose(props.isOpen, props.onClose);
+  useLoadSelectedFilePreview({ isOpen: props.isOpen, entries, selectedPaths, preview });
 
   const handleEntryDoubleClick = useCallback((entry: EnvironmentFileEntry) => {
     if (entry.kind === "directory") {
@@ -269,78 +104,14 @@ export function EnvironmentFilePickerModal(props: EnvironmentFilePickerModalProp
     void loadFiles(normalizeEnvironmentPathInput(pathInput));
   }, [loadFiles, pathInput]);
 
-  const handleSortToggle = useCallback((column: FileSortColumn) => {
-    setSortColumn((currentColumn) => {
-      if (currentColumn === column) {
-        setSortDirection((currentDirection) => currentDirection === "asc" ? "desc" : "asc");
-        return currentColumn;
-      }
-
-      setSortDirection("asc");
-      return column;
-    });
-  }, []);
-
-  const renderSortIndicator = useCallback((column: FileSortColumn): string => {
-    if (sortColumn !== column) {
-      return "↕";
-    }
-
-    return sortDirection === "asc" ? "↑" : "↓";
-  }, [sortColumn, sortDirection]);
-
-  const uploadFiles = useCallback(async (files: FileList | File[] | null) => {
-    if (!targetEnvironmentId || !files || files.length === 0) {
-      return;
-    }
-
-    setIsUploading(true);
-    setError(null);
-    setStatusText(null);
-
-    try {
-      const normalizedFiles = Array.from(files);
-      const uploadedPaths: string[] = [];
-
-      for (const file of normalizedFiles) {
-        const formData = new FormData();
-        formData.append("file", file);
-        const query = cwd ? `?path=${encodeURIComponent(cwd)}` : "";
-        const response = await props.api.postForm<UploadedEnvironmentFilePayload>(
-          `/api/projects/${targetEnvironmentId}/files/upload${query}`,
-          formData
-        );
-        uploadedPaths.push(response.file.relativePath);
-      }
-
-      await loadFiles(cwd);
-      setSelectedPaths(new Set(uploadedPaths));
-      setStatusText(normalizedFiles.length === 1 ? "File uploaded to project." : `${normalizedFiles.length} files uploaded to project.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-    }
-  }, [cwd, loadFiles, props.api, targetEnvironmentId]);
-
-  const handleUploadPicker = useCallback(async () => {
-    if (isUploading) {
-      return;
-    }
-
-    if (capabilities.supportsNativeFileDialogs) {
-      const files = await platform.pickFiles();
-      if (files.length > 0) {
-        await uploadFiles(files);
-      }
-      return;
-    }
-
-    fileInputRef.current?.click();
-  }, [capabilities.supportsNativeFileDialogs, isUploading, platform, uploadFiles]);
+  const { fileInputRef, handleUploadPicker, isUploading, uploadFiles } = useProjectFileUpload({
+    api: props.api,
+    projectId: targetEnvironmentId,
+    listing,
+    setSelectedPaths,
+    platform,
+    capabilities
+  });
 
   if (!props.isOpen) {
     return null;

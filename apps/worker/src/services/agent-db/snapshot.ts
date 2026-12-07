@@ -102,69 +102,42 @@ async function loadGitHubConnectionForTask(taskId: string): Promise<GitHubConnec
     ?? (await loadLegacyGitHubConnectionForTask(taskId));
 }
 
-async function loadTaskSnapshotBase(taskId: string) {
-  const [taskRes, envRes, settingsRes, platformSettingsRes, githubConnectionRes, initiatorUserRes] = await Promise.all([
-    query<TaskRow>(
-      `SELECT tasks.id,
-              tasks.title,
-              tasks.workspace_id,
-              tasks.environment_id,
-              tasks.status,
-              (tasks.scratch_evicted_at IS NOT NULL AND NOT tasks.scratch_present) AS scratch_was_evicted,
-              tasks.source,
-              tasks.initiator_user_id,
-              tasks.connector_context_id,
-              tasks.default_timezone,
-              tasks.max_steps_override,
-              tasks.time_limit_seconds,
-              tasks.time_limit_deadline_at,
-              tasks.allow_waiting,
-              tasks.parent_task_id,
-              tasks.subtask_depth,
-              tasks.task_root_path,
-              (tt.task_id IS NOT NULL) AS is_thread,
-              tasks.read_only,
-              tasks.network_disabled,
-              EXISTS (SELECT 1 FROM project_masters pm WHERE pm.task_id = tasks.id) AS is_project_master,
-              tt.parent_task_id AS thread_parent_task_id,
-              tt.parent_message_id AS thread_parent_message_id,
-              tt.selected_text AS thread_selected_text,
-              tasks.workflow_type,
-              tasks.workflow_parent_task_id,
-              tasks.workflow_internal_role,
-              tasks.interactive_canvas_id,
-              tasks.interactive_canvas_intent,
-              tasks.execution_target,
-              -- The latest model request in the open context window, or a later cachebeat that kept its cache warm.
-              to_char(GREATEST(
-                (SELECT (e.payload_json->>'requestStartedAt')::timestamptz
-                   FROM task_events e
-                  WHERE e.task_id = tasks.id
-                    AND e.type = 'context_usage'
-                    AND e.payload_json->>'source' = 'actual'
-                    AND e.created_at >= COALESCE(
-                      (SELECT w.created_at
-                         FROM task_context_windows w
-                        WHERE w.task_id = tasks.id AND w.closed_at IS NULL
-                        ORDER BY w.ordinal DESC
-                        LIMIT 1),
-                      '-infinity'::timestamptz
-                    )
-                  ORDER BY e.created_at DESC, e.id DESC
-                  LIMIT 1),
-                (SELECT cb.cache_read_at
-                   FROM task_cachebeats cb
-                  WHERE cb.task_id = tasks.id
-                    AND cb.cache_read_at >= COALESCE(
-                      (SELECT w.created_at
-                         FROM task_context_windows w
-                        WHERE w.task_id = tasks.id AND w.closed_at IS NULL
-                        ORDER BY w.ordinal DESC
-                        LIMIT 1),
-                      '-infinity'::timestamptz
-                    ))
-              ) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS prompt_cache_read_at,
-              (SELECT (e.payload_json->>'usedTokens')::int
+/** The task row with its thread, workflow, canvas and execution settings, plus prompt-cache state of its open context window. */
+function loadSnapshotTaskRow(taskId: string) {
+  return query<TaskRow>(
+    `SELECT tasks.id,
+            tasks.title,
+            tasks.workspace_id,
+            tasks.environment_id,
+            tasks.status,
+            (tasks.scratch_evicted_at IS NOT NULL AND NOT tasks.scratch_present) AS scratch_was_evicted,
+            tasks.source,
+            tasks.initiator_user_id,
+            tasks.connector_context_id,
+            tasks.default_timezone,
+            tasks.max_steps_override,
+            tasks.time_limit_seconds,
+            tasks.time_limit_deadline_at,
+            tasks.allow_waiting,
+            tasks.parent_task_id,
+            tasks.subtask_depth,
+            tasks.task_root_path,
+            (tt.task_id IS NOT NULL) AS is_thread,
+            tasks.read_only,
+            tasks.network_disabled,
+            EXISTS (SELECT 1 FROM project_masters pm WHERE pm.task_id = tasks.id) AS is_project_master,
+            tt.parent_task_id AS thread_parent_task_id,
+            tt.parent_message_id AS thread_parent_message_id,
+            tt.selected_text AS thread_selected_text,
+            tasks.workflow_type,
+            tasks.workflow_parent_task_id,
+            tasks.workflow_internal_role,
+            tasks.interactive_canvas_id,
+            tasks.interactive_canvas_intent,
+            tasks.execution_target,
+            -- The latest model request in the open context window, or a later cachebeat that kept its cache warm.
+            to_char(GREATEST(
+              (SELECT (e.payload_json->>'requestStartedAt')::timestamptz
                  FROM task_events e
                 WHERE e.task_id = tasks.id
                   AND e.type = 'context_usage'
@@ -178,73 +151,125 @@ async function loadTaskSnapshotBase(taskId: string) {
                     '-infinity'::timestamptz
                   )
                 ORDER BY e.created_at DESC, e.id DESC
-                LIMIT 1) AS prompt_cache_used_tokens
-         FROM tasks
-         LEFT JOIN task_threads tt ON tt.task_id = tasks.id
-        WHERE tasks.id = $1`,
-      [taskId]
-    ),
-    query<EnvironmentRow>(
-      `SELECT e.id,
-              e.name,
-              e.root_path,
-              e.json_payload,
-              w.root_path AS workspace_root_path,
-              COALESCE(ws.memory_enabled, ${DEFAULT_MEMORY_ENABLED}) AS workspace_memory_enabled,
-              COALESCE(ws.run_as_root, false) AS workspace_run_as_root
-         FROM environments e
-         JOIN tasks t ON t.environment_id = e.id
-         JOIN workspaces w ON w.id = t.workspace_id
-         LEFT JOIN workspace_settings ws ON ws.workspace_id = t.workspace_id
-        WHERE t.id = $1`,
-      [taskId]
-    ),
-    query<{ model_defaults_json: Record<string, unknown> }>(
-      `SELECT ws.model_defaults_json
-         FROM workspace_settings ws
-         JOIN tasks t ON t.workspace_id = ws.workspace_id
-        WHERE t.id = $1`,
-      [taskId]
-    ),
-    query<{
-      agent_presets_json: unknown;
-      model_metadata_json: unknown;
-      model_routers_json: unknown;
-      specialized_models_json: unknown;
-      enable_prompt_caching: boolean;
-      idle_compaction_mode: string;
-    }>(
-      `SELECT agent_presets_json,
-              model_metadata_json,
-              model_routers_json,
-              specialized_models_json,
-              enable_prompt_caching,
-              idle_compaction_mode
-         FROM platform_settings
-        WHERE id = 1`
-    ),
+                LIMIT 1),
+              (SELECT cb.cache_read_at
+                 FROM task_cachebeats cb
+                WHERE cb.task_id = tasks.id
+                  AND cb.cache_read_at >= COALESCE(
+                    (SELECT w.created_at
+                       FROM task_context_windows w
+                      WHERE w.task_id = tasks.id AND w.closed_at IS NULL
+                      ORDER BY w.ordinal DESC
+                      LIMIT 1),
+                    '-infinity'::timestamptz
+                  ))
+            ) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS prompt_cache_read_at,
+            (SELECT (e.payload_json->>'usedTokens')::int
+               FROM task_events e
+              WHERE e.task_id = tasks.id
+                AND e.type = 'context_usage'
+                AND e.payload_json->>'source' = 'actual'
+                AND e.created_at >= COALESCE(
+                  (SELECT w.created_at
+                     FROM task_context_windows w
+                    WHERE w.task_id = tasks.id AND w.closed_at IS NULL
+                    ORDER BY w.ordinal DESC
+                    LIMIT 1),
+                  '-infinity'::timestamptz
+                )
+              ORDER BY e.created_at DESC, e.id DESC
+              LIMIT 1) AS prompt_cache_used_tokens
+       FROM tasks
+       LEFT JOIN task_threads tt ON tt.task_id = tasks.id
+      WHERE tasks.id = $1`,
+    [taskId]
+  );
+}
+
+/** The task's project with its workspace root and the workspace's memory and run-as-root settings. */
+function loadSnapshotEnvironmentRow(taskId: string) {
+  return query<EnvironmentRow>(
+    `SELECT e.id,
+            e.name,
+            e.root_path,
+            e.json_payload,
+            w.root_path AS workspace_root_path,
+            COALESCE(ws.memory_enabled, ${DEFAULT_MEMORY_ENABLED}) AS workspace_memory_enabled,
+            COALESCE(ws.run_as_root, false) AS workspace_run_as_root
+       FROM environments e
+       JOIN tasks t ON t.environment_id = e.id
+       JOIN workspaces w ON w.id = t.workspace_id
+       LEFT JOIN workspace_settings ws ON ws.workspace_id = t.workspace_id
+      WHERE t.id = $1`,
+    [taskId]
+  );
+}
+
+/** The task workspace's model defaults. */
+function loadWorkspaceModelDefaults(taskId: string) {
+  return query<{ model_defaults_json: Record<string, unknown> }>(
+    `SELECT ws.model_defaults_json
+       FROM workspace_settings ws
+       JOIN tasks t ON t.workspace_id = ws.workspace_id
+      WHERE t.id = $1`,
+    [taskId]
+  );
+}
+
+/** Platform-wide agent presets, model metadata and routers, specialized models and caching settings. */
+function loadSnapshotPlatformSettings() {
+  return query<{
+    agent_presets_json: unknown;
+    model_metadata_json: unknown;
+    model_routers_json: unknown;
+    specialized_models_json: unknown;
+    enable_prompt_caching: boolean;
+    idle_compaction_mode: string;
+  }>(
+    `SELECT agent_presets_json,
+            model_metadata_json,
+            model_routers_json,
+            specialized_models_json,
+            enable_prompt_caching,
+            idle_compaction_mode
+       FROM platform_settings
+      WHERE id = 1`
+  );
+}
+
+/** The user who started the task, with their bring-your-own model settings. */
+function loadSnapshotInitiatorUser(taskId: string) {
+  return query<{
+    id: string;
+    is_super_admin: boolean;
+    byo_enabled: boolean;
+    byo_provider: string | null;
+    byo_base_url: string | null;
+    byo_api_key: string | null;
+    byo_model: string | null;
+  }>(
+    `SELECT u.id,
+            u.is_super_admin,
+            u.byo_enabled,
+            u.byo_provider,
+            u.byo_base_url,
+            u.byo_api_key,
+            u.byo_model
+       FROM tasks t
+       JOIN users u ON u.id = t.initiator_user_id
+      WHERE t.id = $1`,
+    [taskId]
+  );
+}
+
+async function loadTaskSnapshotBase(taskId: string) {
+  const [taskRes, envRes, settingsRes, platformSettingsRes, githubConnectionRes, initiatorUserRes] = await Promise.all([
+    loadSnapshotTaskRow(taskId),
+    loadSnapshotEnvironmentRow(taskId),
+    loadWorkspaceModelDefaults(taskId),
+    loadSnapshotPlatformSettings(),
     loadGitHubConnectionForTask(taskId),
-    query<{
-      id: string;
-      is_super_admin: boolean;
-      byo_enabled: boolean;
-      byo_provider: string | null;
-      byo_base_url: string | null;
-      byo_api_key: string | null;
-      byo_model: string | null;
-    }>(
-      `SELECT u.id,
-              u.is_super_admin,
-              u.byo_enabled,
-              u.byo_provider,
-              u.byo_base_url,
-              u.byo_api_key,
-              u.byo_model
-         FROM tasks t
-         JOIN users u ON u.id = t.initiator_user_id
-        WHERE t.id = $1`,
-      [taskId]
-    )
+    loadSnapshotInitiatorUser(taskId)
   ]);
 
   if ((taskRes.rowCount ?? 0) === 0 || (envRes.rowCount ?? 0) === 0) {

@@ -360,6 +360,7 @@ function isTerminalTaskStatus(status: string): status is Extract<TaskStatus, "su
   return status === "succeeded" || status === "failed" || status === "cancelled";
 }
 
+// function-size: declarative one self-contained HTML document template for the popup window
 function computerUsePopupHtml(taskId: string, state: "active" | "succeeded" | "failed" | "cancelled"): string {
   const safeTaskId = JSON.stringify(taskId);
   const isActive = state === "active";

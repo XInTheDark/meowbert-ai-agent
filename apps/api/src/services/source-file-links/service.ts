@@ -31,7 +31,8 @@ import {
 import { buildSourceFileLinkStatus } from "./status.js";
 import {
   getSourceFileLinkRemoteProvider,
-  SourceFileLinkRemoteMissingError
+  SourceFileLinkRemoteMissingError,
+  type SourceFileLinkRemoteProviderClient
 } from "./remote-provider.js";
 import {
   SourceFileLinkActionError,
@@ -47,7 +48,10 @@ import {
 } from "./folder-sync.js";
 import type {
   SourceFileLink,
+  SourceFileLinkKind,
+  SourceFileLinkLocalSnapshot,
   SourceFileLinkProvider,
+  SourceFileLinkRemoteSnapshot,
   SourceFileLinkStatusDetails,
   SourceFileLinkSummary
 } from "./types.js";
@@ -449,7 +453,7 @@ async function unlinkSourceFileLink(link: SourceFileLink): Promise<void> {
   await deleteSourceFileLink(link.id);
 }
 
-export async function createLiveSyncSourceAttachment(input: {
+export interface LiveSyncAttachmentInput {
   workspaceId: string;
   environmentId: string;
   environmentRootPath: string;
@@ -460,7 +464,10 @@ export async function createLiveSyncSourceAttachment(input: {
   taskId?: string | null;
   destinationPath?: string | null;
   createDirectories?: boolean;
-}): Promise<{
+}
+
+/** The project entry created for a live-sync attachment. */
+export interface LiveSyncAttachmentEntry {
   kind: "file" | "directory";
   name: string;
   relativePath: string;
@@ -468,173 +475,190 @@ export async function createLiveSyncSourceAttachment(input: {
   createdAt: string | null;
   modifiedAt: string | null;
   liveSync: SourceFileLinkSummary;
-}> {
-  await requireWorkspaceFileFeature(input.workspaceId, "linkedSources");
-  const provider = resolveLiveSyncProviderForSource(input.sourceId);
-  const remoteProvider = getSourceFileLinkRemoteProvider(provider);
-  let remote;
+}
+
+/** Runs one attachment stage, reporting a failure with the stage it happened in. */
+async function runAttachmentStage<T>(stage: SourceFileLinkAttachmentStage, fallback: string, run: () => Promise<T>): Promise<T> {
   try {
-    remote = await remoteProvider.fetchRemoteSnapshot({
-      workspaceId: input.workspaceId,
-      sourceId: input.sourceId,
-      itemId: input.itemId,
-      requireWriteAccess: true
-    });
+    return await run();
   } catch (error) {
-    throwAttachmentStageError("remote metadata", error, "The remote item metadata could not be loaded.");
+    throwAttachmentStageError(stage, error, fallback);
   }
+}
 
-  if (remote.kind === "folder") {
-    let destination;
-    try {
-      destination = await createLiveSyncDestination({
-        environmentRootPath: input.environmentRootPath,
-        destinationPath: input.destinationPath,
-        filename: remote.name
-      });
-    } catch (error) {
-      throwAttachmentStageError("destination", error, "The project destination could not be prepared.");
-    }
+/** Sizes and times come from the local copy; a mounted folder has no local copy to read them from. */
+function toLiveSyncAttachmentEntry(input: {
+  kind: LiveSyncAttachmentEntry["kind"];
+  relativePath: string;
+  local: SourceFileLinkLocalSnapshot | null;
+  link: SourceFileLink;
+}): LiveSyncAttachmentEntry {
+  return {
+    kind: input.kind,
+    name: path.posix.basename(input.relativePath),
+    relativePath: input.relativePath,
+    sizeBytes: input.local?.sizeBytes ?? null,
+    createdAt: input.local?.modifiedAt ?? null,
+    modifiedAt: input.local?.modifiedAt ?? null,
+    liveSync: summarizeSourceFileLink(input.link)
+  };
+}
 
-    let link;
-    try {
-      link = await createSourceFileLink({
-        workspaceId: input.workspaceId,
-        environmentId: input.environmentId,
-        taskId: input.taskId ?? null,
-        provider,
-        sourceId: input.sourceId,
-        linkKind: "folder",
-        remoteItemId: remote.itemId,
-        remoteName: remote.name,
-        remoteMimeType: remote.mimeType,
-        remoteWebUrl: remote.webUrl,
-        localRelativePath: destination.relativePath,
-        lastSyncedRemoteEtag: null,
-        lastSyncedRemoteCtag: null,
-        lastSyncedRemoteModifiedAt: null,
-        lastSyncedRemoteSizeBytes: null,
-        lastSyncedLocalHash: null,
-        lastSyncedLocalSizeBytes: null,
-        lastSyncedLocalModifiedAt: null,
-        actorUserId: input.actorUserId
-      });
-    } catch (error) {
-      throwAttachmentStageError("link creation", error, "The attachment record could not be created.");
-    }
-
-    try {
-      if (provider === "google-drive") {
-        try {
-          await acquireGoogleDriveFolderMount({
-            link,
-            consumerId: input.taskId ?? `attachment:${input.actorUserId}`,
-            mountPoint: destination.absolutePath
-          });
-        } catch (error) {
-          throwAttachmentStageError("live folder mount", error, "The live folder could not be mounted.");
-        }
-        return {
-          kind: "directory",
-          name: path.posix.basename(destination.relativePath),
-          relativePath: destination.relativePath,
-          sizeBytes: null,
-          createdAt: null,
-          modifiedAt: null,
-          liveSync: summarizeSourceFileLink(link)
-        };
-      }
-      const mirrored = await mirrorRemoteFolderToLocal({
-        link,
-        remoteProvider,
-        environmentRootPath: input.environmentRootPath,
-        createParents: input.createDirectories !== false
-      });
-      const updatedLink = await updateSourceFileLinkSyncBaseline({
-        id: link.id,
-        remoteName: mirrored.remote.name,
-        remoteMimeType: mirrored.remote.mimeType,
-        remoteWebUrl: mirrored.remote.webUrl,
-        lastSyncedRemoteEtag: mirrored.remote.eTag,
-        lastSyncedRemoteCtag: mirrored.remote.cTag,
-        lastSyncedRemoteModifiedAt: mirrored.remote.modifiedAt,
-        lastSyncedRemoteSizeBytes: mirrored.remote.sizeBytes,
-        lastSyncedLocalHash: mirrored.local.hash,
-        lastSyncedLocalSizeBytes: mirrored.local.sizeBytes,
-        lastSyncedLocalModifiedAt: mirrored.local.modifiedAt,
-        pulledAt: new Date().toISOString(),
-        clearError: true,
-        actorUserId: input.actorUserId
-      });
-      return {
-        kind: "directory",
-        name: path.posix.basename(destination.relativePath),
-        relativePath: destination.relativePath,
-        sizeBytes: mirrored.local.sizeBytes,
-        createdAt: mirrored.local.modifiedAt,
-        modifiedAt: mirrored.local.modifiedAt,
-        liveSync: summarizeSourceFileLink(updatedLink)
-      };
-    } catch (error) {
-      await deleteSourceFileLink(link.id).catch(() => undefined);
-      throw error;
-    }
-  }
-
-  const destination = await createLiveSyncDestination({
-    environmentRootPath: input.environmentRootPath,
-    destinationPath: input.destinationPath,
-    filename: remote.name
-  });
-  const download = await downloadWorkspaceSourceFile({
-    workspaceId: input.workspaceId,
-    sourceId: input.sourceId,
-    itemId: input.itemId
-  });
-  await writeRemoteDownloadToPath({
-    response: download.response,
-    environmentRootPath: input.environmentRootPath,
-    localRelativePath: destination.relativePath,
-    createNewTarget: true,
-    createParents: input.createDirectories !== false
-  });
-  const local = await readSourceFileLinkLocalSnapshot({
-    environmentRootPath: input.environmentRootPath,
-    localRelativePath: destination.relativePath,
-    includeHash: true
-  });
-
-  const link = await createSourceFileLink({
-    workspaceId: input.workspaceId,
-    environmentId: input.environmentId,
-    taskId: input.taskId ?? null,
-    provider,
-    sourceId: input.sourceId,
-    linkKind: "file",
+/** Records the link; its sync baseline is set only when the content was already copied into the project. */
+function createAttachmentLink(input: {
+  attachment: LiveSyncAttachmentInput;
+  provider: SourceFileLinkProvider;
+  remote: SourceFileLinkRemoteSnapshot;
+  linkKind: SourceFileLinkKind;
+  localRelativePath: string;
+  syncedLocal: SourceFileLinkLocalSnapshot | null;
+}): Promise<SourceFileLink> {
+  const { attachment, remote, syncedLocal } = input;
+  return createSourceFileLink({
+    workspaceId: attachment.workspaceId,
+    environmentId: attachment.environmentId,
+    taskId: attachment.taskId ?? null,
+    provider: input.provider,
+    sourceId: attachment.sourceId,
+    linkKind: input.linkKind,
     remoteItemId: remote.itemId,
     remoteName: remote.name,
     remoteMimeType: remote.mimeType,
     remoteWebUrl: remote.webUrl,
-    localRelativePath: destination.relativePath,
-    lastSyncedRemoteEtag: remote.eTag,
-    lastSyncedRemoteCtag: remote.cTag,
-    lastSyncedRemoteModifiedAt: remote.modifiedAt,
-    lastSyncedRemoteSizeBytes: remote.sizeBytes,
-    lastSyncedLocalHash: local.hash,
-    lastSyncedLocalSizeBytes: local.sizeBytes,
-    lastSyncedLocalModifiedAt: local.modifiedAt,
-    actorUserId: input.actorUserId
+    localRelativePath: input.localRelativePath,
+    lastSyncedRemoteEtag: syncedLocal ? remote.eTag : null,
+    lastSyncedRemoteCtag: syncedLocal ? remote.cTag : null,
+    lastSyncedRemoteModifiedAt: syncedLocal ? remote.modifiedAt : null,
+    lastSyncedRemoteSizeBytes: syncedLocal ? remote.sizeBytes : null,
+    lastSyncedLocalHash: syncedLocal?.hash ?? null,
+    lastSyncedLocalSizeBytes: syncedLocal?.sizeBytes ?? null,
+    lastSyncedLocalModifiedAt: syncedLocal?.modifiedAt ?? null,
+    actorUserId: attachment.actorUserId
   });
+}
 
-  return {
-    kind: "file",
-    name: path.posix.basename(destination.relativePath),
-    relativePath: destination.relativePath,
-    sizeBytes: local.sizeBytes,
-    createdAt: local.modifiedAt,
-    modifiedAt: local.modifiedAt,
-    liveSync: summarizeSourceFileLink(link)
-  };
+/** Copies the remote folder into the project and stores the result as the link's sync baseline. */
+async function mirrorFolderAttachment(input: {
+  attachment: LiveSyncAttachmentInput;
+  remoteProvider: SourceFileLinkRemoteProviderClient;
+  link: SourceFileLink;
+  relativePath: string;
+}): Promise<LiveSyncAttachmentEntry> {
+  const { attachment } = input;
+  const mirrored = await mirrorRemoteFolderToLocal({
+    link: input.link,
+    remoteProvider: input.remoteProvider,
+    environmentRootPath: attachment.environmentRootPath,
+    createParents: attachment.createDirectories !== false
+  });
+  const updatedLink = await updateSourceFileLinkSyncBaseline({
+    id: input.link.id,
+    remoteName: mirrored.remote.name,
+    remoteMimeType: mirrored.remote.mimeType,
+    remoteWebUrl: mirrored.remote.webUrl,
+    lastSyncedRemoteEtag: mirrored.remote.eTag,
+    lastSyncedRemoteCtag: mirrored.remote.cTag,
+    lastSyncedRemoteModifiedAt: mirrored.remote.modifiedAt,
+    lastSyncedRemoteSizeBytes: mirrored.remote.sizeBytes,
+    lastSyncedLocalHash: mirrored.local.hash,
+    lastSyncedLocalSizeBytes: mirrored.local.sizeBytes,
+    lastSyncedLocalModifiedAt: mirrored.local.modifiedAt,
+    pulledAt: new Date().toISOString(),
+    clearError: true,
+    actorUserId: attachment.actorUserId
+  });
+  return toLiveSyncAttachmentEntry({ kind: "directory", relativePath: input.relativePath, local: mirrored.local, link: updatedLink });
+}
+
+/** Google Drive folders are mounted live; other providers get a mirrored copy. A failed setup removes the link. */
+async function attachLiveSyncFolder(input: {
+  attachment: LiveSyncAttachmentInput;
+  provider: SourceFileLinkProvider;
+  remoteProvider: SourceFileLinkRemoteProviderClient;
+  remote: SourceFileLinkRemoteSnapshot;
+}): Promise<LiveSyncAttachmentEntry> {
+  const { attachment, provider, remote } = input;
+  const destination = await runAttachmentStage("destination", "The project destination could not be prepared.", () =>
+    createLiveSyncDestination({
+      environmentRootPath: attachment.environmentRootPath,
+      destinationPath: attachment.destinationPath,
+      filename: remote.name
+    }));
+  const link = await runAttachmentStage("link creation", "The attachment record could not be created.", () =>
+    createAttachmentLink({ attachment, provider, remote, linkKind: "folder", localRelativePath: destination.relativePath, syncedLocal: null }));
+
+  try {
+    if (provider === "google-drive") {
+      await runAttachmentStage("live folder mount", "The live folder could not be mounted.", () =>
+        acquireGoogleDriveFolderMount({
+          link,
+          consumerId: attachment.taskId ?? `attachment:${attachment.actorUserId}`,
+          mountPoint: destination.absolutePath
+        }));
+      return toLiveSyncAttachmentEntry({ kind: "directory", relativePath: destination.relativePath, local: null, link });
+    }
+    return await mirrorFolderAttachment({ attachment, remoteProvider: input.remoteProvider, link, relativePath: destination.relativePath });
+  } catch (error) {
+    await deleteSourceFileLink(link.id).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Downloads the remote file into the project, then links it with the downloaded copy as the sync baseline. */
+async function attachLiveSyncFile(input: {
+  attachment: LiveSyncAttachmentInput;
+  provider: SourceFileLinkProvider;
+  remote: SourceFileLinkRemoteSnapshot;
+}): Promise<LiveSyncAttachmentEntry> {
+  const { attachment, remote } = input;
+  const destination = await createLiveSyncDestination({
+    environmentRootPath: attachment.environmentRootPath,
+    destinationPath: attachment.destinationPath,
+    filename: remote.name
+  });
+  const download = await downloadWorkspaceSourceFile({
+    workspaceId: attachment.workspaceId,
+    sourceId: attachment.sourceId,
+    itemId: attachment.itemId
+  });
+  await writeRemoteDownloadToPath({
+    response: download.response,
+    environmentRootPath: attachment.environmentRootPath,
+    localRelativePath: destination.relativePath,
+    createNewTarget: true,
+    createParents: attachment.createDirectories !== false
+  });
+  const local = await readSourceFileLinkLocalSnapshot({
+    environmentRootPath: attachment.environmentRootPath,
+    localRelativePath: destination.relativePath,
+    includeHash: true
+  });
+  const link = await createAttachmentLink({
+    attachment,
+    provider: input.provider,
+    remote,
+    linkKind: "file",
+    localRelativePath: destination.relativePath,
+    syncedLocal: local
+  });
+  return toLiveSyncAttachmentEntry({ kind: "file", relativePath: destination.relativePath, local, link });
+}
+
+export async function createLiveSyncSourceAttachment(input: LiveSyncAttachmentInput): Promise<LiveSyncAttachmentEntry> {
+  await requireWorkspaceFileFeature(input.workspaceId, "linkedSources");
+  const provider = resolveLiveSyncProviderForSource(input.sourceId);
+  const remoteProvider = getSourceFileLinkRemoteProvider(provider);
+  const remote = await runAttachmentStage("remote metadata", "The remote item metadata could not be loaded.", () =>
+    remoteProvider.fetchRemoteSnapshot({
+      workspaceId: input.workspaceId,
+      sourceId: input.sourceId,
+      itemId: input.itemId,
+      requireWriteAccess: true
+    }));
+
+  return remote.kind === "folder"
+    ? attachLiveSyncFolder({ attachment: input, provider, remoteProvider, remote })
+    : attachLiveSyncFile({ attachment: input, provider, remote });
 }
 
 export async function getSourceFileLinkStatusByEnvironmentPath(input: {

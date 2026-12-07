@@ -320,6 +320,176 @@ async function loadRoutedLaneRuntime(
   return runtime ? applyLaneModelRoute(runtime, await loadLaneModelRoute(laneTaskId), routers, environmentPayload) : null;
 }
 
+type RunInitiator = TaskSnapshot["initiator_user"];
+
+/** The agent preset the run uses: the task's own, or the platform's memory-synthesis or reviewer agent. */
+async function resolveRunAgentPreset(
+  job: TaskExecutionJob,
+  snapshot: TaskSnapshot,
+  inheritedRuntime: SubagentRuntime | null,
+  visibleAgentPresets: PlatformAgentPreset[]
+) {
+  const selectedAgentPreset = inheritedRuntime ? null : await resolveEffectiveAgentPreset({ snapshot, visibleAgentPresets });
+  const isMemorySynthesis = job.mode === "memory_synthesis";
+  const isQualityControlReviewer = job.mode === "quality_control_reviewer";
+  const isQualityReviewSpecialist = isQualityControlReviewer
+    || resolvePlatformAgentPresetMode(selectedAgentPreset) === "quality_control_reviewer";
+  const runtimeAgentPreset = isMemorySynthesis
+    ? resolveMemorySynthesisAgentPreset(
+      snapshot.platform_specialized_models.memorySynthesisAgent,
+      visibleAgentPresets
+    )
+    : isQualityControlReviewer
+      ? resolveReviewerAgentPreset(
+        snapshot.platform_specialized_models.reviewerAgent,
+        visibleAgentPresets
+      )
+    : selectedAgentPreset;
+  if (resolvePlatformAgentPresetMode(runtimeAgentPreset) === "agent_swarm") {
+    throw new Error("Agent Swarm preset was selected without a swarm member assignment.");
+  }
+  return { runtimeAgentPreset, isMemorySynthesis, isQualityReviewSpecialist };
+}
+
+/**
+ * Whether the run uses the initiator's own provider (a custom endpoint or ChatGPT sign-in) instead
+ * of the platform's. Internal runs (memory synthesis, review) always use the platform; subagents
+ * and lanes keep the provider they started with.
+ */
+async function resolveByoProviderChoice(input: {
+  initiator: RunInitiator;
+  inheritedRuntime: SubagentRuntime | null;
+  isInternalRun: boolean;
+}) {
+  const { inheritedRuntime, initiator, isInternalRun } = input;
+  const byoEnabled = initiator?.byo_enabled === true;
+  const isChatGptByo = byoEnabled && initiator?.byo_provider === "chatgpt_oauth";
+  const byoBaseUrl = initiator?.byo_base_url?.trim() ?? "";
+  const byoApiKey = initiator?.byo_api_key?.trim() ?? "";
+  const byoModel = initiator?.byo_model?.trim() ?? "";
+  const usingCustomByo = inheritedRuntime ? inheritedRuntime.provider.kind === "byo" : !isInternalRun
+    && byoEnabled && !isChatGptByo && byoBaseUrl.length > 0 && byoApiKey.length > 0 && byoModel.length > 0;
+  const usingChatGptByo = inheritedRuntime ? inheritedRuntime.provider.kind === "chatgpt" : !isInternalRun && isChatGptByo;
+  const usingByoProvider = usingCustomByo || usingChatGptByo;
+
+  if (!inheritedRuntime && !isInternalRun && byoEnabled && !usingByoProvider) {
+    throw new Error("BYO provider is enabled but configuration is incomplete.");
+  }
+  if (usingCustomByo) {
+    await assertSafePublicUrl(byoBaseUrl, "BYO base URL");
+  }
+  return { usingCustomByo, usingChatGptByo, usingByoProvider, byoBaseUrl, byoApiKey, byoModel };
+}
+
+type ByoProviderChoice = Awaited<ReturnType<typeof resolveByoProviderChoice>>;
+
+/** The AI provider the run talks to, and the model it asks for before any agent preset or router applies. */
+async function resolveRunProvider(input: {
+  snapshot: TaskSnapshot;
+  initiator: RunInitiator;
+  inheritedRuntime: SubagentRuntime | null;
+  byo: ByoProviderChoice;
+}) {
+  const { byo, inheritedRuntime, initiator } = input;
+  let chatGptProviderConfig: (OpenAiProviderConfig & { model: string | null }) | null = null;
+  if (byo.usingChatGptByo && initiator) {
+    chatGptProviderConfig = await resolveChatGptProvider(initiator.id);
+  }
+
+  const runtimeProvider = inheritedRuntime?.provider.kind === "platform"
+    ? await loadSubagentPlatformProvider(inheritedRuntime.provider.baseUrl)
+    : await resolveRuntimeAiProvider(byo.usingChatGptByo && chatGptProviderConfig
+    ? {
+        apiKey: chatGptProviderConfig.apiKey,
+        baseUrl: chatGptProviderConfig.baseUrl,
+        defaultHeaders: chatGptProviderConfig.defaultHeaders,
+        chatGptCodex: chatGptProviderConfig.chatGptCodex
+      }
+    : byo.usingCustomByo
+      ? { apiKey: byo.byoApiKey, baseUrl: byo.byoBaseUrl }
+      : undefined);
+
+  const requestedRuntimeModel = byo.usingChatGptByo && chatGptProviderConfig?.model
+    ? chatGptProviderConfig.model
+    : byo.usingCustomByo
+      ? byo.byoModel
+      : input.snapshot.model;
+  return {
+    runtimeProvider,
+    requestedRuntimeModel,
+    // A ChatGPT sign-in without a chosen model falls back to the task's model, like the platform does.
+    useTaskSelectedModel: !byo.usingByoProvider || (byo.usingChatGptByo && !chatGptProviderConfig?.model?.trim())
+  };
+}
+
+/** Applies the agent preset's model and request payload over the environment's. */
+function applyAgentPresetPayload(
+  runtimeAgentPreset: PlatformAgentPreset,
+  baseEnvironmentJsonPayload: Record<string, unknown>,
+  models: { requestedRuntimeModel: string; runtimeModel: string }
+) {
+  const agentPayload = { ...runtimeAgentPreset.payload };
+  const modelCandidate = agentPayload.model;
+  let { requestedRuntimeModel, runtimeModel } = models;
+  if (typeof modelCandidate === "string") {
+    const trimmedModelCandidate = modelCandidate.trim();
+    if (trimmedModelCandidate.length > 0) {
+      requestedRuntimeModel = trimmedModelCandidate;
+      runtimeModel = trimmedModelCandidate;
+    }
+  }
+
+  delete agentPayload.model;
+  return {
+    requestedRuntimeModel,
+    runtimeModel,
+    runtimeEnvironmentPayload: deepMergeJsonObjects(baseEnvironmentJsonPayload, agentPayload)
+  };
+}
+
+function buildRunRuntimeRoute(input: {
+  snapshot: TaskSnapshot;
+  byo: ByoProviderChoice;
+  runtimeProvider: OpenAiProviderConfig;
+  agentId: string | null;
+  isQualityReviewSpecialist: boolean;
+  runtimeModel: string;
+  baseEnvironmentJsonPayload: Record<string, unknown>;
+  runtimeEnvironmentPayload: Record<string, unknown>;
+  quickMode: boolean;
+}): RunRuntimeRoute {
+  const { byo, runtimeModel, runtimeProvider, snapshot } = input;
+  const runtimeQuickModel = byo.usingByoProvider
+    ? runtimeModel
+    : resolveFastModel({ specializedModels: snapshot.platform_specialized_models, fallbackModel: runtimeModel });
+  return {
+    providerKind: byo.usingCustomByo ? "byo" : byo.usingChatGptByo ? "chatgpt" : "platform",
+    providerBaseUrl: runtimeProvider.baseUrl,
+    chatGptCodex: runtimeProvider.chatGptCodex === true,
+    supportsNativeCompaction: providerSupportsNativeCompaction(runtimeProvider),
+    agentId: input.agentId,
+    isQualityReviewSpecialist: input.isQualityReviewSpecialist,
+    model: runtimeModel,
+    compatibilityModes: resolveCompatibilityModesForModel(runtimeModel, snapshot.platform_model_metadata),
+    modelType: resolveModelTypeForModel(runtimeModel, snapshot.platform_model_metadata),
+    // Swarm forks are defined on v2 context windows, so every swarm task uses v2.
+    requestedContextManagementVersion: snapshot.task.workflow_type === "agent_swarm"
+      ? "v2"
+      : resolveContextManagementVersionForModel(runtimeModel, snapshot.platform_model_metadata),
+    baseEnvironmentJsonPayload: input.baseEnvironmentJsonPayload,
+    environmentPayload: input.runtimeEnvironmentPayload,
+    modelPayload: extractModelRequestPayload(input.runtimeEnvironmentPayload),
+    quickModel: runtimeQuickModel,
+    quickModelCompatibilityModes: resolveCompatibilityModesForModel(
+      runtimeQuickModel,
+      snapshot.platform_model_metadata
+    ),
+    maxContextTokens: getMaxContextWindowTokens(runtimeModel, snapshot.platform_model_metadata),
+    quickMode: input.quickMode,
+    networkRequestLoggingEnabled: isNetworkRequestLoggingEnabled(input.baseEnvironmentJsonPayload)
+  };
+}
+
 async function resolveRuntimeConfig(
   job: TaskExecutionJob,
   snapshot: TaskSnapshot,
@@ -352,88 +522,26 @@ async function resolveRuntimeConfig(
     : snapshot.task.workflow_internal_role === "lane"
       ? await loadRoutedLaneRuntime(job.taskId, snapshot.platform_model_routers, baseEnvironmentJsonPayload)
       : null;
-  const selectedAgentPreset = inheritedRuntime ? null : await resolveEffectiveAgentPreset({ snapshot, visibleAgentPresets });
-  const isMemorySynthesis = job.mode === "memory_synthesis";
-  const isQualityControlReviewer = job.mode === "quality_control_reviewer";
-  const isQualityReviewSpecialist = isQualityControlReviewer
-    || resolvePlatformAgentPresetMode(selectedAgentPreset) === "quality_control_reviewer";
-  const runtimeAgentPreset = isMemorySynthesis
-    ? resolveMemorySynthesisAgentPreset(
-      snapshot.platform_specialized_models.memorySynthesisAgent,
-      visibleAgentPresets
-    )
-    : isQualityControlReviewer
-      ? resolveReviewerAgentPreset(
-        snapshot.platform_specialized_models.reviewerAgent,
-        visibleAgentPresets
-      )
-    : selectedAgentPreset;
-  if (resolvePlatformAgentPresetMode(runtimeAgentPreset) === "agent_swarm") {
-    throw new Error("Agent Swarm preset was selected without a swarm member assignment.");
-  }
-
+  const { isMemorySynthesis, isQualityReviewSpecialist, runtimeAgentPreset } =
+    await resolveRunAgentPreset(job, snapshot, inheritedRuntime, visibleAgentPresets);
   const initiator = snapshot.initiator_user;
-  const byoEnabled = initiator?.byo_enabled === true;
-  const isChatGptByo = byoEnabled && initiator?.byo_provider === "chatgpt_oauth";
-  const byoBaseUrl = initiator?.byo_base_url?.trim() ?? "";
-  const byoApiKey = initiator?.byo_api_key?.trim() ?? "";
-  const byoModel = initiator?.byo_model?.trim() ?? "";
-  const usingCustomByo = inheritedRuntime ? inheritedRuntime.provider.kind === "byo" : !isMemorySynthesis && !isQualityReviewSpecialist
-    && byoEnabled && !isChatGptByo && byoBaseUrl.length > 0 && byoApiKey.length > 0 && byoModel.length > 0;
-  const usingChatGptByo = inheritedRuntime ? inheritedRuntime.provider.kind === "chatgpt" : !isMemorySynthesis && !isQualityReviewSpecialist && isChatGptByo;
-  const usingByoProvider = usingCustomByo || usingChatGptByo;
+  const byo = await resolveByoProviderChoice({
+    initiator,
+    inheritedRuntime,
+    isInternalRun: isMemorySynthesis || isQualityReviewSpecialist
+  });
+  const { requestedRuntimeModel: providerModel, runtimeProvider, useTaskSelectedModel } =
+    await resolveRunProvider({ snapshot, initiator, inheritedRuntime, byo });
 
-  if (!inheritedRuntime && !isMemorySynthesis && !isQualityReviewSpecialist && byoEnabled && !usingByoProvider) {
-    throw new Error("BYO provider is enabled but configuration is incomplete.");
-  }
-  if (usingCustomByo) {
-    await assertSafePublicUrl(byoBaseUrl, "BYO base URL");
-  }
-
-  let chatGptProviderConfig: (OpenAiProviderConfig & { model: string | null }) | null = null;
-  if (usingChatGptByo && initiator) {
-    chatGptProviderConfig = await resolveChatGptProvider(initiator.id);
-  }
-  const useTaskSelectedModel = !usingByoProvider
-    || (usingChatGptByo && !chatGptProviderConfig?.model?.trim());
-
-  const runtimeProvider = inheritedRuntime?.provider.kind === "platform"
-    ? await loadSubagentPlatformProvider(inheritedRuntime.provider.baseUrl)
-    : await resolveRuntimeAiProvider(usingChatGptByo && chatGptProviderConfig
-    ? {
-        apiKey: chatGptProviderConfig.apiKey,
-        baseUrl: chatGptProviderConfig.baseUrl,
-        defaultHeaders: chatGptProviderConfig.defaultHeaders,
-        chatGptCodex: chatGptProviderConfig.chatGptCodex
-      }
-    : usingCustomByo
-      ? { apiKey: byoApiKey, baseUrl: byoBaseUrl }
-      : undefined);
-
-  let requestedRuntimeModel = usingChatGptByo && chatGptProviderConfig?.model
-    ? chatGptProviderConfig.model
-    : usingCustomByo
-      ? byoModel
-      : snapshot.model;
+  let requestedRuntimeModel = providerModel;
   let runtimeModel = inheritedRuntime?.model ?? requestedRuntimeModel;
   let runtimeEnvironmentPayload = inheritedRuntime
     ? { ...baseEnvironmentJsonPayload, responses: inheritedRuntime.payload }
     : baseEnvironmentJsonPayload;
   let quickMode = quickModeRequested;
-
   if (!inheritedRuntime && useTaskSelectedModel && runtimeAgentPreset) {
-    const agentPayload = { ...runtimeAgentPreset.payload };
-    const modelCandidate = agentPayload.model;
-    if (typeof modelCandidate === "string") {
-      const trimmedModelCandidate = modelCandidate.trim();
-      if (trimmedModelCandidate.length > 0) {
-        requestedRuntimeModel = trimmedModelCandidate;
-        runtimeModel = trimmedModelCandidate;
-      }
-    }
-
-    delete agentPayload.model;
-    runtimeEnvironmentPayload = deepMergeJsonObjects(baseEnvironmentJsonPayload, agentPayload);
+    ({ requestedRuntimeModel, runtimeModel, runtimeEnvironmentPayload } =
+      applyAgentPresetPayload(runtimeAgentPreset, baseEnvironmentJsonPayload, { requestedRuntimeModel, runtimeModel }));
   }
 
   if (!inheritedRuntime) ({ runtimeModel, runtimeEnvironmentPayload, quickMode } = await resolveRoutedRuntime({
@@ -447,43 +555,25 @@ async function resolveRuntimeConfig(
     runtimeModel,
     runtimeEnvironmentPayload,
     quickMode,
-    usingByoProvider,
+    usingByoProvider: byo.usingByoProvider,
     abortSignal
   }));
-  const runtimeQuickModel = usingByoProvider
-    ? runtimeModel
-    : resolveFastModel({ specializedModels: snapshot.platform_specialized_models, fallbackModel: runtimeModel });
-  const route: RunRuntimeRoute = {
-    providerKind: usingCustomByo ? "byo" : usingChatGptByo ? "chatgpt" : "platform",
-    providerBaseUrl: runtimeProvider.baseUrl,
-    chatGptCodex: runtimeProvider.chatGptCodex === true,
-    supportsNativeCompaction: providerSupportsNativeCompaction(runtimeProvider),
+  const route = buildRunRuntimeRoute({
+    snapshot,
+    byo,
+    runtimeProvider,
     agentId: runtimeAgentPreset?.id ?? null,
     isQualityReviewSpecialist,
-    model: runtimeModel,
-    compatibilityModes: resolveCompatibilityModesForModel(runtimeModel, snapshot.platform_model_metadata),
-    modelType: resolveModelTypeForModel(runtimeModel, snapshot.platform_model_metadata),
-    // Swarm forks are defined on v2 context windows, so every swarm task uses v2.
-    requestedContextManagementVersion: snapshot.task.workflow_type === "agent_swarm"
-      ? "v2"
-      : resolveContextManagementVersionForModel(runtimeModel, snapshot.platform_model_metadata),
+    runtimeModel,
     baseEnvironmentJsonPayload,
-    environmentPayload: runtimeEnvironmentPayload,
-    modelPayload: extractModelRequestPayload(runtimeEnvironmentPayload),
-    quickModel: runtimeQuickModel,
-    quickModelCompatibilityModes: resolveCompatibilityModesForModel(
-      runtimeQuickModel,
-      snapshot.platform_model_metadata
-    ),
-    maxContextTokens: getMaxContextWindowTokens(runtimeModel, snapshot.platform_model_metadata),
-    quickMode,
-    networkRequestLoggingEnabled: isNetworkRequestLoggingEnabled(baseEnvironmentJsonPayload)
-  };
+    runtimeEnvironmentPayload,
+    quickMode
+  });
   return {
     route,
     runtimeProvider,
     hasPlatformInitiator:
-      !usingByoProvider
+      !byo.usingByoProvider
       && typeof snapshot.task.initiator_user_id === "string"
       && snapshot.task.initiator_user_id.length > 0
   };

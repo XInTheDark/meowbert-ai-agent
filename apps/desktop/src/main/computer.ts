@@ -827,225 +827,184 @@ async function runLocalShellCommand(input: {
   }
 }
 
+type ParsedPoint = ReturnType<typeof parsePointArgs>;
+
+type ClickToolName =
+  | "computer_left_click"
+  | "computer_double_click"
+  | "computer_triple_click"
+  | "computer_right_click"
+  | "computer_middle_click"
+  | "computer_left_mouse_down"
+  | "computer_left_mouse_up";
+
+const CLICK_ACTIONS: Record<ClickToolName, { actionType: string; clickCount: number }> = {
+  computer_left_click: { actionType: "left_click", clickCount: 1 },
+  computer_double_click: { actionType: "left_click", clickCount: 2 },
+  computer_triple_click: { actionType: "left_click", clickCount: 3 },
+  computer_right_click: { actionType: "right_click", clickCount: 1 },
+  computer_middle_click: { actionType: "middle_click", clickCount: 1 },
+  computer_left_mouse_down: { actionType: "left_mouse_down", clickCount: 1 },
+  computer_left_mouse_up: { actionType: "left_mouse_up", clickCount: 1 }
+};
+
+/** The point the platform helper acts on: physical pixels on Windows, logical points elsewhere. */
+function toPlatformPoint(point: ParsedPoint, coordinateSpace: CoordinateSpace): { x: number; y: number } {
+  if (process.platform === "win32") {
+    return toWindowsPhysicalPoint({ logicalX: point.logicalX, logicalY: point.logicalY, scaleFactor: coordinateSpace.display.scaleFactor });
+  }
+  return { x: point.logicalX, y: point.logicalY };
+}
+
+function requireNonEmptyString(value: unknown, field: string): string {
+  const text = typeof value === "string" ? value : "";
+  if (!text.trim()) {
+    throw new Error(`${field} must be a non-empty string.`);
+  }
+  return text;
+}
+
+function clampDurationMs(value: unknown, fallbackMs: number): number {
+  return Math.max(0, Math.min(MAX_WAIT_MS, Math.round(validateFiniteNumber(value ?? fallbackMs, "duration_ms"))));
+}
+
+function resolveLocalShellTimeoutMs(rawTimeoutSeconds: unknown): number {
+  if (rawTimeoutSeconds === null || rawTimeoutSeconds === undefined) {
+    return DEFAULT_LOCAL_SHELL_TIMEOUT_MS;
+  }
+  const requestedMs = Math.round(validateFiniteNumber(rawTimeoutSeconds, "timeout_seconds") * 1_000);
+  return Math.max(1_000, Math.min(MAX_LOCAL_SHELL_TIMEOUT_MS, requestedMs));
+}
+
+async function moveMouse(args: Record<string, unknown>, coordinateSpace: CoordinateSpace): Promise<Record<string, unknown>> {
+  const point = parsePointArgs(args, coordinateSpace);
+  await runPlatformAction({ type: "mouse_move", ...toPlatformPoint(point, coordinateSpace) });
+  return {
+    ok: true,
+    target: { x: point.screenshotX, y: point.screenshotY },
+    summary: `Moved the mouse to (${point.screenshotX}, ${point.screenshotY}).`
+  };
+}
+
+async function clickAt(toolName: ClickToolName, args: Record<string, unknown>, coordinateSpace: CoordinateSpace): Promise<Record<string, unknown>> {
+  const point = parsePointArgs(args, coordinateSpace);
+  const { actionType, clickCount } = CLICK_ACTIONS[toolName];
+  await runPlatformAction({ type: actionType, clickCount, ...toPlatformPoint(point, coordinateSpace) });
+  return {
+    ok: true,
+    target: { x: point.screenshotX, y: point.screenshotY },
+    clickCount,
+    summary: `${toolName.replace(/_/g, " ")} at (${point.screenshotX}, ${point.screenshotY}).`
+  };
+}
+
+async function dragBetween(args: Record<string, unknown>, coordinateSpace: CoordinateSpace): Promise<Record<string, unknown>> {
+  const startPoint = {
+    x: validateFiniteNumber(args.start_x, "start_x"),
+    y: validateFiniteNumber(args.start_y, "start_y")
+  };
+  const endPoint = {
+    x: validateFiniteNumber(args.end_x, "end_x"),
+    y: validateFiniteNumber(args.end_y, "end_y")
+  };
+  const parsedStart = parsePointArgs(startPoint, coordinateSpace);
+  const parsedEnd = parsePointArgs(endPoint, coordinateSpace);
+  const platformStart = toPlatformPoint(parsedStart, coordinateSpace);
+  const platformEnd = toPlatformPoint(parsedEnd, coordinateSpace);
+  await runPlatformAction({
+    type: "left_click_drag",
+    startX: platformStart.x,
+    startY: platformStart.y,
+    endX: platformEnd.x,
+    endY: platformEnd.y
+  });
+  return {
+    ok: true,
+    start: { x: parsedStart.screenshotX, y: parsedStart.screenshotY },
+    end: { x: parsedEnd.screenshotX, y: parsedEnd.screenshotY },
+    summary: `Dragged from (${parsedStart.screenshotX}, ${parsedStart.screenshotY}) to (${parsedEnd.screenshotX}, ${parsedEnd.screenshotY}).`
+  };
+}
+
+async function scrollBy(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const deltaX = Math.round(validateFiniteNumber(args.delta_x ?? 0, "delta_x"));
+  const deltaY = Math.round(validateFiniteNumber(args.delta_y ?? 0, "delta_y"));
+  await runPlatformAction({ type: "scroll", deltaX, deltaY });
+  return { ok: true, deltaX, deltaY, summary: `Scrolled by (${deltaX}, ${deltaY}).` };
+}
+
+async function typeText(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const text = typeof args.text === "string" ? args.text : "";
+  await runPlatformAction({ type: "type", text });
+  return { ok: true, textLength: text.length, summary: buildComputerTypeSummary(text) };
+}
+
+async function pressKeys(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const keys = requireNonEmptyString(args.keys, "keys");
+  await runPlatformAction({ type: "key", keys });
+  return { ok: true, keys, summary: `Pressed ${keys}.` };
+}
+
+async function holdKey(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const key = requireNonEmptyString(args.key, "key");
+  const durationMs = clampDurationMs(args.duration_ms, DEFAULT_KEY_HOLD_MS);
+  await runPlatformAction({ type: "hold_key", key, durationMs });
+  return { ok: true, key, durationMs, summary: `Held ${key} for ${durationMs}ms.` };
+}
+
+async function waitFor(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const durationMs = clampDurationMs(args.duration_ms, DEFAULT_MOUSE_EVENT_DELAY_MS);
+  await runPlatformAction({ type: "wait", durationMs });
+  return { ok: true, durationMs, summary: `Waited for ${durationMs}ms.` };
+}
+
+async function runLocalShellAction(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const command = requireNonEmptyString(args.command, "command");
+  const timeoutMs = resolveLocalShellTimeoutMs(args.timeout_seconds);
+  const result = await runLocalShellCommand({ command, timeoutMs });
+  return {
+    command,
+    cwd: result.cwd,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    exitCode: result.exitCode,
+    timedOut: result.timedOut,
+    summary: result.timedOut
+      ? `Local shell command timed out after ${Math.round(timeoutMs / 1_000)}s.`
+      : `Local shell command exited with code ${result.exitCode}.`
+  };
+}
+
 async function performAction(toolName: ComputerToolName, args: Record<string, unknown>, coordinateSpace: CoordinateSpace): Promise<Record<string, unknown>> {
   switch (toolName) {
     case "computer_screenshot":
-      return {
-        ok: true,
-        summary: "Captured a fresh screenshot."
-      };
-
-    case "computer_cursor_position": {
-      const cursor = getCursorPositionForDisplay(coordinateSpace);
-      return {
-        ok: true,
-        cursor
-      };
-    }
-
-    case "computer_mouse_move": {
-      const point = parsePointArgs(args, coordinateSpace);
-      const action = process.platform === "win32"
-        ? {
-            type: "mouse_move",
-            ...toWindowsPhysicalPoint({ logicalX: point.logicalX, logicalY: point.logicalY, scaleFactor: coordinateSpace.display.scaleFactor })
-          }
-        : { type: "mouse_move", x: point.logicalX, y: point.logicalY };
-      await runPlatformAction(action);
-      return {
-        ok: true,
-        target: { x: point.screenshotX, y: point.screenshotY },
-        summary: `Moved the mouse to (${point.screenshotX}, ${point.screenshotY}).`
-      };
-    }
-
+      return { ok: true, summary: "Captured a fresh screenshot." };
+    case "computer_cursor_position":
+      return { ok: true, cursor: getCursorPositionForDisplay(coordinateSpace) };
+    case "computer_mouse_move":
+      return moveMouse(args, coordinateSpace);
     case "computer_left_click":
     case "computer_double_click":
     case "computer_triple_click":
     case "computer_right_click":
     case "computer_middle_click":
     case "computer_left_mouse_down":
-    case "computer_left_mouse_up": {
-      const point = parsePointArgs(args, coordinateSpace);
-      const clickCount = toolName === "computer_double_click" ? 2 : toolName === "computer_triple_click" ? 3 : 1;
-      const actionType = toolName === "computer_right_click"
-        ? "right_click"
-        : toolName === "computer_middle_click"
-          ? "middle_click"
-          : toolName === "computer_left_mouse_down"
-            ? "left_mouse_down"
-            : toolName === "computer_left_mouse_up"
-              ? "left_mouse_up"
-              : "left_click";
-      const action = process.platform === "win32"
-        ? {
-            type: actionType,
-            clickCount,
-            ...toWindowsPhysicalPoint({ logicalX: point.logicalX, logicalY: point.logicalY, scaleFactor: coordinateSpace.display.scaleFactor })
-          }
-        : {
-            type: actionType,
-            clickCount,
-            x: point.logicalX,
-            y: point.logicalY
-          };
-      await runPlatformAction(action);
-      return {
-        ok: true,
-        target: { x: point.screenshotX, y: point.screenshotY },
-        clickCount,
-        summary: `${toolName.replace(/_/g, " ")} at (${point.screenshotX}, ${point.screenshotY}).`
-      };
-    }
-
-    case "computer_left_click_drag": {
-      const startPoint = {
-        x: validateFiniteNumber(args.start_x, "start_x"),
-        y: validateFiniteNumber(args.start_y, "start_y")
-      };
-      const endPoint = {
-        x: validateFiniteNumber(args.end_x, "end_x"),
-        y: validateFiniteNumber(args.end_y, "end_y")
-      };
-      const parsedStart = parsePointArgs(startPoint, coordinateSpace);
-      const parsedEnd = parsePointArgs(endPoint, coordinateSpace);
-      const action = process.platform === "win32"
-        ? {
-            type: "left_click_drag",
-            startX: toWindowsPhysicalPoint({
-              logicalX: parsedStart.logicalX,
-              logicalY: parsedStart.logicalY,
-              scaleFactor: coordinateSpace.display.scaleFactor
-            }).x,
-            startY: toWindowsPhysicalPoint({
-              logicalX: parsedStart.logicalX,
-              logicalY: parsedStart.logicalY,
-              scaleFactor: coordinateSpace.display.scaleFactor
-            }).y,
-            endX: toWindowsPhysicalPoint({
-              logicalX: parsedEnd.logicalX,
-              logicalY: parsedEnd.logicalY,
-              scaleFactor: coordinateSpace.display.scaleFactor
-            }).x,
-            endY: toWindowsPhysicalPoint({
-              logicalX: parsedEnd.logicalX,
-              logicalY: parsedEnd.logicalY,
-              scaleFactor: coordinateSpace.display.scaleFactor
-            }).y
-          }
-        : {
-            type: "left_click_drag",
-            startX: parsedStart.logicalX,
-            startY: parsedStart.logicalY,
-            endX: parsedEnd.logicalX,
-            endY: parsedEnd.logicalY
-          };
-      await runPlatformAction(action);
-      return {
-        ok: true,
-        start: { x: parsedStart.screenshotX, y: parsedStart.screenshotY },
-        end: { x: parsedEnd.screenshotX, y: parsedEnd.screenshotY },
-        summary: `Dragged from (${parsedStart.screenshotX}, ${parsedStart.screenshotY}) to (${parsedEnd.screenshotX}, ${parsedEnd.screenshotY}).`
-      };
-    }
-
-    case "computer_scroll": {
-      const deltaX = Math.round(validateFiniteNumber(args.delta_x ?? 0, "delta_x"));
-      const deltaY = Math.round(validateFiniteNumber(args.delta_y ?? 0, "delta_y"));
-      await runPlatformAction({
-        type: "scroll",
-        deltaX,
-        deltaY
-      });
-      return {
-        ok: true,
-        deltaX,
-        deltaY,
-        summary: `Scrolled by (${deltaX}, ${deltaY}).`
-      };
-    }
-
-    case "computer_type": {
-      const text = typeof args.text === "string" ? args.text : "";
-      await runPlatformAction({ type: "type", text });
-      return {
-        ok: true,
-        textLength: text.length,
-        summary: buildComputerTypeSummary(text)
-      };
-    }
-
-    case "computer_key": {
-      const keys = typeof args.keys === "string" ? args.keys : "";
-      if (!keys.trim()) {
-        throw new Error("keys must be a non-empty string.");
-      }
-      await runPlatformAction({ type: "key", keys });
-      return {
-        ok: true,
-        keys,
-        summary: `Pressed ${keys}.`
-      };
-    }
-
-    case "computer_hold_key": {
-      const key = typeof args.key === "string" ? args.key : "";
-      if (!key.trim()) {
-        throw new Error("key must be a non-empty string.");
-      }
-      const durationMs = Math.max(0, Math.min(MAX_WAIT_MS, Math.round(validateFiniteNumber(args.duration_ms ?? DEFAULT_KEY_HOLD_MS, "duration_ms"))));
-      await runPlatformAction({ type: "hold_key", key, durationMs });
-      return {
-        ok: true,
-        key,
-        durationMs,
-        summary: `Held ${key} for ${durationMs}ms.`
-      };
-    }
-
-    case "computer_wait": {
-      const durationMs = Math.max(0, Math.min(MAX_WAIT_MS, Math.round(validateFiniteNumber(args.duration_ms ?? DEFAULT_MOUSE_EVENT_DELAY_MS, "duration_ms"))));
-      await runPlatformAction({ type: "wait", durationMs });
-      return {
-        ok: true,
-        durationMs,
-        summary: `Waited for ${durationMs}ms.`
-      };
-    }
-
-    case "computer_local_shell": {
-      const command = typeof args.command === "string" ? args.command : "";
-      if (!command.trim()) {
-        throw new Error("command must be a non-empty string.");
-      }
-
-      const rawTimeoutSeconds = args.timeout_seconds;
-      const timeoutMs = rawTimeoutSeconds === null || rawTimeoutSeconds === undefined
-        ? DEFAULT_LOCAL_SHELL_TIMEOUT_MS
-        : Math.max(
-            1_000,
-            Math.min(
-              MAX_LOCAL_SHELL_TIMEOUT_MS,
-              Math.round(validateFiniteNumber(rawTimeoutSeconds, "timeout_seconds") * 1_000)
-            )
-          );
-      const result = await runLocalShellCommand({
-        command,
-        timeoutMs
-      });
-
-      return {
-        command,
-        cwd: result.cwd,
-        stdout: result.stdout,
-        stderr: result.stderr,
-        exitCode: result.exitCode,
-        timedOut: result.timedOut,
-        summary: result.timedOut
-          ? `Local shell command timed out after ${Math.round(timeoutMs / 1_000)}s.`
-          : `Local shell command exited with code ${result.exitCode}.`
-      };
-    }
+    case "computer_left_mouse_up":
+      return clickAt(toolName, args, coordinateSpace);
+    case "computer_left_click_drag":
+      return dragBetween(args, coordinateSpace);
+    case "computer_scroll":
+      return scrollBy(args);
+    case "computer_type":
+      return typeText(args);
+    case "computer_key":
+      return pressKeys(args);
+    case "computer_hold_key":
+      return holdKey(args);
+    case "computer_wait":
+      return waitFor(args);
+    case "computer_local_shell":
+      return runLocalShellAction(args);
   }
 
   throw new Error(`Unsupported action type: ${toolName}`);

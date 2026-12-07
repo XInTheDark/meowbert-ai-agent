@@ -3,7 +3,8 @@ import type {
   SourceFileLinkLocalSnapshot,
   SourceFileLinkProvider,
   SourceFileLinkRemoteSnapshot,
-  SourceFileLinkStatusDetails
+  SourceFileLinkStatusDetails,
+  SourceFileLinkSyncStatus
 } from "./types.js";
 
 function getProviderLabel(provider: SourceFileLinkProvider): string {
@@ -94,6 +95,81 @@ export function didSourceFileLinkRemoteChange(
   );
 }
 
+type SyncVerdict = Pick<
+  SourceFileLinkStatusDetails,
+  "status" | "canPull" | "canPush" | "supportsForcePull" | "supportsForcePush" | "message"
+>;
+
+function syncVerdict(
+  status: SourceFileLinkSyncStatus,
+  message: string | null,
+  actions: { pull?: boolean; push?: boolean; forcePull?: boolean; forcePush?: boolean } = {}
+): SyncVerdict {
+  return {
+    status,
+    canPull: actions.pull ?? false,
+    canPush: actions.push ?? false,
+    supportsForcePull: actions.forcePull ?? false,
+    supportsForcePush: actions.forcePush ?? false,
+    message
+  };
+}
+
+/** Which side changed decides the status and the sync actions it allows; missing copies and fetch errors come first. */
+function decideSyncVerdict(
+  input: {
+    link: SourceFileLink;
+    local: SourceFileLinkLocalSnapshot;
+    remote: SourceFileLinkRemoteSnapshot | null;
+    remoteFetchError?: string | null;
+  },
+  changes: { localChanged: boolean; remoteChanged: boolean }
+): SyncVerdict {
+  const providerLabel = getProviderLabel(input.link.provider);
+  const noun = getLinkNoun(input.link);
+
+  if (input.remoteFetchError) {
+    return syncVerdict("error", input.remoteFetchError);
+  }
+  if (!input.local.exists && input.remote === null) {
+    return syncVerdict("error", `Both the local working copy and the remote ${providerLabel} ${noun} are missing.`);
+  }
+  if (!input.local.exists) {
+    return syncVerdict(
+      "missing_local",
+      input.remote
+        ? `The local working copy is missing. Pull to restore it from ${providerLabel}.`
+        : "The local working copy is missing.",
+      { pull: input.remote !== null }
+    );
+  }
+  if (input.remote === null) {
+    return syncVerdict("missing_remote", `The remote ${providerLabel} ${noun} no longer exists.`);
+  }
+  if (changes.localChanged && changes.remoteChanged) {
+    return syncVerdict(
+      "conflict",
+      `Both the local ${noun} and the ${providerLabel} ${noun} changed since the last sync.`,
+      { pull: true, push: true, forcePull: true, forcePush: true }
+    );
+  }
+  if (changes.localChanged) {
+    return syncVerdict(
+      "local_modified",
+      `The local working copy changed and can be pushed back to ${providerLabel}.`,
+      { pull: true, push: true, forcePull: true }
+    );
+  }
+  if (changes.remoteChanged) {
+    return syncVerdict(
+      "remote_modified",
+      `The ${providerLabel} ${noun} changed and can be pulled into the local working copy.`,
+      { pull: true, forcePush: true }
+    );
+  }
+  return syncVerdict("synced", null);
+}
+
 export function buildSourceFileLinkStatus(input: {
   link: SourceFileLink;
   local: SourceFileLinkLocalSnapshot;
@@ -102,134 +178,18 @@ export function buildSourceFileLinkStatus(input: {
 }): SourceFileLinkStatusDetails {
   const localChanged = didSourceFileLinkLocalChange(input.link, input.local);
   const remoteChanged = didSourceFileLinkRemoteChange(input.link, input.remote);
-  const providerLabel = getProviderLabel(input.link.provider);
-  const noun = getLinkNoun(input.link);
-
-  if (input.remoteFetchError) {
-    return {
-      link: input.link,
-      status: "error",
-      local: input.local,
-      remote: input.remote,
-      localChanged,
-      remoteChanged,
-      canPull: false,
-      canPush: false,
-      supportsForcePull: false,
-      supportsForcePush: false,
-      message: input.remoteFetchError
-    };
-  }
-
-  if (!input.local.exists && input.remote === null) {
-    return {
-      link: input.link,
-      status: "error",
-      local: input.local,
-      remote: null,
-      localChanged,
-      remoteChanged,
-      canPull: false,
-      canPush: false,
-      supportsForcePull: false,
-      supportsForcePush: false,
-      message: `Both the local working copy and the remote ${providerLabel} ${noun} are missing.`
-    };
-  }
-
-  if (!input.local.exists) {
-    return {
-      link: input.link,
-      status: "missing_local",
-      local: input.local,
-      remote: input.remote,
-      localChanged,
-      remoteChanged,
-      canPull: input.remote !== null,
-      canPush: false,
-      supportsForcePull: false,
-      supportsForcePush: false,
-      message: input.remote
-        ? `The local working copy is missing. Pull to restore it from ${providerLabel}.`
-        : "The local working copy is missing."
-    };
-  }
-
-  if (input.remote === null) {
-    return {
-      link: input.link,
-      status: "missing_remote",
-      local: input.local,
-      remote: null,
-      localChanged,
-      remoteChanged,
-      canPull: false,
-      canPush: false,
-      supportsForcePull: false,
-      supportsForcePush: false,
-      message: `The remote ${providerLabel} ${noun} no longer exists.`
-    };
-  }
-
-  if (localChanged && remoteChanged) {
-    return {
-      link: input.link,
-      status: "conflict",
-      local: input.local,
-      remote: input.remote,
-      localChanged,
-      remoteChanged,
-      canPull: true,
-      canPush: true,
-      supportsForcePull: true,
-      supportsForcePush: true,
-      message: `Both the local ${noun} and the ${providerLabel} ${noun} changed since the last sync.`
-    };
-  }
-
-  if (localChanged) {
-    return {
-      link: input.link,
-      status: "local_modified",
-      local: input.local,
-      remote: input.remote,
-      localChanged,
-      remoteChanged,
-      canPull: true,
-      canPush: true,
-      supportsForcePull: true,
-      supportsForcePush: false,
-      message: `The local working copy changed and can be pushed back to ${providerLabel}.`
-    };
-  }
-
-  if (remoteChanged) {
-    return {
-      link: input.link,
-      status: "remote_modified",
-      local: input.local,
-      remote: input.remote,
-      localChanged,
-      remoteChanged,
-      canPull: true,
-      canPush: false,
-      supportsForcePull: false,
-      supportsForcePush: true,
-      message: `The ${providerLabel} ${noun} changed and can be pulled into the local working copy.`
-    };
-  }
-
+  const verdict = decideSyncVerdict(input, { localChanged, remoteChanged });
   return {
     link: input.link,
-    status: "synced",
+    status: verdict.status,
     local: input.local,
     remote: input.remote,
     localChanged,
     remoteChanged,
-    canPull: false,
-    canPush: false,
-    supportsForcePull: false,
-    supportsForcePush: false,
-    message: null
+    canPull: verdict.canPull,
+    canPush: verdict.canPush,
+    supportsForcePull: verdict.supportsForcePull,
+    supportsForcePush: verdict.supportsForcePush,
+    message: verdict.message
   };
 }

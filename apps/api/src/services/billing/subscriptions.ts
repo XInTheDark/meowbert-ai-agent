@@ -374,7 +374,7 @@ export async function createSubscriptionPlan(input: {
   return mapSubscriptionPlanRow(result.rows[0]);
 }
 
-export async function updateSubscriptionPlan(input: {
+export interface SubscriptionPlanUpdate {
   planId: string;
   name?: string;
   monthlyTokenQuota?: number;
@@ -389,105 +389,107 @@ export async function updateSubscriptionPlan(input: {
   persistentRuntimeLimit?: number | null;
   agentIds?: string[] | null;
   isActive?: boolean;
-}): Promise<SubscriptionPlan> {
+}
+
+interface PlanColumnAssignment {
+  column: string;
+  value: unknown;
+  jsonb?: boolean;
+}
+
+/** Resource limits copied as given; `null` clears a limit and a missing key leaves it alone. */
+const PLAN_RESOURCE_LIMIT_COLUMNS = [
+  ["workspaceLimit", "workspace_limit"],
+  ["sandboxPidsLimit", "sandbox_pids_limit"],
+  ["sandboxMemoryMb", "sandbox_memory_mb"],
+  ["sandboxCpus", "sandbox_cpus"],
+  ["workspaceStorageMb", "workspace_storage_mb"],
+  ["persistentRuntimeComputeCredits", "persistent_runtime_compute_credits"],
+  ["persistentRuntimeLimit", "persistent_runtime_limit"]
+] as const;
+
+async function loadPlanForUpdate(planId: string): Promise<{ isDefault: boolean; name: string }> {
   const existingRes = await query<{ is_default: boolean; name: string }>(
     `SELECT is_default, name FROM subscription_plans WHERE id = $1`,
-    [input.planId]
+    [planId]
   );
   if ((existingRes.rowCount ?? 0) === 0) {
     throw new Error("Subscription plan not found");
   }
-  const isDefault = existingRes.rows[0].is_default === true;
+  return { isDefault: existingRes.rows[0].is_default === true, name: existingRes.rows[0].name };
+}
 
-  if (isDefault) {
-    if (input.isActive === false) {
-      throw new Error("The default [All Users] plan cannot be deactivated.");
-    }
-    if (typeof input.name === "string" && input.name.trim() !== existingRes.rows[0].name) {
-      throw new Error("The default plan name cannot be changed.");
-    }
+/** The default [All Users] plan always stays active and keeps its name. */
+function assertDefaultPlanUpdateAllowed(input: SubscriptionPlanUpdate, existing: { isDefault: boolean; name: string }): void {
+  if (!existing.isDefault) {
+    return;
   }
+  if (input.isActive === false) {
+    throw new Error("The default [All Users] plan cannot be deactivated.");
+  }
+  if (typeof input.name === "string" && input.name.trim() !== existing.name) {
+    throw new Error("The default plan name cannot be changed.");
+  }
+}
 
-  const setClauses: string[] = [];
-  const params: unknown[] = [input.planId];
-  let paramIndex = 2;
+/** The quota columns to set; usage limits, when given, replace the quota with one derived from them. */
+function buildPlanQuotaAssignments(input: SubscriptionPlanUpdate): PlanColumnAssignment[] {
+  if (input.usageLimits !== undefined) {
+    const usageLimits = normalizeSubscriptionUsageLimits(input.usageLimits);
+    return [
+      { column: "usage_limits_json", value: JSON.stringify(usageLimits), jsonb: true },
+      { column: "monthly_token_quota", value: deriveMonthlyTokenQuota(usageLimits, input.monthlyTokenQuota) }
+    ];
+  }
+  if (typeof input.monthlyTokenQuota === "number") {
+    return [{ column: "monthly_token_quota", value: Math.max(0, Math.floor(input.monthlyTokenQuota)) }];
+  }
+  return [];
+}
 
+function buildPlanUpdateAssignments(input: SubscriptionPlanUpdate, isDefault: boolean): PlanColumnAssignment[] {
+  const assignments: PlanColumnAssignment[] = [];
   if (typeof input.name === "string" && !isDefault) {
     const trimmedName = input.name.trim();
     if (trimmedName.toLowerCase() === "[all users]") {
       throw new Error("Cannot rename plan to reserved name [All Users]");
     }
-    setClauses.push(`name = $${paramIndex++}`);
-    params.push(trimmedName);
+    assignments.push({ column: "name", value: trimmedName });
   }
-
-  if (typeof input.monthlyTokenQuota === "number" && input.usageLimits === undefined) {
-    setClauses.push(`monthly_token_quota = $${paramIndex++}`);
-    params.push(Math.max(0, Math.floor(input.monthlyTokenQuota)));
-  }
-
-  if (input.usageLimits !== undefined) {
-    const usageLimits = normalizeSubscriptionUsageLimits(input.usageLimits);
-    setClauses.push(`usage_limits_json = $${paramIndex++}::jsonb`);
-    params.push(JSON.stringify(usageLimits));
-    setClauses.push(`monthly_token_quota = $${paramIndex++}`);
-    params.push(deriveMonthlyTokenQuota(usageLimits, input.monthlyTokenQuota));
-  }
-
+  assignments.push(...buildPlanQuotaAssignments(input));
   if (input.notes !== undefined) {
-    setClauses.push(`notes = $${paramIndex++}`);
-    params.push(normalizeOptionalText(input.notes));
+    assignments.push({ column: "notes", value: normalizeOptionalText(input.notes) });
   }
-
-  if (input.workspaceLimit !== undefined) {
-    setClauses.push(`workspace_limit = $${paramIndex++}`);
-    params.push(input.workspaceLimit);
+  for (const [key, column] of PLAN_RESOURCE_LIMIT_COLUMNS) {
+    if (input[key] !== undefined) {
+      assignments.push({ column, value: input[key] });
+    }
   }
-
-  if (input.sandboxPidsLimit !== undefined) {
-    setClauses.push(`sandbox_pids_limit = $${paramIndex++}`);
-    params.push(input.sandboxPidsLimit);
-  }
-
-  if (input.sandboxMemoryMb !== undefined) {
-    setClauses.push(`sandbox_memory_mb = $${paramIndex++}`);
-    params.push(input.sandboxMemoryMb);
-  }
-
-  if (input.sandboxCpus !== undefined) {
-    setClauses.push(`sandbox_cpus = $${paramIndex++}`);
-    params.push(input.sandboxCpus);
-  }
-
-  if (input.workspaceStorageMb !== undefined) {
-    setClauses.push(`workspace_storage_mb = $${paramIndex++}`);
-    params.push(input.workspaceStorageMb);
-  }
-
-  if (input.persistentRuntimeComputeCredits !== undefined) {
-    setClauses.push(`persistent_runtime_compute_credits = $${paramIndex++}`);
-    params.push(input.persistentRuntimeComputeCredits);
-  }
-
-  if (input.persistentRuntimeLimit !== undefined) {
-    setClauses.push(`persistent_runtime_limit = $${paramIndex++}`);
-    params.push(input.persistentRuntimeLimit);
-  }
-
   if (input.agentIds !== undefined) {
-    setClauses.push(`agent_ids_json = $${paramIndex++}::jsonb`);
-    params.push(JSON.stringify(normalizeAgentIds(input.agentIds)));
+    assignments.push({ column: "agent_ids_json", value: JSON.stringify(normalizeAgentIds(input.agentIds)), jsonb: true });
   }
-
   if (typeof input.isActive === "boolean" && !isDefault) {
-    setClauses.push(`is_active = $${paramIndex++}`);
-    params.push(input.isActive);
+    assignments.push({ column: "is_active", value: input.isActive });
   }
+  return assignments;
+}
 
-  if (setClauses.length === 0) {
+/** Placeholders start at `$2`; `$1` is the plan id. */
+function toSetClause(assignment: PlanColumnAssignment, index: number): string {
+  const cast = assignment.jsonb ? "::jsonb" : "";
+  return `${assignment.column} = $${index + 2}${cast}`;
+}
+
+export async function updateSubscriptionPlan(input: SubscriptionPlanUpdate): Promise<SubscriptionPlan> {
+  const existing = await loadPlanForUpdate(input.planId);
+  assertDefaultPlanUpdateAllowed(input, existing);
+  const assignments = buildPlanUpdateAssignments(input, existing.isDefault);
+  if (assignments.length === 0) {
     throw new Error("No updates provided");
   }
 
+  const setClauses = assignments.map(toSetClause);
+  const params: unknown[] = [input.planId, ...assignments.map((assignment) => assignment.value)];
   const result = await query<SubscriptionPlanRow>(
     `UPDATE subscription_plans
         SET ${setClauses.join(", ")},

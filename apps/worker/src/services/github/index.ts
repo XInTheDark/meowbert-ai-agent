@@ -1,5 +1,15 @@
 import { query } from "../../lib/db.js";
 import { mintGitHubInstallationAuthForWorkspace } from "./workspace-github-app.js";
+import {
+  attemptDelivery,
+  deliveryFailed,
+  deliverySent,
+  deliverySkipped,
+  sendChunks,
+  splitTextIntoChunks,
+  upsertOutboundMessageLink,
+  type ConnectorDeliveryResult
+} from "../communications/connector-delivery.js";
 
 const GITHUB_MAX_COMMENT_LENGTH = 60_000;
 
@@ -13,41 +23,7 @@ interface PendingStatusCommentRow {
   deleted_id: string | null;
 }
 
-export interface NotificationDeliveryResult {
-  status: "sent" | "skipped" | "failed";
-  channel: "github";
-  detail?: string;
-  externalMessageId?: string | null;
-}
-
-function splitTextIntoChunks(text: string, maxLength: number): string[] {
-  if (text.length <= maxLength) {
-    return [text];
-  }
-
-  const chunks: string[] = [];
-  let remaining = text;
-
-  while (remaining.length > 0) {
-    if (remaining.length <= maxLength) {
-      chunks.push(remaining);
-      break;
-    }
-
-    let splitAt = remaining.lastIndexOf("\n", maxLength);
-    if (splitAt <= 0) {
-      splitAt = remaining.lastIndexOf(" ", maxLength);
-    }
-    if (splitAt <= 0) {
-      splitAt = maxLength;
-    }
-
-    chunks.push(remaining.slice(0, splitAt).trimEnd());
-    remaining = remaining.slice(splitAt).trimStart();
-  }
-
-  return chunks.filter((chunk) => chunk.length > 0);
-}
+export type NotificationDeliveryResult = ConnectorDeliveryResult<"github">;
 
 function parseThreadIssueNumber(externalThreadId: string | null): number | null {
   if (!externalThreadId) {
@@ -65,22 +41,6 @@ function parseThreadIssueNumber(externalThreadId: string | null): number | null 
   }
 
   return issueNumber;
-}
-
-async function upsertConnectorMessageLink(input: {
-  threadId: string;
-  externalMessageId: string;
-  taskId: string;
-}): Promise<void> {
-  await query(
-    `INSERT INTO connector_message_links (thread_id, external_message_id, direction, task_id)
-     VALUES ($1, $2, 'outbound', $3)
-     ON CONFLICT (thread_id, external_message_id)
-     DO UPDATE SET
-       direction = EXCLUDED.direction,
-       task_id = EXCLUDED.task_id`,
-    [input.threadId, input.externalMessageId, input.taskId]
-  );
 }
 
 async function findPendingCreatedStatusCommentId(taskId: string): Promise<string | null> {
@@ -149,19 +109,18 @@ async function deleteGitHubComment(input: {
   );
 }
 
-export async function sendGitHubResultIfNeeded(
-  taskId: string,
-  connectorContextId: string | null,
-  text: string
-): Promise<NotificationDeliveryResult> {
-  if (!connectorContextId) {
-    return {
-      status: "skipped",
-      channel: "github",
-      detail: "Missing connector context."
-    };
-  }
+/** The issue or pull request a GitHub connector thread comments on, and the token to comment with. */
+interface GitHubCommentTarget {
+  threadId: string;
+  owner: string;
+  repo: string;
+  issueNumber: number;
+  accessToken: string;
+}
 
+async function loadGitHubCommentTarget(
+  connectorContextId: string
+): Promise<{ target: GitHubCommentTarget } | { result: NotificationDeliveryResult }> {
   const threadRes = await query<{
     id: string;
     workspace_id: string;
@@ -178,136 +137,117 @@ export async function sendGitHubResultIfNeeded(
         AND cb.type = 'github'`,
     [connectorContextId]
   );
-
   if ((threadRes.rowCount ?? 0) === 0) {
-    return {
-      status: "skipped",
-      channel: "github",
-      detail: "No GitHub connector thread found."
-    };
+    return { result: deliverySkipped("github", "No GitHub connector thread found.") };
   }
 
   const thread = threadRes.rows[0];
   const issueNumber = parseThreadIssueNumber(thread.external_thread_id);
   if (!issueNumber) {
-    return {
-      status: "failed",
-      channel: "github",
-      detail: "GitHub thread is missing a valid issue/PR context id."
-    };
+    return { result: deliveryFailed("github", "GitHub thread is missing a valid issue/PR context id.") };
   }
 
   const [owner, repo] = thread.external_chat_id.split("/");
   if (!owner || !repo) {
-    return {
-      status: "failed",
-      channel: "github",
-      detail: "GitHub thread has an invalid repository identifier."
-    };
+    return { result: deliveryFailed("github", "GitHub thread has an invalid repository identifier.") };
   }
 
-  const githubAuth = await mintGitHubInstallationAuthForWorkspace({
-    workspaceId: thread.workspace_id
-  });
+  const githubAuth = await mintGitHubInstallationAuthForWorkspace({ workspaceId: thread.workspace_id });
   if (!githubAuth) {
-    return {
-      status: "failed",
-      channel: "github",
-      detail: "No installed GitHub App token is available for this workspace."
-    };
+    return { result: deliveryFailed("github", "No installed GitHub App token is available for this workspace.") };
   }
 
+  return { target: { threadId: thread.id, owner, repo, issueNumber, accessToken: githubAuth.accessToken } };
+}
+
+/** Posts one comment on the issue or pull request and returns its id. */
+async function postGitHubComment(target: GitHubCommentTarget, body: string): Promise<string | null> {
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/issues/${target.issueNumber}/comments`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${target.accessToken}`,
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+        "user-agent": "meowbert-worker"
+      },
+      body: JSON.stringify({ body })
+    }
+  );
+
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch {
+    throw new Error("GitHub create comment returned invalid JSON");
+  }
+
+  if (!response.ok) {
+    const githubResponse = parsed as GitHubSendResponse | null;
+    throw new Error(
+      githubResponse && typeof githubResponse.message === "string"
+        ? githubResponse.message
+        : `GitHub create comment failed with HTTP ${response.status}`
+    );
+  }
+
+  const githubResponse = parsed as GitHubSendResponse;
+  return typeof githubResponse.id === "number" && Number.isInteger(githubResponse.id) ? String(githubResponse.id) : null;
+}
+
+/** Removes the "working on it" comment posted when the task was created, now that the result is up. */
+async function deletePendingStatusComment(taskId: string, target: GitHubCommentTarget, commentId: string): Promise<void> {
+  await deleteGitHubComment({
+    owner: target.owner,
+    repo: target.repo,
+    commentId,
+    accessToken: target.accessToken
+  });
+  await query(
+    `INSERT INTO task_events (task_id, type, payload_json)
+     VALUES ($1, 'log', $2::jsonb)`,
+    [
+      taskId,
+      JSON.stringify({
+        githubCreatedStatusCommentDeletedId: commentId
+      })
+    ]
+  );
+}
+
+export async function sendGitHubResultIfNeeded(
+  taskId: string,
+  connectorContextId: string | null,
+  text: string
+): Promise<NotificationDeliveryResult> {
+  if (!connectorContextId) {
+    return deliverySkipped("github", "Missing connector context.");
+  }
+
+  const loaded = await loadGitHubCommentTarget(connectorContextId);
+  if ("result" in loaded) {
+    return loaded.result;
+  }
+
+  const { target } = loaded;
   const chunks = splitTextIntoChunks(text, GITHUB_MAX_COMMENT_LENGTH);
   const pendingCreatedStatusCommentId = await findPendingCreatedStatusCommentId(taskId);
-  let lastOutboundMessageId: string | null = null;
-
-  try {
-    for (const chunk of chunks) {
-      const response = await fetch(
-        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/comments`,
-        {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${githubAuth.accessToken}`,
-            accept: "application/vnd.github+json",
-            "content-type": "application/json",
-            "user-agent": "meowbert-worker"
-          },
-          body: JSON.stringify({ body: chunk })
-        }
-      );
-
-      let parsed: unknown;
-      try {
-        parsed = await response.json();
-      } catch {
-        throw new Error("GitHub create comment returned invalid JSON");
+  return attemptDelivery({
+    channel: "github",
+    taskId,
+    errorKey: "githubError",
+    deliver: async () => {
+      const lastOutboundMessageId = await sendChunks(chunks, (chunk) => postGitHubComment(target, chunk));
+      if (!lastOutboundMessageId) {
+        return deliveryFailed("github", "GitHub accepted comment without returning a comment id.");
       }
 
-      if (!response.ok) {
-        const githubResponse = parsed as GitHubSendResponse | null;
-        throw new Error(
-          githubResponse && typeof githubResponse.message === "string"
-            ? githubResponse.message
-            : `GitHub create comment failed with HTTP ${response.status}`
-        );
+      await upsertOutboundMessageLink({ threadId: target.threadId, externalMessageId: lastOutboundMessageId, taskId });
+      if (pendingCreatedStatusCommentId) {
+        await deletePendingStatusComment(taskId, target, pendingCreatedStatusCommentId);
       }
-
-      const githubResponse = parsed as GitHubSendResponse;
-      if (typeof githubResponse.id === "number" && Number.isInteger(githubResponse.id)) {
-        lastOutboundMessageId = String(githubResponse.id);
-      }
+      return deliverySent("github", lastOutboundMessageId);
     }
-
-    if (!lastOutboundMessageId) {
-      return {
-        status: "failed",
-        channel: "github",
-        detail: "GitHub accepted comment without returning a comment id."
-      };
-    }
-
-    await upsertConnectorMessageLink({
-      threadId: thread.id,
-      externalMessageId: lastOutboundMessageId,
-      taskId
-    });
-
-    if (pendingCreatedStatusCommentId) {
-      await deleteGitHubComment({
-        owner,
-        repo,
-        commentId: pendingCreatedStatusCommentId,
-        accessToken: githubAuth.accessToken
-      });
-      await query(
-        `INSERT INTO task_events (task_id, type, payload_json)
-         VALUES ($1, 'log', $2::jsonb)`,
-        [
-          taskId,
-          JSON.stringify({
-            githubCreatedStatusCommentDeletedId: pendingCreatedStatusCommentId
-          })
-        ]
-      );
-    }
-
-    return {
-      status: "sent",
-      channel: "github",
-      externalMessageId: lastOutboundMessageId
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await query(
-      `INSERT INTO task_events (task_id, type, payload_json)
-       VALUES ($1, 'error', $2::jsonb)`,
-      [taskId, JSON.stringify({ githubError: message })]
-    );
-    return {
-      status: "failed",
-      channel: "github",
-      detail: message
-    };
-  }
+  });
 }

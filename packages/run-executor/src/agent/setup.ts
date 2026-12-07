@@ -33,7 +33,14 @@ import {
 } from "../task-workflows/prompts.js";
 import { shouldExposeStopTaskForRecurringRun } from "../tasks/recurring-run-utils.js";
 import { loadProjectContextPromptData } from "./project-context.js";
-import type { AgentExecutionContext, AgentRunTimingState, WorkflowCapabilityState } from "./execution-types.js";
+import type {
+  AgentExecutionContext,
+  AgentExecutionState,
+  AgentRunTimingState,
+  PromptEnvelopeState,
+  WorkflowCapabilityState
+} from "./execution-types.js";
+import { createQuickModeSandboxInitializer, createTimedRunFinalizationInjector } from "./run-transitions.js";
 import { resolvePersistentRuntimeEnabled, type PreparedAgentRunContext } from "./runtime.js";
 import type { TaskDebugLogger } from "./run-debug-logger.js";
 import type { SwarmRunContext } from "../agent-swarm/run-context.js";
@@ -418,11 +425,11 @@ async function buildRunPromptEnvelope(input: {
   return promptEnvelope;
 }
 
-export async function initializeAgentExecution(
+async function markRunStarted(
   job: AgentExecutionContext["job"],
   prepared: PreparedAgentRunContext,
   debugLogger: TaskDebugLogger
-): Promise<AgentExecutionContext> {
+): Promise<void> {
   await prepared.cancellationMonitor.assertNotCancelled();
   startTitleGeneration(job, prepared);
   await debugLogger.log("Started background task title generation.", {
@@ -446,7 +453,11 @@ export async function initializeAgentExecution(
     scheduleMode: scheduleInfo?.mode ?? null,
     scheduleState: scheduleInfo?.scheduleState ?? null
   });
-  const runTiming = createRunTiming(job, prepared, scheduleInfo);
+}
+
+/** Which tools and tool groups this run may use, its step cap, and its recurring state file. */
+function resolveRunToolAccess(prepared: PreparedAgentRunContext, runTiming: AgentRunTimingState) {
+  const scheduleInfo = prepared.scheduleInfo;
   const harness = createHarnessRunState(prepared.harness);
   // A task already using a tool group keeps it loaded; others load it on demand.
   const toolGroups = resolveRunToolGroups({
@@ -456,7 +467,6 @@ export async function initializeAgentExecution(
     scheduleInfo,
     harness
   });
-  const { allowScheduleTools } = toolGroups;
   const loadedToolGroups = new Set<string>(toolGroups.loaded);
   const onDemandCapabilities = resolveOnDemandCapabilities(prepared, toolGroups.onDemand);
   const enableSkillById = withToolGroups(prepared.enableSkillById, toolGroups.allowed, loadedToolGroups);
@@ -467,13 +477,28 @@ export async function initializeAgentExecution(
     isTimedInfiniteRun: runTiming.isTimedInfiniteRun
   });
   const { maxSteps } = prepared.settings;
-  const maxRunSteps = Math.min(maxSteps, prepared.snapshot.task.max_steps_override ?? maxSteps);
-  const recurringStateFilePath = resolveRecurringStateFilePath({
-    prepared,
-    scheduleInfo,
-    envRoot: prepared.envRoot
-  });
-  const workflow = await debugLogger.stage({
+  return {
+    harness,
+    allowScheduleTools: toolGroups.allowScheduleTools,
+    allowHarnessSettings: toolGroups.allowHarnessSettings,
+    loadedToolGroups,
+    onDemandCapabilities,
+    enableSkillById,
+    allowSubtaskTools,
+    allowStopTask,
+    maxRunSteps: Math.min(maxSteps, prepared.snapshot.task.max_steps_override ?? maxSteps),
+    recurringStateFilePath: resolveRecurringStateFilePath({ prepared, scheduleInfo, envRoot: prepared.envRoot })
+  };
+}
+
+type RunToolAccess = ReturnType<typeof resolveRunToolAccess>;
+
+function resolveRunWorkflow(
+  job: AgentExecutionContext["job"],
+  prepared: PreparedAgentRunContext,
+  debugLogger: TaskDebugLogger
+): Promise<WorkflowCapabilityState> {
+  return debugLogger.stage({
     stage: "init.workflow",
     startMessage: "Resolving workflow capabilities.",
     successMessage: "Resolved workflow capabilities.",
@@ -487,11 +512,17 @@ export async function initializeAgentExecution(
       allowWorkflowSubmitReview: resolvedWorkflow.allowWorkflowSubmitReview
     })
   });
-  const taskInputDir = resolveAgentTaskInputDir({
-    taskDir: prepared.taskDir,
-    workflowTaskDir: workflow.workflowContext?.workflowTaskDir
-  });
-  prepared.shellEnvOverrides.TASK_INPUT_DIR = taskInputDir;
+}
+
+/**
+ * The run's swarm context and starting conversation. A forked swarm lane starts from its seed;
+ * other runs rebuild the conversation and report tool calls a previous run left unfinished.
+ */
+async function resolveRunStartingConversation(
+  job: AgentExecutionContext["job"],
+  prepared: PreparedAgentRunContext,
+  taskInputDir: string
+) {
   const swarm = await prepared.features.loadSwarm(
     prepared.snapshot.task,
     prepared.snapshot.platform_model_routers ?? [],
@@ -507,8 +538,6 @@ export async function initializeAgentExecution(
       runtimeModel: prepared.runtimeModel
     })
     : null;
-  // Only a lane's initial window shares its parent's fork prefix and frozen tools; rolled-over windows run normally.
-  const usingLaneSeed = Boolean(laneRun && laneRun.contextManagement.previousWindowId === null);
   const isManualClear = job.mode === "compact_only" && job.contextAction === "clear";
   const { mappedConversationItems, resolvedContextManagement, forceIncludeIssues } = laneRun
     ? { mappedConversationItems: [], resolvedContextManagement: { state: laneRun.contextManagement, conversationItems: laneRun.conversationItems }, forceIncludeIssues: [] }
@@ -524,7 +553,21 @@ export async function initializeAgentExecution(
     prepared.currentLeafMessageId = await reportForceIncludeIssues(prepared.control, prepared.currentLeafMessageId, forceIncludeIssues);
   }
 
-  const projectContextInitData = await debugLogger.stage({
+  return {
+    swarm,
+    laneRun,
+    // Only a lane's initial window shares its parent's fork prefix and frozen tools; rolled-over windows run normally.
+    usingLaneSeed: Boolean(laneRun && laneRun.contextManagement.previousWindowId === null),
+    manualClearItems: isManualClear ? mappedConversationItems : null,
+    contextManagement: resolvedContextManagement.state,
+    conversationItems
+  };
+}
+
+type RunStartingConversation = Awaited<ReturnType<typeof resolveRunStartingConversation>>;
+
+function loadRunProjectContext(prepared: PreparedAgentRunContext, debugLogger: TaskDebugLogger) {
+  return debugLogger.stage({
     stage: "init.project_context",
     startMessage: "Loading project context prompt data.",
     successMessage: (result) => result.projectContext
@@ -544,24 +587,40 @@ export async function initializeAgentExecution(
       ...(result.inspection)
     })
   });
-  const projectContextPromptData = projectContextInitData.projectContext;
+}
+
+/**
+ * The run's system prompt and prompt envelope. A forked lane reuses its seed's prefix; a Quick mode
+ * run starts on the short Quick prompt and keeps the full one for when its sandbox starts.
+ */
+async function buildRunPrompts(input: {
+  job: AgentExecutionContext["job"];
+  prepared: PreparedAgentRunContext;
+  debugLogger: TaskDebugLogger;
+  taskInputDir: string;
+  access: RunToolAccess;
+  workflow: WorkflowCapabilityState;
+  conversation: RunStartingConversation;
+}) {
+  const { conversation, debugLogger, job, prepared } = input;
+  const { laneRun, usingLaneSeed } = conversation;
+  const projectContextInitData = await loadRunProjectContext(prepared, debugLogger);
   const fullSystemPrompt = buildRunSystemPrompt({
     job,
     prepared,
-    taskInputDir,
-    recurringStateFilePath,
-    allowScheduleTools,
-    allowSubtaskTools,
-    allowStopTask,
-    workflow,
-    scheduleInfo,
-    projectContextPromptData,
-    taskNotesEnabled: resolvedContextManagement.state.version === "v2"
+    taskInputDir: input.taskInputDir,
+    recurringStateFilePath: input.access.recurringStateFilePath,
+    allowScheduleTools: input.access.allowScheduleTools,
+    allowSubtaskTools: input.access.allowSubtaskTools,
+    allowStopTask: input.access.allowStopTask,
+    workflow: input.workflow,
+    scheduleInfo: prepared.scheduleInfo,
+    projectContextPromptData: projectContextInitData.projectContext,
+    taskNotesEnabled: conversation.contextManagement.version === "v2"
   });
   const systemPrompt = toSandboxText(usingLaneSeed
     ? laneRun!.promptEnvelope.baseFrames[0]?.content ?? fullSystemPrompt
     : prepared.quickMode ? buildQuickModeSystemPrompt(prepared.isProjectMaster === true) : fullSystemPrompt);
-  let activeSystemPrompt = systemPrompt;
   await debugLogger.log("Built system prompt.", {
     stage: "init.system_prompt",
     phase: "success",
@@ -570,28 +629,58 @@ export async function initializeAgentExecution(
   const organization = laneRun ? undefined : await prepareConversationOrganization(prepared, job);
   const promptEnvelope = usingLaneSeed
     ? laneRun!.promptEnvelope
-    : await buildRunPromptEnvelope({ systemPrompt, prepared, workflow, swarm, organization, contextManagement: resolvedContextManagement.state, conversationItems });
-  if (!prepared.quickMode) {
-    // A lane's prompt notes are already in its inherited prefix; only the tools come back.
-    const capabilityEnvelope = usingLaneSeed ? createPromptEnvelope("") : promptEnvelope;
-    await debugLogger.stage({
-      stage: "init.auto_enable",
-      startMessage: "Auto-enabling selected skills and sources.",
-      successMessage: "Auto-enabled selected skills and sources.",
-      run: () => enableRunCapabilities({ prepared, promptEnvelope: capabilityEnvelope, enableSkillById, onDemandCapabilities, conversationItems }),
-      successPayload: {
-        enabledSkillCount: prepared.runToolOptions.enabledSkills.length,
-        enabledSourceCount: prepared.runToolOptions.enabledSources.length
-      }
+    : await buildRunPromptEnvelope({
+      systemPrompt,
+      prepared,
+      workflow: input.workflow,
+      swarm: conversation.swarm,
+      organization,
+      contextManagement: conversation.contextManagement,
+      conversationItems: conversation.conversationItems
     });
-  }
+  return { fullSystemPrompt, systemPrompt, organization, promptEnvelope };
+}
 
-  const state = {
-    contextManagement: resolvedContextManagement.state,
+async function autoEnableRunCapabilities(input: {
+  prepared: PreparedAgentRunContext;
+  debugLogger: TaskDebugLogger;
+  access: RunToolAccess;
+  usingLaneSeed: boolean;
+  promptEnvelope: PromptEnvelopeState;
+  conversationItems: ResponseInputItem[];
+}): Promise<void> {
+  const { access, prepared } = input;
+  // A lane's prompt notes are already in its inherited prefix; only the tools come back.
+  const capabilityEnvelope = input.usingLaneSeed ? createPromptEnvelope("") : input.promptEnvelope;
+  await input.debugLogger.stage({
+    stage: "init.auto_enable",
+    startMessage: "Auto-enabling selected skills and sources.",
+    successMessage: "Auto-enabled selected skills and sources.",
+    run: () => enableRunCapabilities({
+      prepared,
+      promptEnvelope: capabilityEnvelope,
+      enableSkillById: access.enableSkillById,
+      onDemandCapabilities: access.onDemandCapabilities,
+      conversationItems: input.conversationItems
+    }),
+    successPayload: {
+      enabledSkillCount: prepared.runToolOptions.enabledSkills.length,
+      enabledSourceCount: prepared.runToolOptions.enabledSources.length
+    }
+  });
+}
+
+function createInitialRunState(
+  prepared: PreparedAgentRunContext,
+  conversation: RunStartingConversation,
+  organization: Awaited<ReturnType<typeof prepareConversationOrganization>>
+): AgentExecutionState {
+  return {
+    contextManagement: conversation.contextManagement,
     currentLeafMessageId: prepared.currentLeafMessageId,
     dispatchState: {
       organization,
-      conversationItems,
+      conversationItems: conversation.conversationItems,
       runPersistedItems: prepared.runPersistedItems,
       contextUsage: null,
       commandStep: 0,
@@ -608,89 +697,80 @@ export async function initializeAgentExecution(
     quickModeActive: prepared.quickMode,
     stepCount: 0
   };
+}
 
-  const assertRunNotAborted = createRunAbortAsserter(prepared, runTiming);
-  const injectTimedRunFinalizationPrompt = (): void => {
-    if (runTiming.timedRunFinalizationPromptInjected) {
-      return;
-    }
-    appendPromptEnvelopeDelta(promptEnvelope, {
-      reason: "timed-run-finalizing",
-      role: "system",
-      runScoped: true,
-      content: [
-        "The timed task's deadline has been reached.",
-        "This is the final wrap-up turn.",
-        "Do not continue the recurring loop.",
-        "`final_response` is now available.",
-        "`wait` and `stop_task` are unavailable."
-      ].join(" ")
-    });
-    runTiming.timedRunFinalizationPromptInjected = true;
-  };
+export async function initializeAgentExecution(
+  job: AgentExecutionContext["job"],
+  prepared: PreparedAgentRunContext,
+  debugLogger: TaskDebugLogger
+): Promise<AgentExecutionContext> {
+  await markRunStarted(job, prepared, debugLogger);
+  const scheduleInfo = prepared.scheduleInfo;
+  const runTiming = createRunTiming(job, prepared, scheduleInfo);
+  const access = resolveRunToolAccess(prepared, runTiming);
+  const workflow = await resolveRunWorkflow(job, prepared, debugLogger);
+  const taskInputDir = resolveAgentTaskInputDir({
+    taskDir: prepared.taskDir,
+    workflowTaskDir: workflow.workflowContext?.workflowTaskDir
+  });
+  prepared.shellEnvOverrides.TASK_INPUT_DIR = taskInputDir;
+  const conversation = await resolveRunStartingConversation(job, prepared, taskInputDir);
+  const { conversationItems, swarm, usingLaneSeed } = conversation;
+  const prompts = await buildRunPrompts({ job, prepared, debugLogger, taskInputDir, access, workflow, conversation });
+  const { promptEnvelope } = prompts;
+  if (!prepared.quickMode) {
+    await autoEnableRunCapabilities({ prepared, debugLogger, access, usingLaneSeed, promptEnvelope, conversationItems });
+  }
+
+  const state = createInitialRunState(prepared, conversation, prompts.organization);
   let executionContext: AgentExecutionContext | null = null;
-  const initializeQuickModeSandbox = async (): Promise<{ alreadyInitialized: boolean }> => {
-    const initialized = await prepared.initializeSandbox();
-    if (state.quickModeActive) {
-      appendPromptEnvelopeDelta(promptEnvelope, {
-        reason: "quick-mode-sandbox-initialized",
-        role: "system",
-        runScoped: true,
-        content: [
-          "Quick mode has ended. The sandbox and full task tools are now available.",
-          "Follow this task system prompt for the rest of the run:",
-          fullSystemPrompt
-        ].join("\n\n")
-      });
-      await enableRunCapabilities({
-        prepared,
-        promptEnvelope,
-        enableSkillById,
-        onDemandCapabilities,
-        conversationItems: state.dispatchState.conversationItems
-      });
-      activeSystemPrompt = fullSystemPrompt;
+  const initializeQuickModeSandbox = createQuickModeSandboxInitializer({
+    prepared,
+    promptEnvelope,
+    state,
+    fullSystemPrompt: prompts.fullSystemPrompt,
+    enableSkillById: access.enableSkillById,
+    onDemandCapabilities: access.onDemandCapabilities,
+    onFullSystemPrompt: (systemPrompt) => {
       if (executionContext) {
-        executionContext.systemPrompt = activeSystemPrompt;
+        executionContext.systemPrompt = systemPrompt;
       }
-      state.quickModeActive = false;
     }
-    return initialized;
-  };
+  });
 
   await debugLogger.log("Agent execution context initialized.", {
     stage: "init.complete",
     phase: "success",
-    maxRunSteps,
+    maxRunSteps: access.maxRunSteps,
     conversationItemCount: conversationItems.length
   });
 
   executionContext = {
     job,
     prepared,
-    manualClearItems: isManualClear ? mappedConversationItems : null,
+    manualClearItems: conversation.manualClearItems,
     debugLogger,
     taskInputDir,
     scheduleInfo,
-    allowScheduleTools,
-    allowHarnessSettings: toolGroups.allowHarnessSettings,
-    harness,
-    loadedToolGroups,
-    enableSkillById,
-    onDemandCapabilities,
-    allowSubtaskTools,
-    allowStopTask,
-    maxRunSteps: swarm?.lane ? resolveLaneMaxSteps(swarm.settings.advanced.laneMaxSteps, maxRunSteps) : maxRunSteps,
-    recurringStateFilePath,
+    allowScheduleTools: access.allowScheduleTools,
+    allowHarnessSettings: access.allowHarnessSettings,
+    harness: access.harness,
+    loadedToolGroups: access.loadedToolGroups,
+    enableSkillById: access.enableSkillById,
+    onDemandCapabilities: access.onDemandCapabilities,
+    allowSubtaskTools: access.allowSubtaskTools,
+    allowStopTask: access.allowStopTask,
+    maxRunSteps: swarm?.lane ? resolveLaneMaxSteps(swarm.settings.advanced.laneMaxSteps, access.maxRunSteps) : access.maxRunSteps,
+    recurringStateFilePath: access.recurringStateFilePath,
     workflow,
     swarm,
-    laneSeed: usingLaneSeed ? laneRun!.seed : null,
-    systemPrompt: activeSystemPrompt,
+    laneSeed: usingLaneSeed ? conversation.laneRun!.seed : null,
+    systemPrompt: prompts.systemPrompt,
     promptEnvelope,
     runTiming,
     state,
-    assertRunNotAborted,
-    injectTimedRunFinalizationPrompt,
+    assertRunNotAborted: createRunAbortAsserter(prepared, runTiming),
+    injectTimedRunFinalizationPrompt: createTimedRunFinalizationInjector(promptEnvelope, runTiming),
     initializeQuickModeSandbox
   };
   return executionContext;

@@ -150,7 +150,8 @@ function mapUser(row: UserRow, extras?: {
   };
 }
 
-export async function getUsers(options: GetUsersOptions): Promise<GetUsersResult> {
+/** One page of users, newest first, optionally filtered by email or display name, and the filtered total. */
+async function loadUserPage(options: GetUsersOptions): Promise<{ rows: UserRow[]; total: number }> {
   const offset = (options.page - 1) * options.limit;
   const params: unknown[] = [options.limit, offset];
   let whereClause = "";
@@ -216,94 +217,108 @@ export async function getUsers(options: GetUsersOptions): Promise<GetUsersResult
     countParams
   );
 
-  const userIds = usersResult.rows.map((row) => row.id);
-  const freeUsageMap = new Map<string, number>();
-  const tokenUsageMap = new Map<string, number>();
-  const tokenLimitMap = new Map<string, number>();
-  const subscriptionsMap = new Map<string, UserSubscriptionSummary[]>();
+  return { rows: usersResult.rows, total: Number.parseInt(countResult.rows[0].count, 10) };
+}
 
-  if (userIds.length > 0) {
-    const bounds = currentUtcMonthBounds();
+function toIntegerByUser(rows: Array<{ user_id: string; value: string }>): Map<string, number> {
+  return new Map(rows.map((row) => [row.user_id, toSafeInteger(row.value)]));
+}
 
-    const [freeUsageRows, tokenUsageRows, tokenLimitRows, subscriptionsRows] = await Promise.all([
-      query<{ user_id: string; count: string }>(
-        `SELECT user_id, COUNT(*)::text AS count
-           FROM user_free_message_events
-          WHERE user_id = ANY($1::uuid[])
-          GROUP BY user_id`,
-        [userIds]
-      ),
-      query<{ user_id: string; total: string }>(
-        `SELECT user_id, COALESCE(SUM(weighted_tokens), 0)::text AS total
-           FROM user_token_usage_events
-          WHERE user_id = ANY($1::uuid[])
-            AND provider_kind = 'platform'
-            AND occurred_at >= $2::timestamptz
-            AND occurred_at < $3::timestamptz
-          GROUP BY user_id`,
-        [userIds, bounds.monthStartUtc, bounds.monthEndUtc]
-      ),
-      query<{ user_id: string; total: string }>(
-        `SELECT u.id AS user_id, COALESCE(SUM(sp.monthly_token_quota), 0)::text AS total
-           FROM users u
-           JOIN subscription_plans sp ON sp.is_active = true
-            AND (
-              sp.is_default = true
-              OR sp.id IN (SELECT usp.plan_id FROM user_subscription_plans usp WHERE usp.user_id = u.id)
-            )
-          WHERE u.id = ANY($1::uuid[])
-          GROUP BY u.id`,
-        [userIds]
-      ),
-      query<{
-        user_id: string;
-        id: string;
-        name: string;
-        monthly_token_quota: string;
-        usage_limits_json: unknown;
-        is_active: boolean;
-      }>(
-        `SELECT usp.user_id,
-                sp.id,
-                sp.name,
-                sp.monthly_token_quota::text,
-                sp.usage_limits_json,
-                sp.is_active
-           FROM user_subscription_plans usp
-           JOIN subscription_plans sp ON sp.id = usp.plan_id
-          WHERE usp.user_id = ANY($1::uuid[])
-          ORDER BY sp.name ASC`,
-        [userIds]
-      )
-    ]);
+async function loadFreeMessageUsage(userIds: string[]): Promise<Map<string, number>> {
+  const result = await query<{ user_id: string; value: string }>(
+    `SELECT user_id, COUNT(*)::text AS value
+       FROM user_free_message_events
+      WHERE user_id = ANY($1::uuid[])
+      GROUP BY user_id`,
+    [userIds]
+  );
+  return toIntegerByUser(result.rows);
+}
 
-    for (const row of freeUsageRows.rows) {
-      freeUsageMap.set(row.user_id, toSafeInteger(row.count));
-    }
+/** Weighted platform tokens each user used this UTC month. */
+async function loadMonthlyTokenUsage(userIds: string[]): Promise<Map<string, number>> {
+  const bounds = currentUtcMonthBounds();
+  const result = await query<{ user_id: string; value: string }>(
+    `SELECT user_id, COALESCE(SUM(weighted_tokens), 0)::text AS value
+       FROM user_token_usage_events
+      WHERE user_id = ANY($1::uuid[])
+        AND provider_kind = 'platform'
+        AND occurred_at >= $2::timestamptz
+        AND occurred_at < $3::timestamptz
+      GROUP BY user_id`,
+    [userIds, bounds.monthStartUtc, bounds.monthEndUtc]
+  );
+  return toIntegerByUser(result.rows);
+}
 
-    for (const row of tokenUsageRows.rows) {
-      tokenUsageMap.set(row.user_id, toSafeInteger(row.total));
-    }
+/** Each user's monthly token quota: the default plans plus the plans they are subscribed to. */
+async function loadMonthlyTokenLimits(userIds: string[]): Promise<Map<string, number>> {
+  const result = await query<{ user_id: string; value: string }>(
+    `SELECT u.id AS user_id, COALESCE(SUM(sp.monthly_token_quota), 0)::text AS value
+       FROM users u
+       JOIN subscription_plans sp ON sp.is_active = true
+        AND (
+          sp.is_default = true
+          OR sp.id IN (SELECT usp.plan_id FROM user_subscription_plans usp WHERE usp.user_id = u.id)
+        )
+      WHERE u.id = ANY($1::uuid[])
+      GROUP BY u.id`,
+    [userIds]
+  );
+  return toIntegerByUser(result.rows);
+}
 
-    for (const row of tokenLimitRows.rows) {
-      tokenLimitMap.set(row.user_id, toSafeInteger(row.total));
-    }
+async function loadUserSubscriptions(userIds: string[]): Promise<Map<string, UserSubscriptionSummary[]>> {
+  const result = await query<{
+    user_id: string;
+    id: string;
+    name: string;
+    monthly_token_quota: string;
+    usage_limits_json: unknown;
+    is_active: boolean;
+  }>(
+    `SELECT usp.user_id,
+            sp.id,
+            sp.name,
+            sp.monthly_token_quota::text,
+            sp.usage_limits_json,
+            sp.is_active
+       FROM user_subscription_plans usp
+       JOIN subscription_plans sp ON sp.id = usp.plan_id
+      WHERE usp.user_id = ANY($1::uuid[])
+      ORDER BY sp.name ASC`,
+    [userIds]
+  );
 
-    for (const row of subscriptionsRows.rows) {
-      const current = subscriptionsMap.get(row.user_id) ?? [];
-      current.push({
-        id: row.id,
-        name: row.name,
-        monthlyTokenQuota: toSafeInteger(row.monthly_token_quota),
-        usageLimits: normalizeUsageLimits(row.usage_limits_json),
-        isActive: row.is_active
-      });
-      subscriptionsMap.set(row.user_id, current);
-    }
+  const subscriptionsByUser = new Map<string, UserSubscriptionSummary[]>();
+  for (const row of result.rows) {
+    const current = subscriptionsByUser.get(row.user_id) ?? [];
+    current.push({
+      id: row.id,
+      name: row.name,
+      monthlyTokenQuota: toSafeInteger(row.monthly_token_quota),
+      usageLimits: normalizeUsageLimits(row.usage_limits_json),
+      isActive: row.is_active
+    });
+    subscriptionsByUser.set(row.user_id, current);
   }
+  return subscriptionsByUser;
+}
+
+export async function getUsers(options: GetUsersOptions): Promise<GetUsersResult> {
+  const page = await loadUserPage(options);
+  const userIds = page.rows.map((row) => row.id);
+  const [freeUsageMap, tokenUsageMap, tokenLimitMap, subscriptionsMap] = userIds.length > 0
+    ? await Promise.all([
+        loadFreeMessageUsage(userIds),
+        loadMonthlyTokenUsage(userIds),
+        loadMonthlyTokenLimits(userIds),
+        loadUserSubscriptions(userIds)
+      ])
+    : [new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, UserSubscriptionSummary[]>()];
 
   return {
-    users: usersResult.rows.map((row) => ({
+    users: page.rows.map((row) => ({
       ...mapUser(row, {
         freeMessagesUsed: freeUsageMap.get(row.id) ?? 0,
         monthlyWeightedTokensUsed: tokenUsageMap.get(row.id) ?? 0,
@@ -311,7 +326,7 @@ export async function getUsers(options: GetUsersOptions): Promise<GetUsersResult
         subscriptions: subscriptionsMap.get(row.id) ?? []
       })
     })),
-    total: Number.parseInt(countResult.rows[0].count, 10)
+    total: page.total
   };
 }
 

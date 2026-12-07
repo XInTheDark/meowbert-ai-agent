@@ -77,32 +77,27 @@ async function pauseRecurringScheduleInTx(client: PoolClient, taskId: string): P
   );
 }
 
-async function getPromptEntitlementStatusInTx(client: PoolClient, userId: string): Promise<PromptEntitlementStatus> {
-  const userRes = await client.query<UserEntitlementRow>(
-    `SELECT is_super_admin, byo_enabled, message_rate_limit
-       FROM users
-      WHERE id = $1`,
-    [userId]
-  );
+const ADMIN_EXEMPT_STATUS: PromptEntitlementStatus = {
+  mode: "admin_exempt",
+  allowed: true,
+  reason: null,
+  freeMessageLimit: 0,
+  freeMessagesUsed: 0,
+  monthlyWeightedTokenLimit: 0,
+  monthlyWeightedTokenUsed: 0,
+  subscriptionUsageLimitExceeded: false
+};
 
-  if ((userRes.rowCount ?? 0) === 0) {
-    throw new Error("User not found");
-  }
+interface UserUsageTotals {
+  freeMessagesUsed: number;
+  monthlyWeightedTokenUsed: number;
+  monthlyWeightedTokenLimit: number;
+  usageLimits: UsageLimit[];
+  defaultFreeMessageLimit: number | null;
+}
 
-  const user = userRes.rows[0];
-  if (user.is_super_admin === true) {
-    return {
-      mode: "admin_exempt",
-      allowed: true,
-      reason: null,
-      freeMessageLimit: 0,
-      freeMessagesUsed: 0,
-      monthlyWeightedTokenLimit: 0,
-      monthlyWeightedTokenUsed: 0,
-      subscriptionUsageLimitExceeded: false
-    };
-  }
-
+/** The user's free messages used, this month's platform token use, and the limits of their active plans. */
+async function loadUserUsageTotals(client: PoolClient, userId: string): Promise<UserUsageTotals> {
   const bounds = currentUtcMonthBounds();
   const freeUsageRes = await client.query<{ count: string }>(
     `SELECT COUNT(*)::text AS count
@@ -146,24 +141,34 @@ async function getPromptEntitlementStatusInTx(client: PoolClient, userId: string
       LIMIT 1`
   );
 
+  return {
+    freeMessagesUsed: toSafeInteger(freeUsageRes.rows[0]?.count),
+    monthlyWeightedTokenUsed: toSafeInteger(monthlyUsageRes.rows[0]?.total),
+    monthlyWeightedTokenLimit: toSafeInteger(monthlyLimitRes.rows[0]?.total),
+    // Plans without explicit limits fall back to their legacy monthly quota as a 30-day limit.
+    usageLimits: normalizeUsageLimits(usageLimitsRes.rows.flatMap((row) => {
+      const limits = normalizeUsageLimits(row.usage_limits_json);
+      if (limits.length > 0) {
+        return limits;
+      }
+      const legacyQuota = toSafeInteger(row.monthly_token_quota);
+      return legacyQuota > 0 ? [{ weightedTokens: legacyQuota, durationDays: 30 }] : [];
+    })),
+    defaultFreeMessageLimit: settingsRes.rows[0]?.default_free_message_limit ?? null
+  };
+}
+
+/** The user's own free message limit, else the platform default; null means unlimited. */
+function resolveFreeMessageLimit(user: UserEntitlementRow, defaultFreeMessageLimit: number | null): number | null {
   const freeLimitOverride = user.message_rate_limit;
-  const defaultFreeMessageLimit = settingsRes.rows[0]?.default_free_message_limit ?? null;
-  const freeMessageLimit = typeof freeLimitOverride === "number"
+  return typeof freeLimitOverride === "number"
     ? Math.max(0, Math.floor(freeLimitOverride))
     : defaultFreeMessageLimit === null ? null : Math.max(0, Math.floor(defaultFreeMessageLimit));
-  const freeMessagesUsed = toSafeInteger(freeUsageRes.rows[0]?.count);
-  const monthlyWeightedTokenUsed = toSafeInteger(monthlyUsageRes.rows[0]?.total);
-  const monthlyWeightedTokenLimit = toSafeInteger(monthlyLimitRes.rows[0]?.total);
-  const usageLimits = normalizeUsageLimits(usageLimitsRes.rows.flatMap((row) => {
-    const limits = normalizeUsageLimits(row.usage_limits_json);
-    if (limits.length > 0) {
-      return limits;
-    }
-    const legacyQuota = toSafeInteger(row.monthly_token_quota);
-    return legacyQuota > 0 ? [{ weightedTokens: legacyQuota, durationDays: 30 }] : [];
-  }));
+}
+
+/** Whether platform token use in any limit's rolling window has reached that limit. */
+async function isAnyUsageLimitExceeded(client: PoolClient, userId: string, usageLimits: UsageLimit[]): Promise<boolean> {
   const now = new Date();
-  let subscriptionUsageLimitExceeded = false;
   for (const limit of usageLimits) {
     const windowStart = new Date(now.getTime() - limit.durationDays * 24 * 60 * 60 * 1000);
     const usageRes = await client.query<{ total: string }>(
@@ -176,22 +181,23 @@ async function getPromptEntitlementStatusInTx(client: PoolClient, userId: string
       [userId, windowStart.toISOString(), now.toISOString()]
     );
     if (toSafeInteger(usageRes.rows[0]?.total) >= limit.weightedTokens) {
-      subscriptionUsageLimitExceeded = true;
-      break;
+      return true;
     }
   }
+  return false;
+}
 
+/** BYO users always may prompt; subscribers within their plan limits; everyone else within the free quota. */
+function decideEntitlement(
+  user: UserEntitlementRow,
+  totals: UserUsageTotals,
+  subscriptionUsageLimitExceeded: boolean
+): PromptEntitlementStatus {
+  const { freeMessagesUsed, monthlyWeightedTokenLimit, monthlyWeightedTokenUsed, usageLimits } = totals;
+  const freeMessageLimit = resolveFreeMessageLimit(user, totals.defaultFreeMessageLimit);
+  const usage = { freeMessageLimit, freeMessagesUsed, monthlyWeightedTokenLimit, monthlyWeightedTokenUsed };
   if (user.byo_enabled === true) {
-    return {
-      mode: "byo",
-      allowed: true,
-      reason: null,
-      freeMessageLimit,
-      freeMessagesUsed,
-      monthlyWeightedTokenLimit,
-      monthlyWeightedTokenUsed,
-      subscriptionUsageLimitExceeded
-    };
+    return { mode: "byo", allowed: true, reason: null, ...usage, subscriptionUsageLimitExceeded };
   }
 
   if (usageLimits.length > 0 || monthlyWeightedTokenLimit > 0) {
@@ -202,10 +208,7 @@ async function getPromptEntitlementStatusInTx(client: PoolClient, userId: string
       mode: "subscription",
       allowed,
       reason: allowed ? null : "Subscription usage limit reached.",
-      freeMessageLimit,
-      freeMessagesUsed,
-      monthlyWeightedTokenLimit,
-      monthlyWeightedTokenUsed,
+      ...usage,
       subscriptionUsageLimitExceeded: !allowed
     };
   }
@@ -215,12 +218,31 @@ async function getPromptEntitlementStatusInTx(client: PoolClient, userId: string
     mode: "free",
     allowed,
     reason: allowed ? null : "Lifetime free message quota exceeded.",
-    freeMessageLimit,
-    freeMessagesUsed,
-    monthlyWeightedTokenLimit,
-    monthlyWeightedTokenUsed,
+    ...usage,
     subscriptionUsageLimitExceeded
   };
+}
+
+async function getPromptEntitlementStatusInTx(client: PoolClient, userId: string): Promise<PromptEntitlementStatus> {
+  const userRes = await client.query<UserEntitlementRow>(
+    `SELECT is_super_admin, byo_enabled, message_rate_limit
+       FROM users
+      WHERE id = $1`,
+    [userId]
+  );
+
+  if ((userRes.rowCount ?? 0) === 0) {
+    throw new Error("User not found");
+  }
+
+  const user = userRes.rows[0];
+  if (user.is_super_admin === true) {
+    return { ...ADMIN_EXEMPT_STATUS };
+  }
+
+  const totals = await loadUserUsageTotals(client, userId);
+  const subscriptionUsageLimitExceeded = await isAnyUsageLimitExceeded(client, userId, totals.usageLimits);
+  return decideEntitlement(user, totals, subscriptionUsageLimitExceeded);
 }
 
 export async function resolveRecurringRunPromptEntitlementInTx(

@@ -348,26 +348,18 @@ function buildLiveSyncSection(options: SystemPromptRuntimeOptions): string {
   ].join("\n");
 }
 
-export function buildSystemPrompt(
-  taskDir: string,
-  envRoot: string,
-  workspaceRoot: string,
-  envPayload: Record<string, unknown> | undefined,
-  options: SystemPromptRuntimeOptions
-): string {
-  const taskRunsRoot = path.resolve(envRoot, ".meowbert", "task-runs");
-  const sharedDependenciesDir = path.resolve(envRoot, ".meowbert", options.sharedDependenciesDirectory ?? "shared");
-  const taskInputDir = path.resolve(options.taskInputDir ?? resolveTaskInputDir(taskDir));
-  const memoryEnabled = options.memoryEnabled === true;
-  const thoughtPersistenceEnabled = memoryEnabled && options.thoughtPersistenceEnabled !== false;
-  const memoryDir = path.resolve(workspaceRoot, WORKSPACE_MEMORY_DIRNAME);
-  const memoryMainFilePath = options.memoryMainFilePath ?? path.resolve(memoryDir, WORKSPACE_MEMORY_MAIN_FILENAME);
-  const projectMemoryMainFilePath = options.projectMemoryMainFilePath ?? null;
-  const projectMemoryDir = projectMemoryMainFilePath
-    ? path.dirname(projectMemoryMainFilePath)
-    : null;
+interface SystemPromptPaths {
+  envRoot: string;
+  workspaceRoot: string;
+  taskRunsRoot: string;
+  sharedDependenciesDir: string;
+  taskInputDir: string;
+  memoryDir: string;
+  projectMemoryDir: string | null;
+}
 
-  const baseInstructions = [
+function buildIntroSection(): string[] {
+  return [
     "# Meowbert Task Agent",
     "",
     "You are Meowbert, an autonomous assistant that completes tasks by running commands and using tools.",
@@ -375,7 +367,14 @@ export function buildSystemPrompt(
     "Tool results include a `context` string with the exact API-reported input tokens of the request that produced the call. It is one request behind and excludes the current response and tool result; use it to manage context and save progress when appropriate.",
     "Instruction priority: developer/system > user > skill guidance. When a user instruction conflicts with a skill, follow the user.",
     "A link like `[Humanize](skill:humanize)` in a user message means the user called that skill directly, so use it for their request.",
-    "",
+    ""
+  ];
+}
+
+function buildWorkspaceFilesystemSection(paths: SystemPromptPaths, options: SystemPromptRuntimeOptions): string[] {
+  const { envRoot, memoryDir, projectMemoryDir, sharedDependenciesDir, taskInputDir, taskRunsRoot, workspaceRoot } = paths;
+  const memoryEnabled = options.memoryEnabled === true;
+  return [
     "## Workspace & Filesystem",
     "",
     `- **Workspace root** (readable): \`${workspaceRoot}\` (also available as \`$WORKSPACE_ROOT\`)`,
@@ -408,46 +407,12 @@ export function buildSystemPrompt(
     options.taskFilesystemReadOnly
       ? `- **Shared project dependencies**: \`${sharedDependenciesDir}\` can be reused, but this run must not install or modify libraries there.`
       : `- **Shared project dependencies**: create and reuse \`${sharedDependenciesDir}\` for libraries and tools needed across this project's tasks. Check what is installed first, and don't replace or upgrade a shared version unless the task requires it. Keep an application's own dependencies in its package manifest and lockfile.`,
-    "",
-    ...(memoryEnabled
-      ? buildMemorySection({
-          workspaceRoot,
-          thoughtPersistenceEnabled,
-          taskNotesEnabled: options.taskNotesEnabled === true,
-          allowMemorySearch: options.allowMemorySearch === true,
-          memoryMainFilePath,
-          memoryMainFileContent: options.memoryMainFileContent ?? null,
-          memoryMainFileTruncated: options.memoryMainFileTruncated === true,
-          projectMemoryMainFilePath,
-          projectMemoryMainFileContent: options.projectMemoryMainFileContent ?? null,
-          projectMemoryMainFileTruncated: options.projectMemoryMainFileTruncated === true,
-          memoryRecords: options.memoryRecords ?? null,
-          memoryRecordsWritable: options.allowMemoryRecordWrites === true,
-          fileIndexSection: buildFileIndexSection(options)
-        })
-      : []),
-    buildLiveSyncSection(options),
-    buildCanvasSection(options),
-    "## Tool Usage Notes",
-    "",
-    buildToolUsageNotes(options),
-    "",
-    "## Runtime Environment",
-    "",
-    "- **Linux**: bash, git, gh, curl, wget, jq, ripgrep (rg), make, g++, zip/unzip, and more; `python3` with pip (not `python`); node with npm",
-    `- **Environment variables**: \`TASK_DIR\` (task cwd), \`ENV_ROOT\` (environment root), \`WORKSPACE_ROOT\` (workspace root), \`TASK_INPUT_DIR\` (uploaded inputs for this task), \`TASK_SCRATCH_DIR\` (fast local scratch for repos and dependencies)${memoryEnabled ? ", `MEMORY_DIR` / `MEOWBERT_MEMORY_DIR` (persistent workspace Memory)" : ""}`,
-    "- **System filesystem**: system directories are read-only, and only the directories marked writable above accept writes. `apt-get` is unavailable.",
-    ...(options.taskFilesystemReadOnly
-      ? [
-          `- **Additional libraries**: reuse compatible libraries from \`${sharedDependenciesDir}\` when available. If a required library is missing, report that this read-only run cannot add it.`
-        ]
-      : [
-          "- **Additional libraries**: a missing library is not a hard limitation. Install it when that is the straightforward route, rather than building an elaborate workaround.",
-          `- **Shared Python libraries**: install with \`python3 -m pip install --target "${sharedDependenciesDir}/python" <package>\`, and run Python with \`PYTHONPATH="${sharedDependenciesDir}/python\${PYTHONPATH:+:$PYTHONPATH}" python3 ...\` in every command that needs them.`,
-          "- **Python install completion**: pip prints `Successfully installed` before it finishes copying into `--target`, which can take time on mounted storage. Wait for exit code 0 (for a shell session, check the exit status, not just the output), then verify imports in a fresh process with the shared `PYTHONPATH`. Never run overlapping installs into the same target. If imports still fail, read the full install log and installed paths before retrying, and replace a partial package only after the earlier installer has stopped.",
-          `- **Shared Node libraries**: install with \`npm install --prefix "${sharedDependenciesDir}/node" <package>\`, and resolve packages explicitly from \`${sharedDependenciesDir}/node/node_modules\`; imports from a task directory will not find them.`,
-          `- **Other installable tools**: put tools that support a custom prefix in a subdirectory of \`${sharedDependenciesDir}\`, and set their executable or library path in each command, since exports don't persist between shell calls.`
-        ]),
+    ""
+  ];
+}
+
+function buildGitHubIntegrationLines(options: SystemPromptRuntimeOptions): string[] {
+  return [
     ...(options.githubIntegration
       ? [
           `- **GitHub auth**: injected automatically via \`GH_TOKEN\`/\`GITHUB_TOKEN\` for @${options.githubIntegration.login}`,
@@ -468,14 +433,35 @@ export function buildSystemPrompt(
             ? `- **Default GitHub org**: ${options.githubIntegration.defaultOrg}`
             : "- No default GitHub organization is configured."
         ]
-      : []),
+      : [])
+  ];
+}
+
+function buildRuntimeEnvironmentSection(sharedDependenciesDir: string, options: SystemPromptRuntimeOptions): string[] {
+  const memoryEnabled = options.memoryEnabled === true;
+  return [
+    "## Runtime Environment",
     "",
-    buildRecurringContextSection(options),
-    buildWorkflowSection(options),
-    buildQualityReviewSpecialistSection(options),
-    buildConnectorGuidanceSection(options),
-    buildCompletionSection(options),
-    "",
+    "- **Linux**: bash, git, gh, curl, wget, jq, ripgrep (rg), make, g++, zip/unzip, and more; `python3` with pip (not `python`); node with npm",
+    `- **Environment variables**: \`TASK_DIR\` (task cwd), \`ENV_ROOT\` (environment root), \`WORKSPACE_ROOT\` (workspace root), \`TASK_INPUT_DIR\` (uploaded inputs for this task), \`TASK_SCRATCH_DIR\` (fast local scratch for repos and dependencies)${memoryEnabled ? ", `MEMORY_DIR` / `MEOWBERT_MEMORY_DIR` (persistent workspace Memory)" : ""}`,
+    "- **System filesystem**: system directories are read-only, and only the directories marked writable above accept writes. `apt-get` is unavailable.",
+    ...(options.taskFilesystemReadOnly
+      ? [
+          `- **Additional libraries**: reuse compatible libraries from \`${sharedDependenciesDir}\` when available. If a required library is missing, report that this read-only run cannot add it.`
+        ]
+      : [
+          "- **Additional libraries**: a missing library is not a hard limitation. Install it when that is the straightforward route, rather than building an elaborate workaround.",
+          `- **Shared Python libraries**: install with \`python3 -m pip install --target "${sharedDependenciesDir}/python" <package>\`, and run Python with \`PYTHONPATH="${sharedDependenciesDir}/python\${PYTHONPATH:+:$PYTHONPATH}" python3 ...\` in every command that needs them.`,
+          "- **Python install completion**: pip prints `Successfully installed` before it finishes copying into `--target`, which can take time on mounted storage. Wait for exit code 0 (for a shell session, check the exit status, not just the output), then verify imports in a fresh process with the shared `PYTHONPATH`. Never run overlapping installs into the same target. If imports still fail, read the full install log and installed paths before retrying, and replace a partial package only after the earlier installer has stopped.",
+          `- **Shared Node libraries**: install with \`npm install --prefix "${sharedDependenciesDir}/node" <package>\`, and resolve packages explicitly from \`${sharedDependenciesDir}/node/node_modules\`; imports from a task directory will not find them.`,
+          `- **Other installable tools**: put tools that support a custom prefix in a subdirectory of \`${sharedDependenciesDir}\`, and set their executable or library path in each command, since exports don't persist between shell calls.`
+        ]),
+    ...buildGitHubIntegrationLines(options)
+  ];
+}
+
+function buildWorkingPracticesSection(): string[] {
+  return [
     "## Working Efficiently",
     "",
     "- Plan before acting. Make independent operations (reading several files, separate searches or commands) as parallel tool calls in one turn, and chain related commands.",
@@ -499,10 +485,15 @@ export function buildSystemPrompt(
     "- History may include JSON metadata lines like `{\"metadata\":{\"message_time\":\"...\",\"agent_id\":\"...\",\"reasoning_content_count\":0}}`. They are internal context: use their timestamp, agent identity, or count only when genuinely relevant, and never echo, quote, or append them.",
     "- Wrap all math, inline or display, in double dollars: `$$x + y$$`. Single `$`, `\\(...\\)`, and `\\[...\\]` do not render. This applies to user-facing replies, not to files such as notebooks.",
     "- Draw diagrams (flows, architecture, sequences) as fenced ```mermaid blocks, never ASCII art. When a canvas tool is available, prefer it for richer visuals."
-  ]
-    .filter((chunk) => chunk.trim().length > 0)
-    .join("\n");
+  ];
+}
 
+/** Puts the base instructions between the personality's base prompt and its own, environment and project instructions. */
+function wrapWithPersonalityAndContext(
+  baseInstructions: string,
+  envPayload: Record<string, unknown> | undefined,
+  options: SystemPromptRuntimeOptions
+): string {
   const personality = resolveEnvironmentPersonality(envPayload);
   const promptSections: string[] = [];
   if (
@@ -534,4 +525,68 @@ export function buildSystemPrompt(
   }
 
   return promptSections.join("\n\n");
+}
+
+export function buildSystemPrompt(
+  taskDir: string,
+  envRoot: string,
+  workspaceRoot: string,
+  envPayload: Record<string, unknown> | undefined,
+  options: SystemPromptRuntimeOptions
+): string {
+  const memoryEnabled = options.memoryEnabled === true;
+  const thoughtPersistenceEnabled = memoryEnabled && options.thoughtPersistenceEnabled !== false;
+  const memoryDir = path.resolve(workspaceRoot, WORKSPACE_MEMORY_DIRNAME);
+  const memoryMainFilePath = options.memoryMainFilePath ?? path.resolve(memoryDir, WORKSPACE_MEMORY_MAIN_FILENAME);
+  const projectMemoryMainFilePath = options.projectMemoryMainFilePath ?? null;
+  const paths: SystemPromptPaths = {
+    envRoot,
+    workspaceRoot,
+    taskRunsRoot: path.resolve(envRoot, ".meowbert", "task-runs"),
+    sharedDependenciesDir: path.resolve(envRoot, ".meowbert", options.sharedDependenciesDirectory ?? "shared"),
+    taskInputDir: path.resolve(options.taskInputDir ?? resolveTaskInputDir(taskDir)),
+    memoryDir,
+    projectMemoryDir: projectMemoryMainFilePath ? path.dirname(projectMemoryMainFilePath) : null
+  };
+
+  const baseInstructions = [
+    ...buildIntroSection(),
+    ...buildWorkspaceFilesystemSection(paths, options),
+    ...(memoryEnabled
+      ? buildMemorySection({
+          workspaceRoot,
+          thoughtPersistenceEnabled,
+          taskNotesEnabled: options.taskNotesEnabled === true,
+          allowMemorySearch: options.allowMemorySearch === true,
+          memoryMainFilePath,
+          memoryMainFileContent: options.memoryMainFileContent ?? null,
+          memoryMainFileTruncated: options.memoryMainFileTruncated === true,
+          projectMemoryMainFilePath,
+          projectMemoryMainFileContent: options.projectMemoryMainFileContent ?? null,
+          projectMemoryMainFileTruncated: options.projectMemoryMainFileTruncated === true,
+          memoryRecords: options.memoryRecords ?? null,
+          memoryRecordsWritable: options.allowMemoryRecordWrites === true,
+          fileIndexSection: buildFileIndexSection(options)
+        })
+      : []),
+    buildLiveSyncSection(options),
+    buildCanvasSection(options),
+    "## Tool Usage Notes",
+    "",
+    buildToolUsageNotes(options),
+    "",
+    ...buildRuntimeEnvironmentSection(paths.sharedDependenciesDir, options),
+    "",
+    buildRecurringContextSection(options),
+    buildWorkflowSection(options),
+    buildQualityReviewSpecialistSection(options),
+    buildConnectorGuidanceSection(options),
+    buildCompletionSection(options),
+    "",
+    ...buildWorkingPracticesSection()
+  ]
+    .filter((chunk) => chunk.trim().length > 0)
+    .join("\n");
+
+  return wrapWithPersonalityAndContext(baseInstructions, envPayload, options);
 }

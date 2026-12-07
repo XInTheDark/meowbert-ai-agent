@@ -32,17 +32,13 @@ import {
 } from "./docker-sandbox-process.js";
 import {
   normalizeGroupIds,
-  resolveSandboxContainerIdentity
+  resolveSandboxContainerIdentity,
+  type SandboxContainerIdentity
 } from "./docker-sandbox-identity.js";
+import { buildSandboxBindList, buildSandboxHostConfig, buildSandboxLabels } from "./docker-sandbox-container-spec.js";
 import {
-  SANDBOX_ENVIRONMENT_ID_LABEL_KEY,
   SANDBOX_LABEL_KEY,
-  SANDBOX_PARENT_CONTAINER_ID_LABEL_KEY,
   SANDBOX_PURPOSE_LABEL_KEY,
-  SANDBOX_RUN_ID_LABEL_KEY,
-  SANDBOX_SESSION_ID_LABEL_KEY,
-  SANDBOX_TASK_ID_LABEL_KEY,
-  SANDBOX_WORKSPACE_ID_LABEL_KEY,
   buildMissingSandboxImageMessage,
   buildMissingSandboxRuntimeMessage,
   isDockerContainerGoneError,
@@ -184,7 +180,7 @@ export interface StartAttachedProcessInput {
   stdin?: boolean;
 }
 
-type SandboxSecurityHostConfig = Pick<
+export type SandboxSecurityHostConfig = Pick<
   NonNullable<Docker.ContainerCreateOptions["HostConfig"]>,
   "SecurityOpt" | "MaskedPaths" | "ReadonlyPaths"
 >;
@@ -794,10 +790,6 @@ export class DockerSandboxManager {
     return resolvedMounts;
   }
 
-  private createBindList(mounts: ResolvedSandboxMount[]): string[] {
-    return mounts.map((mount) => `${mount.source}:${mount.destination}:${mount.readOnly ? "ro" : "rw"}`);
-  }
-
   private async resolveWritableMountGids(mounts: ResolvedSandboxMount[]): Promise<number[]> {
     const writableSources = listWritableMountRoots(mounts);
 
@@ -823,7 +815,7 @@ export class DockerSandboxManager {
     }));
   }
 
-  async createPersistentSandbox(options: SandboxContainerOptions): Promise<DockerSandboxHandle> {
+  private async resolveSandboxMountsWithEvents(options: SandboxContainerOptions): Promise<ResolvedSandboxMount[]> {
     await emitSandboxLifecycleEvent(options, {
       stage: "sandbox.mounts",
       phase: "start",
@@ -849,6 +841,14 @@ export class DockerSandboxManager {
         }))
       }
     });
+    return resolvedMounts;
+  }
+
+  // The sandbox user and extra groups that let it write to its writable mounts.
+  private async resolveSandboxIdentityWithEvents(
+    options: SandboxContainerOptions,
+    resolvedMounts: ResolvedSandboxMount[]
+  ): Promise<SandboxContainerIdentity> {
     await emitSandboxLifecycleEvent(options, {
       stage: "sandbox.identity",
       phase: "start",
@@ -871,113 +871,50 @@ export class DockerSandboxManager {
         requiresWritableMountNormalization: sandboxIdentity.requiresWritableMountNormalization
       }
     });
+    return sandboxIdentity;
+  }
 
-    if (sandboxIdentity.requiresWritableMountNormalization) {
-      await emitSandboxLifecycleEvent(options, {
-        stage: "sandbox.permissions",
-        phase: "start",
-        message: "Preparing writable sandbox mounts without recursion.",
-        payload: {
-          writableMountCount: resolvedMounts.filter((mount) => !mount.readOnly).length,
-          recursive: false
-        }
-      });
-      await this.normalizeWritableMountSources(resolvedMounts);
-      await emitSandboxLifecycleEvent(options, {
-        stage: "sandbox.permissions",
-        phase: "success",
-        message: "Prepared writable sandbox mounts without recursion.",
-        payload: {
-          writableMountCount: resolvedMounts.filter((mount) => !mount.readOnly).length,
-          recursive: false
-        }
-      });
-    }
-
-    const binds = this.createBindList(resolvedMounts);
-    const resources = {
-      pids: options.resources?.pids ?? this.config.resources.pids,
-      memoryMb: options.resources?.memoryMb ?? this.config.resources.memoryMb,
-      cpus: options.resources?.cpus ?? this.config.resources.cpus
+  private async normalizeWritableMountsWithEvents(options: SandboxContainerOptions, resolvedMounts: ResolvedSandboxMount[]): Promise<void> {
+    const payload = {
+      writableMountCount: resolvedMounts.filter((mount) => !mount.readOnly).length,
+      recursive: false
     };
-    const hostConfig: Docker.ContainerCreateOptions["HostConfig"] = {
-      AutoRemove: false,
-      ...(process.platform === "win32" ? { Mounts: resolvedMounts.map((mount) => ({
-        Type: "bind" as const, Source: mount.source.replace(/\\/g, "/"), Target: mount.destination, ReadOnly: mount.readOnly
-      })) } : { Binds: binds }),
-      NetworkMode: options.networkEnabled ? undefined : "none",
-      PidsLimit: resources.pids,
-      ReadonlyRootfs: true,
-      ...sandboxSecurityHostConfig(this.config),
-      CapDrop: ["ALL"],
-      ...(sandboxIdentity.groupAdd ? { GroupAdd: sandboxIdentity.groupAdd } : {}),
-      Tmpfs: {
-        "/tmp": "rw,exec,nosuid"
-      }
-    };
-    const requestedPorts = (options.ports ?? [])
-      .filter((port) => Number.isInteger(port.containerPort) && port.containerPort > 0 && port.containerPort <= 65535);
-    const exposedPorts: Docker.ContainerCreateOptions["ExposedPorts"] = {};
-    if (requestedPorts.length > 0) {
-      hostConfig.PortBindings = {};
-      for (const port of requestedPorts) {
-        const key = `${port.containerPort}/tcp`;
-        exposedPorts[key] = {};
-        hostConfig.PortBindings[key] = [{
-          HostIp: port.hostIp ?? "127.0.0.1",
-          HostPort: port.hostPort ? String(port.hostPort) : ""
-        }];
-      }
-    }
-    if (this.config.runtime) {
-      hostConfig.Runtime = this.config.runtime;
-    }
+    await emitSandboxLifecycleEvent(options, {
+      stage: "sandbox.permissions",
+      phase: "start",
+      message: "Preparing writable sandbox mounts without recursion.",
+      payload
+    });
+    await this.normalizeWritableMountSources(resolvedMounts);
+    await emitSandboxLifecycleEvent(options, {
+      stage: "sandbox.permissions",
+      phase: "success",
+      message: "Prepared writable sandbox mounts without recursion.",
+      payload: { ...payload }
+    });
+  }
 
-    if (typeof resources.memoryMb === "number") {
-      hostConfig.Memory = resources.memoryMb * 1024 * 1024;
-      // Equal to Memory, so a sandbox at its limit is OOM-killed instead of pushing the host into swap.
-      hostConfig.MemorySwap = hostConfig.Memory;
-    }
-    if (this.config.cgroupParent) {
-      hostConfig.CgroupParent = this.config.cgroupParent;
-    }
-    if (typeof resources.cpus === "number") {
-      hostConfig.NanoCpus = Math.max(1, Math.floor(resources.cpus * 1_000_000_000));
-    }
-
-    const labels: Record<string, string> = {
-      [SANDBOX_LABEL_KEY]: "true",
-      [SANDBOX_PURPOSE_LABEL_KEY]: options.labels.purpose
-    };
-    if (options.labels.deviceId) labels["meowbert.local.device"] = options.labels.deviceId;
-    if (options.labels.workspaceId) {
-      labels[SANDBOX_WORKSPACE_ID_LABEL_KEY] = options.labels.workspaceId;
-    }
-    if (options.labels.environmentId) {
-      labels[SANDBOX_ENVIRONMENT_ID_LABEL_KEY] = options.labels.environmentId;
-    }
-    if (options.labels.taskId) {
-      labels[SANDBOX_TASK_ID_LABEL_KEY] = options.labels.taskId;
-    }
-    if (options.labels.runId) {
-      labels[SANDBOX_RUN_ID_LABEL_KEY] = options.labels.runId;
-    }
-    if (options.labels.sessionId) {
-      labels[SANDBOX_SESSION_ID_LABEL_KEY] = options.labels.sessionId;
-    }
-    if (this.currentContainerId) {
-      labels[SANDBOX_PARENT_CONTAINER_ID_LABEL_KEY] = this.currentContainerId;
-    }
-
-    let container: Container;
+  private async createSandboxContainer(
+    options: SandboxContainerOptions,
+    resolvedMounts: ResolvedSandboxMount[],
+    sandboxIdentity: SandboxContainerIdentity
+  ): Promise<Container> {
+    const bindCount = buildSandboxBindList(resolvedMounts).length;
+    const { exposedPorts, hostConfig } = buildSandboxHostConfig({
+      config: this.config,
+      options,
+      mounts: resolvedMounts,
+      identity: sandboxIdentity,
+      security: sandboxSecurityHostConfig(this.config)
+    });
+    const labels = buildSandboxLabels(options, this.currentContainerId);
     await emitSandboxLifecycleEvent(options, {
       stage: "sandbox.container_create",
       phase: "start",
       message: "Creating sandbox container.",
-      payload: {
-        bindCount: binds.length
-      }
+      payload: { bindCount }
     });
+    let container: Container;
     try {
       container = await this.createContainerWithinCapacity(options, () => this.docker.createContainer({
         Image: this.config.image,
@@ -985,7 +922,7 @@ export class DockerSandboxManager {
         Cmd: CONTAINER_LOOP_COMMAND.slice(2),
         WorkingDir: toSandboxPath(options.workingDir),
         Env: toEnvList(options.env, this.config),
-        ...(requestedPorts.length > 0 ? { ExposedPorts: exposedPorts } : {}),
+        ...(exposedPorts ? { ExposedPorts: exposedPorts } : {}),
         User: sandboxIdentity.user,
         Labels: labels,
         HostConfig: hostConfig
@@ -1003,11 +940,19 @@ export class DockerSandboxManager {
       stage: "sandbox.container_create",
       phase: "success",
       message: "Created sandbox container.",
-      payload: {
-        bindCount: binds.length
-      }
+      payload: { bindCount }
     });
+    return container;
+  }
 
+  async createPersistentSandbox(options: SandboxContainerOptions): Promise<DockerSandboxHandle> {
+    const resolvedMounts = await this.resolveSandboxMountsWithEvents(options);
+    const sandboxIdentity = await this.resolveSandboxIdentityWithEvents(options, resolvedMounts);
+    if (sandboxIdentity.requiresWritableMountNormalization) {
+      await this.normalizeWritableMountsWithEvents(options, resolvedMounts);
+    }
+
+    const container = await this.createSandboxContainer(options, resolvedMounts, sandboxIdentity);
     await emitSandboxLifecycleEvent(options, {
       stage: "sandbox.container_start",
       phase: "start",

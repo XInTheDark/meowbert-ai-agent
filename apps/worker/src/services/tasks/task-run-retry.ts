@@ -8,6 +8,7 @@ import {
   type TaskRunDispatchClass,
   type TaskStatus
 } from "@meowbert/shared";
+import type { PoolClient } from "pg";
 import { withTransaction } from "../../lib/db.js";
 import { taskQueue } from "../../lib/queue.js";
 import { emitTaskEvent } from "../runtime/events.js";
@@ -200,10 +201,242 @@ export function buildTaskRunRetryNotice(input: {
   return `Task run failed (attempt ${input.attemptNo}): ${errorMessage}. Retrying in ${formatRetryDelay(input.delayMs)}.`;
 }
 
-export async function scheduleTaskRunRetry(input: {
-  job: TaskExecutionJob;
-  error: unknown;
-}): Promise<ScheduleTaskRunRetryResult> {
+type ScheduleTaskRunRetryInput = { job: TaskExecutionJob; error: unknown };
+type ScheduledTaskRunRetry = Extract<ScheduleTaskRunRetryResult, { status: "scheduled" }>;
+
+async function endRunWithError(client: PoolClient, runId: string, errorMessage: string): Promise<void> {
+  await client.query(
+    `UPDATE task_runs
+        SET ended_at = now(),
+            exit_reason = 'error',
+            error_summary = $2
+      WHERE id = $1`,
+    [runId, errorMessage]
+  );
+}
+
+/** Locks the failed run, or returns null when it is gone, belongs to another task, or already ended. */
+async function lockOpenRun(client: PoolClient, job: TaskExecutionJob): Promise<RetryableRunRow | null> {
+  const runRes = await client.query<RetryableRunRow>(
+    `SELECT task_id,
+            attempt_no,
+            run_kind,
+            ended_at,
+            retry_series_started_at,
+            retry_sequence_no,
+            COALESCE((
+              SELECT max_task_run_retries
+                FROM platform_settings
+               WHERE id = 1
+            ), 5) AS max_task_run_retries,
+            (
+              SELECT e.created_at
+                FROM task_events e
+               WHERE e.task_id = task_runs.task_id
+                 AND e.type = 'context_usage'
+                 AND e.payload_json->>'source' = 'actual'
+               ORDER BY e.created_at DESC, e.id DESC
+               LIMIT 1
+            ) AS last_model_response_at
+       FROM task_runs
+      WHERE id = $1
+      FOR UPDATE`,
+    [job.runId]
+  );
+  const run = runRes.rows[0];
+  if ((runRes.rowCount ?? 0) === 0 || run.task_id !== job.taskId || run.ended_at !== null) {
+    return null;
+  }
+  return run;
+}
+
+/**
+ * Locks the task and decides whether its run may be retried. A cancelled or interrupted task is left
+ * alone; a missing task or one no longer running ends the run as an error.
+ */
+async function checkTaskAcceptsRetry(
+  client: PoolClient,
+  job: TaskExecutionJob,
+  errorMessage: string
+): Promise<"eligible" | "noop" | "cancelled"> {
+  const taskRes = await client.query<{ status: TaskStatus; cancellation_requested: boolean; resume_after_interrupt: boolean }>(
+    `SELECT status, cancellation_requested, resume_after_interrupt
+       FROM tasks
+      WHERE id = $1
+      FOR UPDATE`,
+    [job.taskId]
+  );
+  const task = taskRes.rows[0];
+  if ((taskRes.rowCount ?? 0) > 0 && (task.cancellation_requested || task.resume_after_interrupt)) {
+    return "cancelled";
+  }
+  if ((taskRes.rowCount ?? 0) === 0 || !RETRY_ELIGIBLE_TASK_STATUSES.has(task.status)) {
+    await endRunWithError(client, job.runId, errorMessage);
+    return "noop";
+  }
+  return "eligible";
+}
+
+/** Hands the failed run's scheduler slot to the retry run, keeping its class and priority actor. */
+async function handOffRunDispatch(
+  client: PoolClient,
+  job: TaskExecutionJob,
+  existingDispatch: RetryableDispatchRow,
+  next: { runId: string; payload: TaskExecutionJob; delayMs: number }
+): Promise<void> {
+  await client.query(
+    `UPDATE task_run_dispatches
+        SET queue_state = 'finished',
+            finished_at = now(),
+            updated_at = now()
+      WHERE run_id = $1`,
+    [job.runId]
+  );
+
+  await insertTaskRunDispatchWithClient(client, {
+    runId: next.runId,
+    taskId: job.taskId,
+    workspaceId: job.workspaceId,
+    environmentId: job.environmentId,
+    payload: next.payload,
+    dispatchClass: existingDispatch.dispatch_class,
+    priorityActorUserId: existingDispatch.priority_actor_user_id,
+    priorityActorIsSuperAdmin: existingDispatch.priority_actor_is_super_admin,
+    eligibleAt: next.delayMs > 0 ? new Date(Date.now() + next.delayMs) : new Date()
+  });
+}
+
+/** Ends the failed run as retrying, inserts the next attempt and puts the task back in the queue. */
+async function createRetryRun(
+  client: PoolClient,
+  job: TaskExecutionJob,
+  run: RetryableRunRow,
+  retry: { errorMessage: string; delayMs: number; failingSinceMs: number }
+): Promise<ScheduledTaskRunRetry> {
+  const { errorMessage, failingSinceMs } = retry;
+  const nextAttemptRes = await client.query<{ attempt_no: number }>(
+    `SELECT COALESCE(MAX(attempt_no), 0) + 1 AS attempt_no
+       FROM task_runs
+      WHERE task_id = $1`,
+    [job.taskId]
+  );
+  const nextAttemptNo = nextAttemptRes.rows[0].attempt_no;
+  const nextRunId = randomUUID();
+  const runMode = run.run_kind ?? job.mode ?? "default";
+  const retrySeriesStartedAt = new Date(failingSinceMs).toISOString();
+  const nextPayload: TaskExecutionJob = {
+    ...job,
+    runId: nextRunId,
+    mode: runMode,
+    continueBranch: true,
+    retryDeadlineAt: new Date(failingSinceMs + TASK_RETRY_WINDOW_MS).toISOString()
+  };
+  const dispatchRes = await client.query<RetryableDispatchRow>(
+    `SELECT dispatch_class,
+            priority_actor_user_id,
+            priority_actor_is_super_admin
+       FROM task_run_dispatches
+      WHERE run_id = $1
+      FOR UPDATE`,
+    [job.runId]
+  );
+  const existingDispatch = dispatchRes.rows[0] ?? null;
+
+  await client.query(
+    `UPDATE task_runs
+        SET ended_at = now(),
+            exit_reason = 'retrying',
+            error_summary = $2,
+            notification_requested = false
+      WHERE id = $1`,
+    [job.runId, errorMessage]
+  );
+
+  await client.query(
+    `INSERT INTO task_runs (
+      id,
+      task_id,
+      attempt_no,
+      run_kind,
+      retry_series_started_at,
+      retry_sequence_no
+    )
+    VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      nextRunId,
+      job.taskId,
+      nextAttemptNo,
+      runMode,
+      retrySeriesStartedAt,
+      run.retry_sequence_no + 1
+    ]
+  );
+
+  await client.query(
+    `UPDATE tasks
+        SET status = 'queued',
+            updated_at = now()
+      WHERE id = $1`,
+    [job.taskId]
+  );
+
+  if (existingDispatch) {
+    await handOffRunDispatch(client, job, existingDispatch, { runId: nextRunId, payload: nextPayload, delayMs: retry.delayMs });
+  }
+
+  return {
+    status: "scheduled",
+    errorMessage,
+    delayMs: retry.delayMs,
+    nextRunId,
+    nextAttemptNo,
+    retrySequenceNo: run.retry_sequence_no + 1,
+    retrySeriesStartedAt,
+    retryNotice: buildTaskRunRetryNotice({
+      attemptNo: run.attempt_no,
+      errorMessage,
+      delayMs: retry.delayMs
+    }),
+    runMode,
+    schedulerManaged: existingDispatch !== null,
+    payload: nextPayload
+  };
+}
+
+/** Inside one transaction: checks the failed run may be retried and, if so, creates its retry run. */
+async function prepareTaskRunRetry(
+  client: PoolClient,
+  input: ScheduleTaskRunRetryInput,
+  errorMessage: string
+): Promise<ScheduleTaskRunRetryResult> {
+  const run = await lockOpenRun(client, input.job);
+  if (!run) {
+    return { status: "noop", errorMessage };
+  }
+
+  const taskDecision = await checkTaskAcceptsRetry(client, input.job, errorMessage);
+  if (taskDecision !== "eligible") {
+    return { status: taskDecision, errorMessage };
+  }
+
+  const nowMs = Date.now();
+  const failingSinceMs = resolveFailingSinceMs(run, nowMs);
+  const retryPlan = planTaskRunRetry({
+    retrySequenceNo: run.retry_sequence_no,
+    maxRetries: run.max_task_run_retries,
+    nowMs,
+    failingSinceMs,
+    retryAfterMs: readRetryAfterMs(input.error),
+    hardDeadlineAtMs: parseRetryDeadlineMs(input.job.idleCompactionDeadlineAt)
+  });
+  if (!retryPlan.retrying) {
+    return { status: "exhausted", errorMessage };
+  }
+
+  return createRetryRun(client, input.job, run, { errorMessage, delayMs: retryPlan.delayMs, failingSinceMs });
+}
+
+export async function scheduleTaskRunRetry(input: ScheduleTaskRunRetryInput): Promise<ScheduleTaskRunRetryResult> {
   const errorMessage = toFailureMessage(input.error);
   if (!isRetryableTaskRunErrorMessage(errorMessage)) {
     return {
@@ -212,201 +445,7 @@ export async function scheduleTaskRunRetry(input: {
     };
   }
 
-  const prepared = await withTransaction(async (client) => {
-    const runRes = await client.query<RetryableRunRow>(
-      `SELECT task_id,
-              attempt_no,
-              run_kind,
-              ended_at,
-              retry_series_started_at,
-              retry_sequence_no,
-              COALESCE((
-                SELECT max_task_run_retries
-                  FROM platform_settings
-                 WHERE id = 1
-              ), 5) AS max_task_run_retries,
-              (
-                SELECT e.created_at
-                  FROM task_events e
-                 WHERE e.task_id = task_runs.task_id
-                   AND e.type = 'context_usage'
-                   AND e.payload_json->>'source' = 'actual'
-                 ORDER BY e.created_at DESC, e.id DESC
-                 LIMIT 1
-              ) AS last_model_response_at
-         FROM task_runs
-        WHERE id = $1
-        FOR UPDATE`,
-      [input.job.runId]
-    );
-
-    if ((runRes.rowCount ?? 0) === 0) {
-      return { status: "noop", errorMessage } as const;
-    }
-
-    const run = runRes.rows[0];
-    if (run.task_id !== input.job.taskId || run.ended_at !== null) {
-      return { status: "noop", errorMessage } as const;
-    }
-
-    const taskRes = await client.query<{ status: TaskStatus; cancellation_requested: boolean; resume_after_interrupt: boolean }>(
-      `SELECT status, cancellation_requested, resume_after_interrupt
-         FROM tasks
-        WHERE id = $1
-        FOR UPDATE`,
-      [input.job.taskId]
-    );
-
-    if ((taskRes.rowCount ?? 0) === 0) {
-      await client.query(
-        `UPDATE task_runs
-            SET ended_at = now(),
-                exit_reason = 'error',
-                error_summary = $2
-          WHERE id = $1`,
-        [input.job.runId, errorMessage]
-      );
-      return { status: "noop", errorMessage } as const;
-    }
-
-    const task = taskRes.rows[0];
-    if (task.cancellation_requested || task.resume_after_interrupt) {
-      return { status: "cancelled", errorMessage } as const;
-    }
-    if (!RETRY_ELIGIBLE_TASK_STATUSES.has(task.status)) {
-      await client.query(
-        `UPDATE task_runs
-            SET ended_at = now(),
-                exit_reason = 'error',
-                error_summary = $2
-          WHERE id = $1`,
-        [input.job.runId, errorMessage]
-      );
-      return { status: "noop", errorMessage } as const;
-    }
-
-    const nowMs = Date.now();
-    const failingSinceMs = resolveFailingSinceMs(run, nowMs);
-    const retryPlan = planTaskRunRetry({
-      retrySequenceNo: run.retry_sequence_no,
-      maxRetries: run.max_task_run_retries,
-      nowMs,
-      failingSinceMs,
-      retryAfterMs: readRetryAfterMs(input.error),
-      hardDeadlineAtMs: parseRetryDeadlineMs(input.job.idleCompactionDeadlineAt)
-    });
-
-    if (!retryPlan.retrying) {
-      return { status: "exhausted", errorMessage } as const;
-    }
-
-    const nextAttemptRes = await client.query<{ attempt_no: number }>(
-      `SELECT COALESCE(MAX(attempt_no), 0) + 1 AS attempt_no
-         FROM task_runs
-        WHERE task_id = $1`,
-      [input.job.taskId]
-    );
-    const nextAttemptNo = nextAttemptRes.rows[0].attempt_no;
-    const nextRunId = randomUUID();
-    const runMode = run.run_kind ?? input.job.mode ?? "default";
-    const retrySeriesStartedAt = new Date(failingSinceMs).toISOString();
-    const nextPayload: TaskExecutionJob = {
-      ...input.job,
-      runId: nextRunId,
-      mode: runMode,
-      continueBranch: true,
-      retryDeadlineAt: new Date(failingSinceMs + TASK_RETRY_WINDOW_MS).toISOString()
-    };
-    const dispatchRes = await client.query<RetryableDispatchRow>(
-      `SELECT dispatch_class,
-              priority_actor_user_id,
-              priority_actor_is_super_admin
-         FROM task_run_dispatches
-        WHERE run_id = $1
-        FOR UPDATE`,
-      [input.job.runId]
-    );
-    const existingDispatch = dispatchRes.rows[0] ?? null;
-
-    await client.query(
-      `UPDATE task_runs
-          SET ended_at = now(),
-              exit_reason = 'retrying',
-              error_summary = $2,
-              notification_requested = false
-        WHERE id = $1`,
-      [input.job.runId, errorMessage]
-    );
-
-    await client.query(
-      `INSERT INTO task_runs (
-        id,
-        task_id,
-        attempt_no,
-        run_kind,
-        retry_series_started_at,
-        retry_sequence_no
-      )
-      VALUES ($1, $2, $3, $4, $5, $6)`,
-      [
-        nextRunId,
-        input.job.taskId,
-        nextAttemptNo,
-        runMode,
-        retrySeriesStartedAt,
-        run.retry_sequence_no + 1
-      ]
-    );
-
-    await client.query(
-      `UPDATE tasks
-          SET status = 'queued',
-              updated_at = now()
-        WHERE id = $1`,
-      [input.job.taskId]
-    );
-
-    if (existingDispatch) {
-      await client.query(
-        `UPDATE task_run_dispatches
-            SET queue_state = 'finished',
-                finished_at = now(),
-                updated_at = now()
-          WHERE run_id = $1`,
-        [input.job.runId]
-      );
-
-      await insertTaskRunDispatchWithClient(client, {
-        runId: nextRunId,
-        taskId: input.job.taskId,
-        workspaceId: input.job.workspaceId,
-        environmentId: input.job.environmentId,
-        payload: nextPayload,
-        dispatchClass: existingDispatch.dispatch_class,
-        priorityActorUserId: existingDispatch.priority_actor_user_id,
-        priorityActorIsSuperAdmin: existingDispatch.priority_actor_is_super_admin,
-        eligibleAt: retryPlan.delayMs > 0 ? new Date(Date.now() + retryPlan.delayMs) : new Date()
-      });
-    }
-
-    return {
-      status: "scheduled",
-      errorMessage,
-      delayMs: retryPlan.delayMs,
-      nextRunId,
-      nextAttemptNo,
-      retrySequenceNo: run.retry_sequence_no + 1,
-      retrySeriesStartedAt,
-      retryNotice: buildTaskRunRetryNotice({
-        attemptNo: run.attempt_no,
-        errorMessage,
-        delayMs: retryPlan.delayMs
-      }),
-      runMode,
-      schedulerManaged: existingDispatch !== null,
-      payload: nextPayload
-    } as const;
-  });
+  const prepared = await withTransaction((client) => prepareTaskRunRetry(client, input, errorMessage));
 
   if (prepared.status !== "scheduled") {
     return prepared;

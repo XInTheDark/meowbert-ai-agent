@@ -1,25 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { normalizeAgentSwarmSettings } from "@meowbert/shared/agent-swarm-config";
 import type { ApiClient } from "../../../lib/api";
 import type {
   TaskDetail,
-  TaskMessage,
   TaskParameters,
-  TaskToolOptions,
   TaskWorkflowComposerConfig,
   UserProfile
 } from "../../../lib/types";
 import { useFileUpload } from "../../../hooks/useFileUpload";
-import {
-  getTaskInputDraftForProject,
-  normalizeToolOptions,
-  readTaskInputDrafts,
-  updateTaskInputDraftForProject,
-  writeTaskInputDrafts,
-  type TaskInputDraft
-} from "../../../task/taskInputDrafts";
-import { canSelectTaskModel, getTaskMessageAgentId } from "../../../task/taskModelSelection";
-import { readLatestTaskMessageSetup, readTaskMessageSetup } from "../../../task/taskMessageSetup";
 import { buildTaskParametersFromTask } from "../../../task/taskParameters";
 import {
   buildTaskInputAttachmentPath,
@@ -29,6 +17,10 @@ import {
   readCurrentTaskConversationDraft,
   useTaskConversationDraftPersistence
 } from "./useTaskConversationDraftPersistence";
+import { useFollowUpEditState } from "./useFollowUpEditState";
+import { useProjectInputDrafts } from "./useProjectInputDrafts";
+import { useTaskSetupChanges } from "./useTaskSetupChanges";
+import { useComposerAgentSelection } from "./useComposerAgentSelection";
 
 interface AgentSummary {
   id: string;
@@ -92,30 +84,16 @@ interface UseTaskDetailComposerInput {
 
 function useTaskComposerDraftState(input: UseTaskDetailComposerInput) {
   const initialDraft = useMemo(() => readCurrentTaskConversationDraft(input.taskId), [input.taskId]);
-  const [followUp, setFollowUp] = useState("");
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
-  const [draftsByProject, setDraftsByProject] = useState<Record<string, TaskInputDraft>>(() => readTaskInputDrafts());
-  const draftDefaults = useMemo(() => ({ memorySearch: input.workspaceMemoryEnabled }), [input.workspaceMemoryEnabled]);
-  // A follow-up starts from the task's own latest message, so every device offers what the task last
-  // ran with. Changes made here last until a new message is sent.
-  const latestSetup = useMemo(() => {
-    const message = input.taskDetail?.latest_user_message;
-    if (message !== undefined) return message ? readTaskMessageSetup(message) : null;
-    return readLatestTaskMessageSetup(input.taskDetail?.messages ?? []);
-  }, [input.taskDetail?.latest_user_message, input.taskDetail?.messages]);
-  const setupKey = `${input.taskId}:${latestSetup?.messageId ?? ""}`;
-  const [changes, setChanges] = useState<{ key: string; toolOptions?: TaskToolOptions; agentId?: string | null }>({ key: setupKey });
-  const currentChanges = changes.key === setupKey ? changes : { key: setupKey };
-  const toolOptions = useMemo<TaskToolOptions>(() => {
-    const options = currentChanges.toolOptions
-      ?? latestSetup?.toolOptions
-      ?? getTaskInputDraftForProject(draftsByProject, input.taskProjectId, draftDefaults).toolOptions;
-    return {
-      ...options,
-      memorySearch: input.workspaceMemoryEnabled ? options.memorySearch : false
-    };
-  }, [currentChanges.toolOptions, draftDefaults, draftsByProject, input.taskProjectId, input.workspaceMemoryEnabled, latestSetup]);
+  const editing = useFollowUpEditState(input.taskId);
+  const drafts = useProjectInputDrafts(input.workspaceMemoryEnabled);
+  const setup = useTaskSetupChanges({
+    taskId: input.taskId,
+    taskDetail: input.taskDetail,
+    taskProjectId: input.taskProjectId,
+    workspaceMemoryEnabled: input.workspaceMemoryEnabled,
+    draftsByProject: drafts.draftsByProject,
+    draftDefaults: drafts.draftDefaults
+  });
   const taskParameters = useMemo<TaskParameters>(() => buildTaskParametersFromTask({
     taskType: input.taskDetail?.task.task_type,
     maxStepsOverride: input.taskDetail?.task.max_steps_override ?? null,
@@ -135,105 +113,43 @@ function useTaskComposerDraftState(input: UseTaskDetailComposerInput) {
     () => buildWorkflowComposerConfigFromTaskDetail(input.taskDetail),
     [input.taskDetail?.task.task_type, input.taskDetail?.workflow]
   );
-  const persistedThreadAgentId = input.taskDetail?.task.is_thread === true
-    ? input.taskDetail.task.thread_agent_id ?? null
-    : null;
-  const [selectedThreadAgentId, setSelectedThreadAgentId] = useState<string | null>(null);
-  useEffect(() => {
-    setSelectedThreadAgentId(persistedThreadAgentId);
-  }, [input.taskId, persistedThreadAgentId]);
-  const selectedAgentId = useMemo(() => {
-    if (!canSelectTaskModel(input.user)) return null;
-    if (editingMessageId) return editingAgentId;
-    if (input.availableAgents.length === 0) return null;
-    if (
-      selectedThreadAgentId
-      && input.taskDetail?.task.is_thread === true
-      && input.availableAgents.some((agent) => agent.id === selectedThreadAgentId)
-    ) {
-      return selectedThreadAgentId;
-    }
-    const isAvailable = (agentId: string | null | undefined): agentId is string =>
-      typeof agentId === "string" && input.availableAgents.some((agent) => agent.id === agentId);
-    if (currentChanges.agentId !== undefined && isAvailable(currentChanges.agentId)) return currentChanges.agentId;
-    if (isAvailable(latestSetup?.agentId)) return latestSetup.agentId;
-    const draftAgentId = getTaskInputDraftForProject(draftsByProject, input.taskProjectId).agentId;
-    if (!latestSetup && isAvailable(draftAgentId)) return draftAgentId;
-    if (input.defaultAgentId && input.availableAgents.some((agent) => agent.id === input.defaultAgentId)) return input.defaultAgentId;
-    return input.availableAgents[0]?.id ?? null;
-  }, [
-    currentChanges.agentId,
-    draftsByProject,
-    editingAgentId,
-    editingMessageId,
-    input.availableAgents,
-    input.defaultAgentId,
-    input.taskDetail?.task.is_thread,
-    input.taskProjectId,
-    input.user,
-    latestSetup,
-    selectedThreadAgentId
-  ]);
+  const agents = useComposerAgentSelection({
+    taskId: input.taskId,
+    taskDetail: input.taskDetail,
+    taskProjectId: input.taskProjectId,
+    user: input.user,
+    availableAgents: input.availableAgents,
+    defaultAgentId: input.defaultAgentId,
+    editingMessageId: editing.editingMessageId,
+    editingAgentId: editing.editingAgentId,
+    setEditingAgentId: editing.setEditingAgentId,
+    latestSetup: setup.latestSetup,
+    changedAgentId: setup.changedAgentId,
+    changeAgent: setup.changeAgent,
+    draftsByProject: drafts.draftsByProject,
+    setDraftsByProject: drafts.setDraftsByProject,
+    draftDefaults: drafts.draftDefaults
+  });
 
-  const selectedMasterTaskAgentId = useMemo(() => {
-    if (input.taskDetail?.task.is_project_master !== true || !canSelectTaskModel(input.user)) return null;
-    const draftId = getTaskInputDraftForProject(draftsByProject, input.taskProjectId).masterTaskAgentId;
-    return draftId && input.availableAgents.some((agent) => agent.id === draftId) ? draftId : null;
-  }, [draftsByProject, input.availableAgents, input.taskDetail?.task.is_project_master, input.taskProjectId, input.user]);
-
-  const handleMasterTaskAgentChange = useCallback((agentId: string | null) => {
-    setDraftsByProject((current) => updateTaskInputDraftForProject(current, input.taskProjectId, (draft) => ({
-      ...draft,
-      masterTaskAgentId: agentId
-    }), draftDefaults));
-  }, [draftDefaults, input.taskProjectId]);
-
-  const handleToolOptionsChange = useCallback((next: TaskToolOptions) => {
-    setChanges((current) => ({
-      ...(current.key === setupKey ? current : { key: setupKey }),
-      toolOptions: normalizeToolOptions(next, draftDefaults)
-    }));
-  }, [draftDefaults, setupKey]);
-
-  const handleAgentChange = useCallback((agentId: string | null) => {
-    if (editingMessageId) {
-      setEditingAgentId(agentId);
-      return;
-    }
-    if (input.taskDetail?.task.is_thread === true) {
-      setSelectedThreadAgentId(agentId);
-      return;
-    }
-
-    setChanges((current) => ({ ...(current.key === setupKey ? current : { key: setupKey }), agentId }));
-  }, [editingMessageId, input.taskDetail?.task.is_thread, setupKey]);
-
-  const beginEditMessage = useCallback((message: TaskMessage) => {
-    setEditingAgentId(getTaskMessageAgentId(message));
-    setEditingMessageId(message.id);
-  }, []);
-
-  useEffect(() => writeTaskInputDrafts(draftsByProject), [draftsByProject]);
-  useEffect(() => setEditingMessageId(null), [input.taskId]);
   return {
     initialDraft,
-    followUp,
-    setFollowUp,
-    editingMessageId,
-    setEditingMessageId,
-    beginEditMessage,
-    draftsByProject,
-    setDraftsByProject,
-    draftDefaults,
-    toolOptions,
-    latestSetup,
+    followUp: editing.followUp,
+    setFollowUp: editing.setFollowUp,
+    editingMessageId: editing.editingMessageId,
+    setEditingMessageId: editing.setEditingMessageId,
+    beginEditMessage: editing.beginEditMessage,
+    draftsByProject: drafts.draftsByProject,
+    setDraftsByProject: drafts.setDraftsByProject,
+    draftDefaults: drafts.draftDefaults,
+    toolOptions: setup.toolOptions,
+    latestSetup: setup.latestSetup,
     taskParameters,
     workflowConfig,
-    selectedAgentId,
-    selectedMasterTaskAgentId,
-    handleToolOptionsChange,
-    handleAgentChange,
-    handleMasterTaskAgentChange
+    selectedAgentId: agents.selectedAgentId,
+    selectedMasterTaskAgentId: agents.selectedMasterTaskAgentId,
+    handleToolOptionsChange: setup.handleToolOptionsChange,
+    handleAgentChange: agents.handleAgentChange,
+    handleMasterTaskAgentChange: agents.handleMasterTaskAgentChange
   };
 }
 

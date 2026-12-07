@@ -327,7 +327,7 @@ export async function listTaskThreads(input: {
   return threadsRes.rows;
 }
 
-export async function createThreadTask(input: {
+export interface CreateThreadTaskInput {
   taskId?: string;
   parentTaskId: string;
   parentMessageId: string;
@@ -343,7 +343,218 @@ export async function createThreadTask(input: {
   includeFullHistory?: boolean;
   readOnly?: boolean;
   executionTarget?: TaskExecutionTarget;
-}): Promise<{
+}
+
+/** What a thread task is created from, once the request is normalized. */
+interface ThreadTaskPlan {
+  request: CreateThreadTaskInput;
+  taskId: string;
+  lineageMessageIds: string[];
+  selectedText: string | null;
+  selectedTextLocation: string | null;
+  initialMessageText: string;
+}
+
+interface PreparedThreadTask {
+  taskId: string;
+  messageId: string;
+  activeLeafMessageId: string;
+  workspaceId: string;
+  environmentId: string;
+}
+
+async function assertThreadAnchorMessage(client: PoolClient, parentTaskId: string, parentMessageId: string): Promise<void> {
+  const anchorMessageRes = await client.query<{ role: string }>(
+    `SELECT role
+       FROM task_messages
+      WHERE task_id = $1
+        AND id = $2`,
+    [parentTaskId, parentMessageId]
+  );
+
+  if ((anchorMessageRes.rowCount ?? 0) === 0) {
+    throw new Error("Message not found");
+  }
+  if (anchorMessageRes.rows[0].role !== "assistant") {
+    throw new Error("Threads can only start from assistant messages");
+  }
+}
+
+/** The thread runs as a queued subtask of the parent, under the parent's root path and canvas unless the request picks another. */
+async function insertThreadTaskRow(
+  client: PoolClient,
+  plan: ThreadTaskPlan,
+  parentTask: ParentTaskRow,
+  executionOptions: ReturnType<typeof resolveThreadExecutionOptions>
+): Promise<void> {
+  const { request } = plan;
+  await client.query(
+    `INSERT INTO tasks (
+      id,
+      workspace_id,
+      environment_id,
+      title,
+      status,
+      source,
+      initiator_user_id,
+      default_timezone,
+      parent_task_id,
+      subtask_depth,
+      task_root_path,
+      interactive_canvas_id,
+      interactive_canvas_intent,
+      read_only,
+      network_disabled,
+      execution_target
+    )
+    VALUES ($1, $2, $3, NULL, 'queued', 'web', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)`,
+    [
+      plan.taskId,
+      parentTask.workspace_id,
+      parentTask.environment_id,
+      request.userId,
+      parentTask.default_timezone,
+      request.parentTaskId,
+      parentTask.subtask_depth + 1,
+      buildThreadRootPath(parentTask.task_root_path, plan.taskId),
+      request.interactiveCanvasId ?? parentTask.interactive_canvas_id,
+      request.interactiveCanvasIntent ?? (request.interactiveCanvasId ? "update" : parentTask.interactive_canvas_intent),
+      executionOptions.readOnly,
+      executionOptions.networkDisabled,
+      JSON.stringify(executionOptions.executionTarget)
+    ]
+  );
+}
+
+async function insertThreadRecord(client: PoolClient, plan: ThreadTaskPlan): Promise<void> {
+  const { request } = plan;
+  await client.query(
+    `INSERT INTO task_threads (
+      task_id,
+      parent_task_id,
+      parent_message_id,
+      selected_text,
+      selected_text_location,
+      agent_id,
+      created_by_user_id
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      plan.taskId,
+      request.parentTaskId,
+      request.parentMessageId,
+      plan.selectedText,
+      plan.selectedTextLocation,
+      request.agent?.id ?? null,
+      request.userId
+    ]
+  );
+}
+
+/**
+ * Copies the parent's conversation up to the anchor into the thread. Unless the full history was asked for,
+ * a context message outlining the parent follows the copy. Returns the message the user's first message replies to.
+ */
+async function cloneThreadHistory(
+  client: PoolClient,
+  plan: ThreadTaskPlan,
+  sourceMessages: SourceMessageRow[],
+  createdAtBase: number
+): Promise<{ parentMessageId: string; clonedCount: number }> {
+  const { request } = plan;
+  const idMap = await cloneLineageMessages(client, {
+    sourceTaskId: request.parentTaskId,
+    taskId: plan.taskId,
+    sourceMessages,
+    createdAtBase
+  });
+  const clonedAnchorMessageId = idMap.get(request.parentMessageId);
+  if (!clonedAnchorMessageId) {
+    throw new Error("Failed to clone thread anchor message");
+  }
+  if (request.includeFullHistory) {
+    return { parentMessageId: clonedAnchorMessageId, clonedCount: sourceMessages.length };
+  }
+
+  const contextMessageId = await insertThreadContextMessage(client, {
+    taskId: plan.taskId,
+    parentMessageId: clonedAnchorMessageId,
+    content: buildThreadContextMessageContent(
+      await loadParentOutline(client, request.parentTaskId, request.parentMessageId, idMap)
+    ),
+    createdAt: new Date(createdAtBase + sourceMessages.length).toISOString()
+  });
+  return { parentMessageId: contextMessageId, clonedCount: sourceMessages.length };
+}
+
+async function insertThreadUserMessage(client: PoolClient, plan: ThreadTaskPlan, parentMessageId: string, createdAt: string): Promise<string> {
+  const { request } = plan;
+  const insertedMessage = await client.query<{ id: string }>(
+    `INSERT INTO task_messages (
+      task_id,
+      role,
+      content_json,
+      message_metadata_json,
+      author_user_id,
+      parent_message_id,
+      created_at
+    )
+    VALUES ($1, 'user', $2::jsonb, $3::jsonb, $4, $5, $6)
+    RETURNING id`,
+    [
+      plan.taskId,
+      JSON.stringify(
+        buildUserMessageContent({
+          message: plan.initialMessageText,
+          attachments: request.attachments,
+          tools: request.tools,
+          agent: request.agent
+        })
+      ),
+      JSON.stringify(createTaskMessageMetadata(createdAt)),
+      request.userId,
+      parentMessageId,
+      createdAt
+    ]
+  );
+  return insertedMessage.rows[0].id;
+}
+
+/** Creates the thread task, its copied history and the user's first message, and points the user's branch at it. */
+async function prepareThreadTask(client: PoolClient, plan: ThreadTaskPlan): Promise<PreparedThreadTask> {
+  const { request } = plan;
+  await assertThreadAnchorMessage(client, request.parentTaskId, request.parentMessageId);
+  const parentTask = await loadParentTaskOrThrow(client, request.parentTaskId);
+  const executionOptions = resolveThreadExecutionOptions(parentTask, request.readOnly, request.executionTarget);
+  const lineageMessages = await loadOrderedSourceMessages(client, request.parentTaskId, plan.lineageMessageIds);
+  const sourceMessages = request.includeFullHistory
+    ? lineageMessages
+    : selectConversationOnlyMessages(lineageMessages, request.parentMessageId);
+  const createdAtBase = Date.now();
+
+  await insertThreadTaskRow(client, plan, parentTask, executionOptions);
+  await insertThreadRecord(client, plan);
+  const history = await cloneThreadHistory(client, plan, sourceMessages, createdAtBase);
+  const userMessageCreatedAt = new Date(createdAtBase + history.clonedCount + 1).toISOString();
+  const messageId = await insertThreadUserMessage(client, plan, history.parentMessageId, userMessageCreatedAt);
+
+  await setTaskBranchSelection({
+    taskId: plan.taskId,
+    userId: request.userId,
+    activeLeafMessageId: messageId,
+    client
+  });
+
+  return {
+    taskId: plan.taskId,
+    messageId,
+    activeLeafMessageId: messageId,
+    workspaceId: parentTask.workspace_id,
+    environmentId: parentTask.environment_id
+  };
+}
+
+export async function createThreadTask(input: CreateThreadTaskInput): Promise<{
   taskId: string;
   messageId: string;
   activeLeafMessageId: string;
@@ -355,162 +566,17 @@ export async function createThreadTask(input: {
     throw new Error("Message not found");
   }
 
-  const taskId = input.taskId ?? randomUUID();
   const selectedText = normalizeSelectedText(input.selectedText);
   const selectedTextLocation = normalizeSelectedText(input.selectedTextLocation);
-  const initialMessageText = buildThreadInitialMessageText(input.message, selectedText, selectedTextLocation);
-
-  const prepared = await withTransaction(async (client) => {
-    const anchorMessageRes = await client.query<{ role: string }>(
-      `SELECT role
-         FROM task_messages
-        WHERE task_id = $1
-          AND id = $2`,
-      [input.parentTaskId, input.parentMessageId]
-    );
-
-    if ((anchorMessageRes.rowCount ?? 0) === 0) {
-      throw new Error("Message not found");
-    }
-    if (anchorMessageRes.rows[0].role !== "assistant") {
-      throw new Error("Threads can only start from assistant messages");
-    }
-
-    const parentTask = await loadParentTaskOrThrow(client, input.parentTaskId);
-    const executionOptions = resolveThreadExecutionOptions(parentTask, input.readOnly, input.executionTarget);
-    const lineageMessages = await loadOrderedSourceMessages(client, input.parentTaskId, lineageMessageIds);
-    const sourceMessages = input.includeFullHistory
-      ? lineageMessages
-      : selectConversationOnlyMessages(lineageMessages, input.parentMessageId);
-    const createdAtBase = Date.now();
-    const taskRootPath = buildThreadRootPath(parentTask.task_root_path, taskId);
-
-    await client.query(
-      `INSERT INTO tasks (
-        id,
-        workspace_id,
-        environment_id,
-        title,
-        status,
-        source,
-        initiator_user_id,
-        default_timezone,
-        parent_task_id,
-        subtask_depth,
-        task_root_path,
-        interactive_canvas_id,
-        interactive_canvas_intent,
-        read_only,
-        network_disabled,
-        execution_target
-      )
-      VALUES ($1, $2, $3, NULL, 'queued', 'web', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)`,
-      [
-        taskId,
-        parentTask.workspace_id,
-        parentTask.environment_id,
-        input.userId,
-        parentTask.default_timezone,
-        input.parentTaskId,
-        parentTask.subtask_depth + 1,
-        taskRootPath,
-        input.interactiveCanvasId ?? parentTask.interactive_canvas_id,
-        input.interactiveCanvasIntent ?? (input.interactiveCanvasId ? "update" : parentTask.interactive_canvas_intent),
-        executionOptions.readOnly,
-        executionOptions.networkDisabled,
-        JSON.stringify(executionOptions.executionTarget)
-      ]
-    );
-
-    await client.query(
-      `INSERT INTO task_threads (
-        task_id,
-        parent_task_id,
-        parent_message_id,
-        selected_text,
-        selected_text_location,
-        agent_id,
-        created_by_user_id
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        taskId,
-        input.parentTaskId,
-        input.parentMessageId,
-        selectedText,
-        selectedTextLocation,
-        input.agent?.id ?? null,
-        input.userId
-      ]
-    );
-
-    const idMap = await cloneLineageMessages(client, {
-      sourceTaskId: input.parentTaskId,
-      taskId,
-      sourceMessages,
-      createdAtBase
-    });
-    const clonedAnchorMessageId = idMap.get(input.parentMessageId);
-    if (!clonedAnchorMessageId) {
-      throw new Error("Failed to clone thread anchor message");
-    }
-    const userMessageParentId = input.includeFullHistory
-      ? clonedAnchorMessageId
-      : await insertThreadContextMessage(client, {
-        taskId,
-        parentMessageId: clonedAnchorMessageId,
-        content: buildThreadContextMessageContent(
-          await loadParentOutline(client, input.parentTaskId, input.parentMessageId, idMap)
-        ),
-        createdAt: new Date(createdAtBase + sourceMessages.length).toISOString()
-      });
-    const userMessageCreatedAt = new Date(createdAtBase + sourceMessages.length + 1).toISOString();
-
-    const insertedMessage = await client.query<{ id: string }>(
-      `INSERT INTO task_messages (
-        task_id,
-        role,
-        content_json,
-        message_metadata_json,
-        author_user_id,
-        parent_message_id,
-        created_at
-      )
-      VALUES ($1, 'user', $2::jsonb, $3::jsonb, $4, $5, $6)
-      RETURNING id`,
-      [
-        taskId,
-        JSON.stringify(
-          buildUserMessageContent({
-            message: initialMessageText,
-            attachments: input.attachments,
-            tools: input.tools,
-            agent: input.agent
-          })
-        ),
-        JSON.stringify(createTaskMessageMetadata(userMessageCreatedAt)),
-        input.userId,
-        userMessageParentId,
-        userMessageCreatedAt
-      ]
-    );
-    const messageId = insertedMessage.rows[0].id;
-
-    await setTaskBranchSelection({
-      taskId,
-      userId: input.userId,
-      activeLeafMessageId: messageId,
-      client
-    });
-
-    return {
-      taskId,
-      messageId,
-      activeLeafMessageId: messageId,
-      workspaceId: parentTask.workspace_id,
-      environmentId: parentTask.environment_id
-    };
-  });
+  const plan: ThreadTaskPlan = {
+    request: input,
+    taskId: input.taskId ?? randomUUID(),
+    lineageMessageIds,
+    selectedText,
+    selectedTextLocation,
+    initialMessageText: buildThreadInitialMessageText(input.message, selectedText, selectedTextLocation)
+  };
+  const prepared = await withTransaction((client) => prepareThreadTask(client, plan));
 
   const run = await enqueueRun({
     taskId: prepared.taskId,

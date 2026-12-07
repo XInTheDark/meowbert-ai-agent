@@ -1,28 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { buildEventWindowKey } from "../../../task/taskDetailWindowing";
 import type { LiveEvent, LiveToolCall } from "../../../lib/types";
+import { useLatestValueRef } from "../../../hooks/useLatestValueRef";
+import type { TaskEventCursor } from "./taskDetailEventSync";
 import type { TaskDetailEventsState, UseTaskDetailEventsOptions } from "./taskDetailEventTypes";
 
-export function useTaskDetailEventState(options: UseTaskDetailEventsOptions): TaskDetailEventsState {
+/** The loaded window of task events, live events waiting to join it, and the paging and catch-up guards. */
+function useEventWindowState() {
   const [events, setEvents] = useState<LiveEvent[]>([]);
   const [eventsHasOlder, setEventsHasOlder] = useState(false);
   const [eventsHasNewer, setEventsHasNewer] = useState(false);
   const [pendingLiveEvents, setPendingLiveEvents] = useState<LiveEvent[]>([]);
   const [isEventsBootstrapping, setIsEventsBootstrapping] = useState(false);
   const [isEventsPageLoading, setIsEventsPageLoading] = useState(false);
-  const [liveToolCalls, setLiveToolCalls] = useState<LiveToolCall[]>([]);
-  const [interruptingLiveToolCallIds, setInterruptingLiveToolCallIds] = useState<string[]>([]);
-  const [isThinking, setIsThinking] = useState(false);
-  const eventsFeedRef = useRef<HTMLDivElement>(null);
-  const eventsNearBottomRef = useRef(true);
-  const eventsRef = useRef<LiveEvent[]>([]);
-  const pendingLiveEventsRef = useRef<LiveEvent[]>([]);
-  const activeTabRef = useRef(options.activeTab);
-  const pendingEventsBottomAlignRef = useRef(false);
-  const pendingEventsPrependRef = useRef<{ scrollTop: number; scrollHeight: number } | null>(null);
+  const eventsRef = useLatestValueRef(events);
+  const pendingLiveEventsRef = useLatestValueRef(pendingLiveEvents);
   const eventsPaginationInFlightRef = useRef(false);
-  const activeTaskIdRef = useRef(options.taskId);
-  const lastSeenEventCursorRef = useRef<{ createdAt: string; id: string } | null>(null);
+  const lastSeenEventCursorRef = useRef<TaskEventCursor | null>(null);
   const eventsCatchUpInFlightRef = useRef(false);
 
   const notificationEvents = useMemo(
@@ -30,22 +24,6 @@ export function useTaskDetailEventState(options: UseTaskDetailEventsOptions): Ta
     [events]
   );
   const eventsWindowKey = useMemo(() => buildEventWindowKey(events), [events]);
-
-  useEffect(() => {
-    eventsRef.current = events;
-  }, [events]);
-
-  useEffect(() => {
-    pendingLiveEventsRef.current = pendingLiveEvents;
-  }, [pendingLiveEvents]);
-
-  useEffect(() => {
-    activeTabRef.current = options.activeTab;
-  }, [options.activeTab]);
-
-  useEffect(() => {
-    activeTaskIdRef.current = options.taskId;
-  }, [options.taskId]);
 
   return {
     events,
@@ -60,24 +38,39 @@ export function useTaskDetailEventState(options: UseTaskDetailEventsOptions): Ta
     setIsEventsBootstrapping,
     isEventsPageLoading,
     setIsEventsPageLoading,
-    liveToolCalls,
-    setLiveToolCalls,
-    interruptingLiveToolCallIds,
-    setInterruptingLiveToolCallIds,
-    isThinking,
-    setIsThinking,
     notificationEvents,
     eventsWindowKey,
-    eventsFeedRef,
-    eventsNearBottomRef,
     eventsRef,
     pendingLiveEventsRef,
-    activeTabRef,
-    pendingEventsBottomAlignRef,
-    pendingEventsPrependRef,
     eventsPaginationInFlightRef,
-    activeTaskIdRef,
     lastSeenEventCursorRef,
     eventsCatchUpInFlightRef
   };
+}
+
+/** Tool calls running right now, the ones being interrupted, and whether the model is thinking. */
+function useLiveActivityState() {
+  const [liveToolCalls, setLiveToolCalls] = useState<LiveToolCall[]>([]);
+  const [interruptingLiveToolCallIds, setInterruptingLiveToolCallIds] = useState<string[]>([]);
+  const [isThinking, setIsThinking] = useState(false);
+  return { liveToolCalls, setLiveToolCalls, interruptingLiveToolCallIds, setInterruptingLiveToolCallIds, isThinking, setIsThinking };
+}
+
+/** The events feed element and the scroll position work queued for its next layout. */
+function useEventFeedScrollRefs() {
+  const eventsFeedRef = useRef<HTMLDivElement>(null);
+  const eventsNearBottomRef = useRef(true);
+  const pendingEventsBottomAlignRef = useRef(false);
+  const pendingEventsPrependRef = useRef<{ scrollTop: number; scrollHeight: number } | null>(null);
+  return { eventsFeedRef, eventsNearBottomRef, pendingEventsBottomAlignRef, pendingEventsPrependRef };
+}
+
+export function useTaskDetailEventState(options: UseTaskDetailEventsOptions): TaskDetailEventsState {
+  const eventWindow = useEventWindowState();
+  const liveActivity = useLiveActivityState();
+  const feedScroll = useEventFeedScrollRefs();
+  const activeTabRef = useLatestValueRef(options.activeTab);
+  const activeTaskIdRef = useLatestValueRef(options.taskId);
+
+  return { ...eventWindow, ...liveActivity, ...feedScroll, activeTabRef, activeTaskIdRef };
 }

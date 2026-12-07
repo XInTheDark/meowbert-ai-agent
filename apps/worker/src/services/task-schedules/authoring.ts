@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createTaskMessageMetadata } from "@meowbert/shared";
 import type { TaskExecutionJob } from "@meowbert/shared";
+import type { TaskRunToolOptions } from "@meowbert/shared";
 import { query, withTransaction } from "../../lib/db.js";
 import { insertTaskRunDispatchWithClient } from "../tasks/task-run-dispatch.js";
 import {
@@ -51,6 +52,178 @@ async function registerMasterListenerInTx(
   );
 }
 
+/** What createRecurringTaskFromTool decided before writing anything. */
+interface RecurringTaskPlan {
+  input: CreateRecurringTaskInput;
+  taskId: string;
+  runId: string;
+  mode: "scheduled" | "infinite";
+  repeat: string | null;
+  timezone: string;
+  nextRunAt: Date | null;
+  enabledTools: TaskRunToolOptions;
+}
+
+/** The new task inherits its accountable user (unless given) and execution target from the task that scheduled it. */
+async function loadParentTaskOrigin(client: PoolClient, plan: RecurringTaskPlan) {
+  const parentTaskRes = await client.query<{ initiator_user_id: string | null; execution_target?: TaskExecutionTarget }>(
+    `SELECT initiator_user_id, execution_target
+       FROM tasks
+      WHERE id = $1`,
+    [plan.input.parentTaskId]
+  );
+  const executionTarget = parentTaskRes.rows[0]?.execution_target;
+  if (executionTarget?.kind === "local" && plan.enabledTools?.subtasks) {
+    throw new Error("Subagents are unavailable for local tasks.");
+  }
+  return {
+    initiatorUserId: plan.input.initiatorUserId ?? parentTaskRes.rows[0]?.initiator_user_id ?? null,
+    executionTarget
+  };
+}
+
+type ParentTaskOrigin = Awaited<ReturnType<typeof loadParentTaskOrigin>>;
+
+async function insertRecurringTask(client: PoolClient, plan: RecurringTaskPlan, origin: ParentTaskOrigin): Promise<void> {
+  const { input, mode, taskId } = plan;
+  await client.query(
+    `INSERT INTO tasks (
+      id,
+      workspace_id,
+      environment_id,
+      title,
+      status,
+      source,
+      initiator_user_id,
+      connector_context_id,
+      default_timezone,
+      task_root_path, execution_target
+    )
+    VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10::jsonb)`,
+    [
+      taskId,
+      input.workspaceId,
+      input.environmentId,
+      input.title ?? (mode === "scheduled" ? "Scheduled Task" : "Infinite Task"),
+      input.source,
+      origin.initiatorUserId,
+      input.connectorContextId,
+      plan.timezone,
+      `.meowbert/task-runs/${taskId}`,
+      JSON.stringify(origin.executionTarget ?? { kind: "cloud" })
+    ]
+  );
+}
+
+/** The task's prompt, carrying the tools, agent and model route each run starts with. */
+async function insertRecurringTaskMessage(client: PoolClient, plan: RecurringTaskPlan, initiatorUserId: string | null): Promise<void> {
+  const { input } = plan;
+  const messagePayload: Record<string, unknown> = {
+    text: input.message
+  };
+  const messageToolsPayload = toMessageToolPayload(plan.enabledTools);
+  if (messageToolsPayload) {
+    messagePayload.tools = messageToolsPayload;
+  }
+  if (input.agent) {
+    messagePayload.agent = input.agent;
+  }
+  if (input.modelRoute) {
+    messagePayload.modelRoute = input.modelRoute;
+  }
+  const createdAt = new Date().toISOString();
+
+  await client.query(
+    `INSERT INTO task_messages (
+      task_id,
+      role,
+      content_json,
+      message_metadata_json,
+      author_user_id,
+      created_at
+    )
+    VALUES ($1, 'user', $2::jsonb, $3::jsonb, $4, $5)`,
+    [
+      plan.taskId,
+      JSON.stringify(messagePayload),
+      JSON.stringify(createTaskMessageMetadata(createdAt)),
+      initiatorUserId,
+      createdAt
+    ]
+  );
+}
+
+async function insertRecurringSchedule(client: PoolClient, plan: RecurringTaskPlan): Promise<void> {
+  await client.query(
+    `INSERT INTO task_schedules (
+      task_id,
+      mode,
+      schedule_state,
+      repeat_cron,
+      timezone,
+      next_run_at,
+      pending_run,
+      enabled_tools_json,
+      created_from_task_id,
+      run_timeout_seconds,
+      run_deadline_at
+    )
+    VALUES ($1, $2, 'active', $3, $4, $5, false, $6::jsonb, $7, NULL, NULL)`,
+    [
+      plan.taskId,
+      plan.mode,
+      plan.repeat,
+      plan.timezone,
+      plan.nextRunAt ? plan.nextRunAt.toISOString() : null,
+      JSON.stringify(plan.enabledTools ?? {}),
+      plan.input.parentTaskId
+    ]
+  );
+}
+
+/** Creates the first run and hands it to the background scheduler. */
+async function queueFirstRecurringRun(client: PoolClient, plan: RecurringTaskPlan, origin: ParentTaskOrigin): Promise<void> {
+  const { input, runId, taskId } = plan;
+  await client.query(
+    `INSERT INTO task_runs (id, task_id, attempt_no, run_kind)
+     VALUES ($1, $2, 1, $3)`,
+    [runId, taskId, recurringRunMode(plan.mode)]
+  );
+
+  await insertTaskRunDispatchWithClient(client, {
+    runId,
+    taskId,
+    workspaceId: input.workspaceId,
+    environmentId: input.environmentId,
+    payload: {
+      taskId,
+      runId,
+      workspaceId: input.workspaceId,
+      environmentId: input.environmentId,
+      triggerSource: input.source,
+      mode: recurringRunMode(plan.mode),
+      toolOptionsOverride: plan.enabledTools,
+      ...(origin.executionTarget ? { executionTarget: origin.executionTarget } : {})
+    },
+    dispatchCategory: "background",
+    priorityActorUserId: origin.initiatorUserId
+  });
+}
+
+async function createRecurringTaskInTx(client: PoolClient, plan: RecurringTaskPlan): Promise<void> {
+  const origin = await loadParentTaskOrigin(client, plan);
+  await insertRecurringTask(client, plan, origin);
+  await registerMasterListenerInTx(client, {
+    taskId: plan.taskId,
+    parentTaskId: plan.input.parentTaskId,
+    reportToMasterTaskId: plan.input.reportToMasterTaskId,
+    requestedByUserId: origin.initiatorUserId
+  });
+  await insertRecurringTaskMessage(client, plan, origin.initiatorUserId);
+  await insertRecurringSchedule(client, plan);
+  await queueFirstRecurringRun(client, plan, origin);
+}
+
 export async function createRecurringTaskFromTool(input: CreateRecurringTaskInput): Promise<{
   taskId: string;
   runId: string;
@@ -79,143 +252,12 @@ export async function createRecurringTaskFromTool(input: CreateRecurringTaskInpu
   const taskId = input.taskId ?? randomUUID();
   const runId = randomUUID();
   const enabledTools = buildToolOptionsFromCurrent(input);
-  const messageToolsPayload = toMessageToolPayload(enabledTools);
 
   const nextRunAt = mode === "scheduled" && repeat
     ? computeNextCronRunAt(repeat, timezone, new Date())
     : null;
 
-  await withTransaction(async (client) => {
-    const parentTaskRes = await client.query<{ initiator_user_id: string | null; execution_target?: TaskExecutionTarget }>(
-      `SELECT initiator_user_id, execution_target
-         FROM tasks
-        WHERE id = $1`,
-      [input.parentTaskId]
-    );
-    const initiatorUserId = input.initiatorUserId ?? parentTaskRes.rows[0]?.initiator_user_id ?? null;
-    if (parentTaskRes.rows[0]?.execution_target?.kind === "local" && enabledTools?.subtasks) {
-      throw new Error("Subagents are unavailable for local tasks.");
-    }
-
-    await client.query(
-      `INSERT INTO tasks (
-        id,
-        workspace_id,
-        environment_id,
-        title,
-        status,
-        source,
-        initiator_user_id,
-        connector_context_id,
-        default_timezone,
-        task_root_path, execution_target
-      )
-      VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10::jsonb)`,
-      [
-        taskId,
-        input.workspaceId,
-        input.environmentId,
-        input.title ?? (mode === "scheduled" ? "Scheduled Task" : "Infinite Task"),
-        input.source,
-        initiatorUserId,
-        input.connectorContextId,
-        timezone,
-        `.meowbert/task-runs/${taskId}`,
-        JSON.stringify(parentTaskRes.rows[0]?.execution_target ?? { kind: "cloud" })
-      ]
-    );
-
-    await registerMasterListenerInTx(client, {
-      taskId,
-      parentTaskId: input.parentTaskId,
-      reportToMasterTaskId: input.reportToMasterTaskId,
-      requestedByUserId: initiatorUserId
-    });
-
-    const messagePayload: Record<string, unknown> = {
-      text: input.message
-    };
-    if (messageToolsPayload) {
-      messagePayload.tools = messageToolsPayload;
-    }
-    if (input.agent) {
-      messagePayload.agent = input.agent;
-    }
-    if (input.modelRoute) {
-      messagePayload.modelRoute = input.modelRoute;
-    }
-    const createdAt = new Date().toISOString();
-
-    await client.query(
-      `INSERT INTO task_messages (
-        task_id,
-        role,
-        content_json,
-        message_metadata_json,
-        author_user_id,
-        created_at
-      )
-      VALUES ($1, 'user', $2::jsonb, $3::jsonb, $4, $5)`,
-      [
-        taskId,
-        JSON.stringify(messagePayload),
-        JSON.stringify(createTaskMessageMetadata(createdAt)),
-        initiatorUserId,
-        createdAt
-      ]
-    );
-
-    await client.query(
-      `INSERT INTO task_schedules (
-        task_id,
-        mode,
-        schedule_state,
-        repeat_cron,
-        timezone,
-        next_run_at,
-        pending_run,
-        enabled_tools_json,
-        created_from_task_id,
-        run_timeout_seconds,
-        run_deadline_at
-      )
-      VALUES ($1, $2, 'active', $3, $4, $5, false, $6::jsonb, $7, NULL, NULL)`,
-      [
-        taskId,
-        mode,
-        repeat,
-        timezone,
-        nextRunAt ? nextRunAt.toISOString() : null,
-        JSON.stringify(enabledTools ?? {}),
-        input.parentTaskId
-      ]
-    );
-
-    await client.query(
-      `INSERT INTO task_runs (id, task_id, attempt_no, run_kind)
-       VALUES ($1, $2, 1, $3)`,
-      [runId, taskId, recurringRunMode(mode)]
-    );
-
-    await insertTaskRunDispatchWithClient(client, {
-      runId,
-      taskId,
-      workspaceId: input.workspaceId,
-      environmentId: input.environmentId,
-      payload: {
-        taskId,
-        runId,
-        workspaceId: input.workspaceId,
-        environmentId: input.environmentId,
-        triggerSource: input.source,
-        mode: recurringRunMode(mode),
-        toolOptionsOverride: enabledTools,
-        ...(parentTaskRes.rows[0]?.execution_target ? { executionTarget: parentTaskRes.rows[0].execution_target } : {})
-      },
-      dispatchCategory: "background",
-      priorityActorUserId: initiatorUserId
-    });
-  });
+  await withTransaction((client) => createRecurringTaskInTx(client, { input, taskId, runId, mode, repeat, timezone, nextRunAt, enabledTools }));
 
   return {
     taskId,

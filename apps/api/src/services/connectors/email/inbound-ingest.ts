@@ -164,36 +164,45 @@ export function normalizeEmailThreadSubjectKey(subject: string): string {
   return normalized.slice(0, 200);
 }
 
-export async function processInboundEmailForWorkspace(input: {
+interface InboundEmailInput {
   connector: WorkspaceEmailConnector;
   inbound: BrevoInboundMessage;
   recipientAddress: string;
   brevoApiKey: string;
   debugLog?: EmailInboundDebugLogFn;
-}): Promise<EmailIngressResult> {
-  const emitDebug = async (entry: Parameters<EmailInboundDebugLogFn>[0]): Promise<void> => {
-    if (!input.debugLog) {
+}
+
+type EmitInboundDebug = (entry: Parameters<EmailInboundDebugLogFn>[0]) => Promise<void>;
+
+function createDebugEmitter(debugLog: EmailInboundDebugLogFn | undefined): EmitInboundDebug {
+  return async (entry) => {
+    if (!debugLog) {
       return;
     }
-    await input.debugLog(entry);
+    await debugLog(entry);
   };
-  if (!input.connector.updatedByUserId) {
-    await emitDebug({
-      eventType: "billing_user_missing",
-      level: "error",
-      message: "Workspace email connector is missing its accountable user; inbound message was skipped.",
-      details: {
-        workspaceId: input.connector.workspaceId,
-        bindingId: input.connector.bindingId,
-        messageId: input.inbound.messageId
-      }
-    });
-    return {
-      processed: false,
-      reason: "Workspace email connector is missing its accountable user."
-    };
-  }
+}
 
+/** Usage is billed to the connector's accountable user, so a connector without one cannot take messages. */
+async function skipForMissingAccountableUser(input: InboundEmailInput, emitDebug: EmitInboundDebug): Promise<EmailIngressResult> {
+  await emitDebug({
+    eventType: "billing_user_missing",
+    level: "error",
+    message: "Workspace email connector is missing its accountable user; inbound message was skipped.",
+    details: {
+      workspaceId: input.connector.workspaceId,
+      bindingId: input.connector.bindingId,
+      messageId: input.inbound.messageId
+    }
+  });
+  return {
+    processed: false,
+    reason: "Workspace email connector is missing its accountable user."
+  };
+}
+
+/** One connector thread per sender and normalized subject. */
+async function resolveInboundThread(input: InboundEmailInput, emitDebug: EmitInboundDebug): Promise<string> {
   const thread = await getOrCreateConnectorThread({
     bindingId: input.connector.bindingId,
     workspaceId: input.connector.workspaceId,
@@ -209,23 +218,111 @@ export async function processInboundEmailForWorkspace(input: {
       externalThreadId: normalizeEmailThreadSubjectKey(input.inbound.subject),
     }
   });
+  return thread.id;
+}
 
+async function isDuplicateInbound(input: InboundEmailInput, threadId: string, emitDebug: EmitInboundDebug): Promise<boolean> {
   const duplicateTaskId = await resolveConnectorTaskFromExternalMessage({
-    threadId: thread.id,
+    threadId,
     workspaceId: input.connector.workspaceId,
     externalMessageId: input.inbound.messageId
   });
-  if (duplicateTaskId) {
-    await emitDebug({
-      eventType: "message_duplicate",
-      level: "warn",
-      message: "Inbound message already mapped to an existing task; skipping duplicate processing.",
-      details: {
-        threadId: thread.id,
-        messageId: input.inbound.messageId,
-        mappedTaskId: duplicateTaskId
-      }
-    });
+  if (!duplicateTaskId) {
+    return false;
+  }
+  await emitDebug({
+    eventType: "message_duplicate",
+    level: "warn",
+    message: "Inbound message already mapped to an existing task; skipping duplicate processing.",
+    details: {
+      threadId,
+      messageId: input.inbound.messageId,
+      mappedTaskId: duplicateTaskId
+    }
+  });
+  return true;
+}
+
+/** Routes the message to a project's Master, saves its attachments into that project, then hands the message over. */
+async function deliverInboundToMaster(input: InboundEmailInput & {
+  actorUserId: string;
+  threadId: string;
+  routingText: string;
+  emitDebug: EmitInboundDebug;
+}): Promise<EmailIngressResult> {
+  const { threadId, emitDebug } = input;
+  const target = await resolveConnectorMasterTarget({
+    source: "email",
+    workspaceId: input.connector.workspaceId,
+    actorUserId: input.actorUserId,
+    defaultEnvironmentId: input.connector.defaultEnvironmentId,
+    routingText: input.routingText
+  });
+  await emitDebug({
+    eventType: "project_resolved",
+    message: "Resolved the project Master for this message.",
+    details: {
+      threadId,
+      environmentId: target.environmentId,
+      masterTaskId: target.masterTaskId,
+      routingNote: target.routingNote
+    }
+  });
+
+  const attachmentPaths = await saveAttachmentsToEnvironment({
+    workspaceId: input.connector.workspaceId,
+    environmentId: target.environmentId,
+    messageId: input.inbound.messageId,
+    receivedAt: input.inbound.receivedAt,
+    brevoApiKey: input.brevoApiKey,
+    inbound: input.inbound
+  });
+  await emitDebug({
+    eventType: "attachments_saved",
+    message: "Inbound attachments saved to the project.",
+    details: {
+      threadId,
+      savedAttachmentCount: attachmentPaths.length
+    }
+  });
+
+  const finalMessage = buildMessageWithAttachmentPaths(
+    buildInboundMetadataText({
+      inbound: input.inbound,
+      recipientAddress: input.recipientAddress
+    }),
+    attachmentPaths
+  );
+  const delivered = await deliverConnectorMessageToMaster({
+    target,
+    threadId,
+    inboundMessageId: input.inbound.messageId,
+    message: finalMessage,
+    toolsConfig: input.connector.tools,
+    agentId: input.connector.agentId
+  });
+  await emitDebug({
+    eventType: "message_delivered",
+    message: "Inbound email delivered to the project Master.",
+    details: {
+      threadId,
+      taskId: delivered.taskId,
+      environmentId: delivered.environmentId,
+      savedAttachmentCount: attachmentPaths.length
+    }
+  });
+  return delivered;
+}
+
+export async function processInboundEmailForWorkspace(input: InboundEmailInput): Promise<EmailIngressResult> {
+  const emitDebug = createDebugEmitter(input.debugLog);
+  const actorUserId = input.connector.updatedByUserId;
+  if (!actorUserId) {
+    return skipForMissingAccountableUser(input, emitDebug);
+  }
+
+  const threadId = await resolveInboundThread(input, emitDebug);
+  if (await isDuplicateInbound(input, threadId, emitDebug)) {
     return {
       processed: false,
       reason: "duplicate_message"
@@ -233,83 +330,22 @@ export async function processInboundEmailForWorkspace(input: {
   }
 
   const routingText = normalizeMessageBody(input.inbound);
-
   try {
-    const target = await resolveConnectorMasterTarget({
-      source: "email",
-      workspaceId: input.connector.workspaceId,
-      actorUserId: input.connector.updatedByUserId,
-      defaultEnvironmentId: input.connector.defaultEnvironmentId,
-      routingText
-    });
-    await emitDebug({
-      eventType: "project_resolved",
-      message: "Resolved the project Master for this message.",
-      details: {
-        threadId: thread.id,
-        environmentId: target.environmentId,
-        masterTaskId: target.masterTaskId,
-        routingNote: target.routingNote
-      }
-    });
-
-    const attachmentPaths = await saveAttachmentsToEnvironment({
-      workspaceId: input.connector.workspaceId,
-      environmentId: target.environmentId,
-      messageId: input.inbound.messageId,
-      receivedAt: input.inbound.receivedAt,
-      brevoApiKey: input.brevoApiKey,
-      inbound: input.inbound
-    });
-    await emitDebug({
-      eventType: "attachments_saved",
-      message: "Inbound attachments saved to the project.",
-      details: {
-        threadId: thread.id,
-        savedAttachmentCount: attachmentPaths.length
-      }
-    });
-
-    const finalMessage = buildMessageWithAttachmentPaths(
-      buildInboundMetadataText({
-        inbound: input.inbound,
-        recipientAddress: input.recipientAddress
-      }),
-      attachmentPaths
-    );
-    const delivered = await deliverConnectorMessageToMaster({
-      target,
-      threadId: thread.id,
-      inboundMessageId: input.inbound.messageId,
-      message: finalMessage,
-      toolsConfig: input.connector.tools,
-      agentId: input.connector.agentId
-    });
-    await emitDebug({
-      eventType: "message_delivered",
-      message: "Inbound email delivered to the project Master.",
-      details: {
-        threadId: thread.id,
-        taskId: delivered.taskId,
-        environmentId: delivered.environmentId,
-        savedAttachmentCount: attachmentPaths.length
-      }
-    });
-    return delivered;
+    return await deliverInboundToMaster({ ...input, actorUserId, threadId, routingText, emitDebug });
   } catch (error) {
     const reason = describeConnectorExecutionError(error);
-    if (reason) {
-      await emitDebug({
-        eventType: "message_rejected",
-        level: "warn",
-        message: reason,
-        details: {
-          threadId: thread.id,
-          messageId: input.inbound.messageId
-        }
-      });
-      return { processed: false, reason };
+    if (!reason) {
+      throw error;
     }
-    throw error;
+    await emitDebug({
+      eventType: "message_rejected",
+      level: "warn",
+      message: reason,
+      details: {
+        threadId,
+        messageId: input.inbound.messageId
+      }
+    });
+    return { processed: false, reason };
   }
 }

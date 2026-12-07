@@ -1,7 +1,5 @@
-import { DEFAULT_IDLE_COMPACTION_MODE, type IdleCompactionMode } from "@meowbert/shared/idle-compaction-settings";
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import type { ApiClient } from "../../../lib/api";
-import { DEFAULT_CACHEBEAT_SETTINGS, type CachebeatSettings } from "@meowbert/shared/cachebeat-settings";
 import type { AdminSettings, FlashMessage } from "../../../lib/types";
 import {
   parseAgentPresetsDraft,
@@ -11,6 +9,13 @@ import {
   parseSpecializedModelsDraft
 } from "./adminSettingsDrafts";
 import type { AdminSettingsResponse } from "./shared";
+import {
+  useModelConfigDrafts,
+  usePromptCachingDrafts,
+  useSignupAccessDrafts,
+  useTaskSchedulerDrafts,
+  useUsageAndRunDrafts
+} from "./adminPlatformDraftGroups";
 
 interface UseAdminPlatformSettingsInput {
   api: ApiClient;
@@ -21,97 +26,28 @@ interface UseAdminPlatformSettingsInput {
 
 function useAdminPlatformDraftState() {
   const [settings, setSettings] = useState<AdminSettings | null>(null);
-  const [allowUserSignup, setAllowUserSignup] = useState(true);
-  const [requireAdminSignupApproval, setRequireAdminSignupApproval] = useState(false);
-  const [enableForgotPassword, setEnableForgotPassword] = useState(true);
-  const [requireEmailVerificationOnSignup, setRequireEmailVerificationOnSignup] = useState(true);
-  const [enablePromptCaching, setEnablePromptCaching] = useState(true);
-  const [idleCompactionMode, setIdleCompactionMode] = useState<IdleCompactionMode>(DEFAULT_IDLE_COMPACTION_MODE);
-  const [idleCompactionDelaySeconds, setIdleCompactionDelaySeconds] = useState<number | null>(null);
-  const [cachebeat, setCachebeat] = useState<CachebeatSettings>(DEFAULT_CACHEBEAT_SETTINGS);
-  const [debugMode, setDebugMode] = useState(false);
-  const [defaultFreeMessageLimit, setDefaultFreeMessageLimit] = useState<number | null>(null);
-  const [maxTaskRunRetries, setMaxTaskRunRetries] = useState(5);
-  const [taskSchedulerDefaultEnvironmentConcurrency, setTaskSchedulerDefaultEnvironmentConcurrency] = useState(4);
-  const [taskSchedulerMaxWorkspaceConcurrency, setTaskSchedulerMaxWorkspaceConcurrency] = useState(20);
-  const [taskSchedulerMaxQueuedAheadPerWorkspace, setTaskSchedulerMaxQueuedAheadPerWorkspace] = useState(1);
-  const [taskSchedulerBackgroundAgingMinutes, setTaskSchedulerBackgroundAgingMinutes] = useState(15);
-  const [usageRateMultiplier, setUsageRateMultiplier] = useState(1);
-  const [modelMetadataDraft, setModelMetadataDraft] = useState("{}");
-  const [modelRoutersDraft, setModelRoutersDraft] = useState("[]");
-  const [modelSliderAgentIdsDraft, setModelSliderAgentIdsDraft] = useState("[]");
-  const [agentPresetsDraft, setAgentPresetsDraft] = useState("[]");
-  const [specializedModelsDraft, setSpecializedModelsDraft] = useState('{"internalModel":null,"fastModel":null,"memorySynthesisAgent":null,"reviewerAgent":null,"subagentFastAgent":null}');
+  const { apply: applySignupAccess, ...signupAccess } = useSignupAccessDrafts();
+  const { apply: applyPromptCaching, ...promptCaching } = usePromptCachingDrafts();
+  const { apply: applyUsageAndRuns, ...usageAndRuns } = useUsageAndRunDrafts();
+  const { apply: applyTaskScheduler, ...taskScheduler } = useTaskSchedulerDrafts();
+  const { apply: applyModelConfig, ...modelConfig } = useModelConfigDrafts();
 
   function applyPlatformSettings(nextSettings: AdminSettings): void {
     setSettings(nextSettings);
-    setAllowUserSignup(nextSettings.allowUserSignup);
-    setRequireAdminSignupApproval(nextSettings.requireAdminSignupApproval);
-    setEnableForgotPassword(nextSettings.enableForgotPassword);
-    setRequireEmailVerificationOnSignup(nextSettings.requireEmailVerificationOnSignup);
-    setEnablePromptCaching(nextSettings.enablePromptCaching);
-    setIdleCompactionMode(nextSettings.idleCompactionMode);
-    setIdleCompactionDelaySeconds(nextSettings.idleCompactionDelaySeconds);
-    setCachebeat(nextSettings.cachebeat);
-    setDebugMode(nextSettings.debugMode);
-    setDefaultFreeMessageLimit(nextSettings.defaultFreeMessageLimit);
-    setMaxTaskRunRetries(nextSettings.maxTaskRunRetries);
-    setTaskSchedulerDefaultEnvironmentConcurrency(nextSettings.taskScheduler.defaultEnvironmentConcurrency);
-    setTaskSchedulerMaxWorkspaceConcurrency(nextSettings.taskScheduler.maxWorkspaceConcurrency);
-    setTaskSchedulerMaxQueuedAheadPerWorkspace(nextSettings.taskScheduler.maxQueuedAheadPerWorkspace);
-    setTaskSchedulerBackgroundAgingMinutes(nextSettings.taskScheduler.backgroundAgingMinutes);
-    setUsageRateMultiplier(nextSettings.usageRateMultiplier);
-    setModelMetadataDraft(JSON.stringify(nextSettings.modelMetadata, null, 2));
-    setModelRoutersDraft(JSON.stringify(nextSettings.modelRouters, null, 2));
-    setModelSliderAgentIdsDraft(JSON.stringify(nextSettings.modelSliderAgentIds, null, 2));
-    setAgentPresetsDraft(JSON.stringify(nextSettings.agentPresets, null, 2));
-    setSpecializedModelsDraft(JSON.stringify(nextSettings.specializedModels, null, 2));
+    applySignupAccess(nextSettings);
+    applyPromptCaching(nextSettings);
+    applyUsageAndRuns(nextSettings);
+    applyTaskScheduler(nextSettings);
+    applyModelConfig(nextSettings);
   }
 
   return {
     settings,
-    allowUserSignup,
-    setAllowUserSignup,
-    requireAdminSignupApproval,
-    setRequireAdminSignupApproval,
-    enableForgotPassword,
-    setEnableForgotPassword,
-    requireEmailVerificationOnSignup,
-    setRequireEmailVerificationOnSignup,
-    enablePromptCaching,
-    setEnablePromptCaching,
-    idleCompactionMode,
-    setIdleCompactionMode,
-    idleCompactionDelaySeconds,
-    setIdleCompactionDelaySeconds,
-    cachebeat,
-    setCachebeat,
-    debugMode,
-    setDebugMode,
-    defaultFreeMessageLimit,
-    setDefaultFreeMessageLimit,
-    maxTaskRunRetries,
-    setMaxTaskRunRetries,
-    taskSchedulerDefaultEnvironmentConcurrency,
-    setTaskSchedulerDefaultEnvironmentConcurrency,
-    taskSchedulerMaxWorkspaceConcurrency,
-    setTaskSchedulerMaxWorkspaceConcurrency,
-    taskSchedulerMaxQueuedAheadPerWorkspace,
-    setTaskSchedulerMaxQueuedAheadPerWorkspace,
-    taskSchedulerBackgroundAgingMinutes,
-    setTaskSchedulerBackgroundAgingMinutes,
-    usageRateMultiplier,
-    setUsageRateMultiplier,
-    modelMetadataDraft,
-    setModelMetadataDraft,
-    modelRoutersDraft,
-    setModelRoutersDraft,
-    modelSliderAgentIdsDraft,
-    setModelSliderAgentIdsDraft,
-    agentPresetsDraft,
-    setAgentPresetsDraft,
-    specializedModelsDraft,
-    setSpecializedModelsDraft,
+    ...signupAccess,
+    ...promptCaching,
+    ...usageAndRuns,
+    ...taskScheduler,
+    ...modelConfig,
     applyPlatformSettings
   };
 }

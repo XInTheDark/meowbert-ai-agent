@@ -66,6 +66,7 @@ import {
   type ResponseToolAvailability
 } from "./shared.js";
 
+// function-size: declarative one independent availability rule per tool name, checked in order
 function isToolEnabled(
   tool: FunctionTool,
   options: TaskMessageToolOptions,

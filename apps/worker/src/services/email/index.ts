@@ -2,6 +2,13 @@ import { buildEmailDeliveryQueueJobId } from "@meowbert/shared";
 import { config } from "../../lib/config.js";
 import { query } from "../../lib/db.js";
 import { emailQueue } from "../../lib/queue.js";
+import {
+  attemptDelivery,
+  deliveryFailed,
+  deliverySent,
+  deliverySkipped,
+  type ConnectorDeliveryResult
+} from "../communications/connector-delivery.js";
 
 interface EmailThreadRow {
   id: string;
@@ -19,12 +26,7 @@ interface InboundMessageLinkRow {
   external_message_id: string;
 }
 
-export interface NotificationDeliveryResult {
-  status: "sent" | "skipped" | "failed";
-  channel: "email";
-  detail?: string;
-  externalMessageId?: string | null;
-}
+export type NotificationDeliveryResult = ConnectorDeliveryResult<"email">;
 
 function normalizeEmailAddress(rawValue: string): string | null {
   const trimmed = rawValue.trim();
@@ -96,27 +98,10 @@ function buildTransactionalReplyHeaders(input: {
   ];
 }
 
-export async function sendEmailResultIfNeeded(
-  taskId: string,
-  connectorContextId: string | null,
-  text: string
-): Promise<NotificationDeliveryResult> {
-  if (!connectorContextId) {
-    return {
-      status: "skipped",
-      channel: "email",
-      detail: "Missing connector context."
-    };
-  }
-
-  if (!config.email.enabled) {
-    return {
-      status: "skipped",
-      channel: "email",
-      detail: "Email is disabled in server config."
-    };
-  }
-
+/** The email connector thread a result replies to, with its sender's normalized address. */
+async function loadEmailReplyThread(
+  connectorContextId: string
+): Promise<{ thread: EmailThreadRow; recipientEmail: string } | { result: NotificationDeliveryResult }> {
   const threadRes = await query<EmailThreadRow>(
     `SELECT ct.id,
             ct.workspace_id,
@@ -128,25 +113,19 @@ export async function sendEmailResultIfNeeded(
         AND cb.type = 'email'`,
     [connectorContextId]
   );
-
   if ((threadRes.rowCount ?? 0) === 0) {
-    return {
-      status: "skipped",
-      channel: "email",
-      detail: "No email connector thread found."
-    };
+    return { result: deliverySkipped("email", "No email connector thread found.") };
   }
 
   const thread = threadRes.rows[0];
   const recipientEmail = normalizeEmailAddress(thread.external_chat_id);
   if (!recipientEmail) {
-    return {
-      status: "failed",
-      channel: "email",
-      detail: "Email connector thread has an invalid sender address."
-    };
+    return { result: deliveryFailed("email", "Email connector thread has an invalid sender address.") };
   }
+  return { thread, recipientEmail };
+}
 
+async function buildTaskUrl(taskId: string): Promise<string | null> {
   const taskRes = await query<TaskWorkspaceRow>(
     `SELECT workspace_id, environment_id
        FROM tasks
@@ -155,17 +134,15 @@ export async function sendEmailResultIfNeeded(
     [taskId]
   );
   if ((taskRes.rowCount ?? 0) === 0) {
-    return {
-      status: "failed",
-      channel: "email",
-      detail: "Task was not found while preparing email response."
-    };
+    return null;
   }
 
   const taskRow = taskRes.rows[0];
-  const taskUrl = `${config.email.appBaseUrl.replace(/\/$/, "")}/app/${taskRow.workspace_id}/projects/${taskRow.environment_id}/tasks/${taskId}`;
-  const subject = buildTaskResultSubject(thread.external_thread_id);
+  return `${config.email.appBaseUrl.replace(/\/$/, "")}/app/${taskRow.workspace_id}/projects/${taskRow.environment_id}/tasks/${taskId}`;
+}
 
+/** The inbound email to reply to: the latest one for this task, else the latest in the thread. */
+async function findThreadAnchorMessageId(threadId: string, taskId: string): Promise<string | null> {
   const latestTaskInboundRes = await query<InboundMessageLinkRow>(
     `SELECT external_message_id
        FROM connector_message_links
@@ -174,7 +151,7 @@ export async function sendEmailResultIfNeeded(
         AND task_id = $2
       ORDER BY created_at DESC
       LIMIT 1`,
-    [thread.id, taskId]
+    [threadId, taskId]
   );
   const latestThreadInboundRes = latestTaskInboundRes.rowCount
     ? latestTaskInboundRes
@@ -185,91 +162,117 @@ export async function sendEmailResultIfNeeded(
             AND direction = 'inbound'
           ORDER BY created_at DESC
           LIMIT 1`,
-        [thread.id]
+        [threadId]
       );
-  const threadAnchorMessageId = latestThreadInboundRes.rows[0]?.external_message_id ?? null;
-  const transactionalReplyHeaders = buildTransactionalReplyHeaders({
-    anchorMessageId: threadAnchorMessageId
-  });
+  return latestThreadInboundRes.rows[0]?.external_message_id ?? null;
+}
 
-  try {
-    const inserted = await query<{ id: string }>(
-      `INSERT INTO email_outbox (
-        message_type,
-        template_key,
-        recipient_user_id,
-        recipient_email,
-        subject,
-        payload_json,
-        campaign_id,
-        status,
-        max_attempts
-      )
-      VALUES (
-        'task_result',
-        'task_result',
-        NULL,
-        $1,
-        $2,
-        $3::jsonb,
-        NULL,
-        'queued',
-        $4
-      )
-      RETURNING id`,
-      [
-        recipientEmail,
-        subject,
-        JSON.stringify({
-          subject,
-          response_text: text,
-          task_url: taskUrl,
-          ...(transactionalReplyHeaders
-            ? {
-                _meowbert: {
-                  tx_headers: transactionalReplyHeaders
-                }
+/** Adds the reply to the email outbox and queues its delivery; returns the outbox email id. */
+async function queueTaskResultEmail(input: {
+  recipientEmail: string;
+  subject: string;
+  text: string;
+  taskUrl: string;
+  transactionalReplyHeaders: ReturnType<typeof buildTransactionalReplyHeaders>;
+}): Promise<string> {
+  const inserted = await query<{ id: string }>(
+    `INSERT INTO email_outbox (
+      message_type,
+      template_key,
+      recipient_user_id,
+      recipient_email,
+      subject,
+      payload_json,
+      campaign_id,
+      status,
+      max_attempts
+    )
+    VALUES (
+      'task_result',
+      'task_result',
+      NULL,
+      $1,
+      $2,
+      $3::jsonb,
+      NULL,
+      'queued',
+      $4
+    )
+    RETURNING id`,
+    [
+      input.recipientEmail,
+      input.subject,
+      JSON.stringify({
+        subject: input.subject,
+        response_text: input.text,
+        task_url: input.taskUrl,
+        ...(input.transactionalReplyHeaders
+          ? {
+              _meowbert: {
+                tx_headers: input.transactionalReplyHeaders
               }
-            : {})
-        }),
-        config.email.queue.maxAttempts
-      ]
-    );
+            }
+          : {})
+      }),
+      config.email.queue.maxAttempts
+    ]
+  );
 
-    const outboxEmailId = inserted.rows[0].id;
-    const jobId = buildEmailDeliveryQueueJobId(outboxEmailId);
-    await emailQueue.add(
+  const outboxEmailId = inserted.rows[0].id;
+  const jobId = buildEmailDeliveryQueueJobId(outboxEmailId);
+  await emailQueue.add(
+    jobId,
+    { outboxEmailId },
+    {
       jobId,
-      { outboxEmailId },
-      {
-        jobId,
-        removeOnComplete: 2000,
-        removeOnFail: 1000,
-        attempts: config.email.queue.maxAttempts,
-        backoff: {
-          type: "exponential",
-          delay: config.email.queue.retryBaseMs
-        }
+      removeOnComplete: 2000,
+      removeOnFail: 1000,
+      attempts: config.email.queue.maxAttempts,
+      backoff: {
+        type: "exponential",
+        delay: config.email.queue.retryBaseMs
       }
-    );
+    }
+  );
+  return outboxEmailId;
+}
 
-    return {
-      status: "sent",
-      channel: "email",
-      externalMessageId: outboxEmailId
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await query(
-      `INSERT INTO task_events (task_id, type, payload_json)
-       VALUES ($1, 'error', $2::jsonb)`,
-      [taskId, JSON.stringify({ emailError: message })]
-    );
-
-    return {
-      status: "failed",
-      channel: "email",
-      detail: message
-    };
+export async function sendEmailResultIfNeeded(
+  taskId: string,
+  connectorContextId: string | null,
+  text: string
+): Promise<NotificationDeliveryResult> {
+  if (!connectorContextId) {
+    return deliverySkipped("email", "Missing connector context.");
   }
+  if (!config.email.enabled) {
+    return deliverySkipped("email", "Email is disabled in server config.");
+  }
+
+  const loaded = await loadEmailReplyThread(connectorContextId);
+  if ("result" in loaded) {
+    return loaded.result;
+  }
+
+  const taskUrl = await buildTaskUrl(taskId);
+  if (!taskUrl) {
+    return deliveryFailed("email", "Task was not found while preparing email response.");
+  }
+
+  const subject = buildTaskResultSubject(loaded.thread.external_thread_id);
+  const transactionalReplyHeaders = buildTransactionalReplyHeaders({
+    anchorMessageId: await findThreadAnchorMessageId(loaded.thread.id, taskId)
+  });
+  return attemptDelivery({
+    channel: "email",
+    taskId,
+    errorKey: "emailError",
+    deliver: async () => deliverySent("email", await queueTaskResultEmail({
+      recipientEmail: loaded.recipientEmail,
+      subject,
+      text,
+      taskUrl,
+      transactionalReplyHeaders
+    }))
+  });
 }

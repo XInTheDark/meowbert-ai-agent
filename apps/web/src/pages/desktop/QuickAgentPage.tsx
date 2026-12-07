@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { LoaderCircle, PanelTopOpen, X } from "lucide-react";
 import { createApiClient } from "../../lib/api";
 import { ChatInput } from "../../components/taskConversation/ChatInput";
@@ -7,24 +7,14 @@ import { SourceFilePickerModal } from "../../components/modals/SourceFilePickerM
 import { useAppRuntime } from "../../contexts/AppRuntimeContext";
 import { useFileUpload } from "../../hooks/useFileUpload";
 import { useTaskInputCatalog } from "../../hooks/useTaskInputCatalog";
-import {
-  buildCreateTaskParametersPayload,
-  buildCreateTaskSchedulePayload,
-  buildDefaultTaskParameters
-} from "../../task/taskParameters";
 import { buildTaskInputAttachmentPath } from "../../task/taskFileDestinations";
-import { buildDefaultTaskToolOptions, normalizeToolOptions } from "../../task/taskInputDrafts";
+import { normalizeToolOptions } from "../../task/taskInputDrafts";
 import { canSelectTaskModel } from "../../task/taskModelSelection";
-import type { Environment, TaskParameters, TaskToolOptions, UserProfile, Workspace, WorkspaceSettings } from "../../lib/types";
-import { joinTaskMessage } from "../../lib/utils";
 import type { WorkspaceSourceSummary } from "../../sources/sourceTypes";
-
-function createPendingTaskId(): string {
-  return crypto.randomUUID();
-}
-
-const DEFAULT_TOOL_OPTIONS: TaskToolOptions = buildDefaultTaskToolOptions();
-const DEFAULT_TASK_PARAMETERS: TaskParameters = buildDefaultTaskParameters();
+import { useQuickAgentContext } from "./useQuickAgentContext";
+import { useQuickAgentDraft } from "./useQuickAgentDraft";
+import { useQuickAgentSubmit } from "./useQuickAgentSubmit";
+import { useQuickAgentWindow } from "./useQuickAgentWindow";
 
 function QuickAgentWindowCard(props: {
   children: ReactNode;
@@ -46,23 +36,23 @@ export function QuickAgentPage(props: {
 }) {
   const { activeContext, capabilities, platform, saveActiveContext } = useAppRuntime();
   const api = useMemo(() => (props.token ? createApiClient(props.token) : null), [props.token]);
-  const [focusToken, setFocusToken] = useState(1);
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [environments, setEnvironments] = useState<Environment[]>([]);
-  const [workspaceSettingsById, setWorkspaceSettingsById] = useState<Record<string, WorkspaceSettings>>({});
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(activeContext.workspaceId);
-  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<string | null>(activeContext.environmentId);
-  const [pendingTaskId, setPendingTaskId] = useState<string>(() => createPendingTaskId());
-  const [prompt, setPrompt] = useState("");
-  const [toolOptions, setToolOptions] = useState<TaskToolOptions>(DEFAULT_TOOL_OPTIONS);
-  const [taskParameters, setTaskParameters] = useState<TaskParameters>(DEFAULT_TASK_PARAMETERS);
-  const [selectedSource, setSelectedSource] = useState<WorkspaceSourceSummary | null>(null);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [isContextLoading, setIsContextLoading] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isEnvironmentFilePickerOpen, setIsEnvironmentFilePickerOpen] = useState(false);
+  const focusToken = useQuickAgentWindow(platform);
   const [error, setError] = useState<string | null>(null);
+  const context = useQuickAgentContext({ api, activeContext, setError });
+  const {
+    environments,
+    handleEnvironmentChange,
+    handleWorkspaceChange,
+    isContextLoading,
+    selectedEnvironment,
+    selectedEnvironmentId,
+    selectedWorkspace,
+    selectedWorkspaceId,
+    user,
+    workspaces
+  } = context;
+  const [selectedSource, setSelectedSource] = useState<WorkspaceSourceSummary | null>(null);
+  const [isEnvironmentFilePickerOpen, setIsEnvironmentFilePickerOpen] = useState(false);
   const {
     availableSkills,
     availableAgents,
@@ -72,169 +62,14 @@ export function QuickAgentPage(props: {
     modelSliderAgentIds,
     modelRouterIds
   } = useTaskInputCatalog(api, selectedWorkspaceId, user?.is_super_admin === true);
-
-  useEffect(() => platform.onQuickAgentActivated(() => setFocusToken((current) => current + 1)), [platform]);
-
-  useEffect(() => {
-    setSelectedWorkspaceId(activeContext.workspaceId);
-    setSelectedEnvironmentId(activeContext.environmentId);
-  }, [activeContext.workspaceId, activeContext.environmentId]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        void platform.closeQuickAgent();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [platform]);
-
-  useEffect(() => {
-    if (!api) {
-      return;
-    }
-
-    let cancelled = false;
-    setIsContextLoading(true);
-
-    void api.get<{ user: UserProfile; workspaces: Workspace[] }>("/api/auth/me")
-      .then((response) => {
-        if (cancelled) {
-          return;
-        }
-
-        setUser(response.user);
-        setWorkspaces(response.workspaces);
-        setSelectedWorkspaceId((current) => {
-          if (current && response.workspaces.some((workspace) => workspace.id === current)) {
-            return current;
-          }
-
-          if (activeContext.workspaceId && response.workspaces.some((workspace) => workspace.id === activeContext.workspaceId)) {
-            return activeContext.workspaceId;
-          }
-
-          return response.workspaces[0]?.id ?? null;
-        });
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsContextLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeContext.workspaceId, api]);
-
-  useEffect(() => {
-    if (!api || !selectedWorkspaceId) {
-      setEnvironments([]);
-      setSelectedEnvironmentId(null);
-      return;
-    }
-
-    let cancelled = false;
-    setIsContextLoading(true);
-
-    void api.get<{ items: Environment[] }>(`/api/workspaces/${selectedWorkspaceId}/projects`)
-      .then((response) => {
-        if (cancelled) {
-          return;
-        }
-
-        setEnvironments(response.items);
-        setSelectedEnvironmentId((current) => {
-          if (current && response.items.some((environment) => environment.id === current)) {
-            return current;
-          }
-
-          if (
-            activeContext.workspaceId === selectedWorkspaceId
-            && activeContext.environmentId
-            && response.items.some((environment) => environment.id === activeContext.environmentId)
-          ) {
-            return activeContext.environmentId;
-          }
-
-          return response.items[0]?.id ?? null;
-        });
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsContextLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeContext.environmentId, activeContext.workspaceId, api, selectedWorkspaceId]);
-
-  useEffect(() => {
-    setPendingTaskId(createPendingTaskId());
-  }, [selectedEnvironmentId]);
-
-  useEffect(() => {
-    if (!api || !selectedWorkspaceId) {
-      return;
-    }
-
-    let cancelled = false;
-    void api.get<WorkspaceSettings>(`/api/workspaces/${selectedWorkspaceId}/settings`)
-      .then((settings) => {
-        if (!cancelled) {
-          setWorkspaceSettingsById((current) => ({ ...current, [selectedWorkspaceId]: settings }));
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, [api, selectedWorkspaceId]);
-
-
-  useEffect(() => {
-    if (!canSelectTaskModel(user) || availableAgents.length === 0) {
-      setSelectedAgentId(null);
-      return;
-    }
-
-    setSelectedAgentId((current) => {
-      if (current && availableAgents.some((agent) => agent.id === current)) {
-        return current;
-      }
-
-      if (typeof defaultAgentId === "string" && availableAgents.some((agent) => agent.id === defaultAgentId)) {
-        return defaultAgentId;
-      }
-
-      return availableAgents[0]?.id ?? null;
-    });
-  }, [availableAgents, defaultAgentId, user]);
-
-  const taskInputUploadPath = useMemo(() => {
-    if (!selectedEnvironmentId) {
-      return null;
-    }
-
-    return `.meowbert/task-runs/${pendingTaskId}/inputs`;
-  }, [pendingTaskId, selectedEnvironmentId]);
+  const draft = useQuickAgentDraft({
+    selectedEnvironmentId,
+    selectedWorkspaceSettings: context.selectedWorkspaceSettings,
+    user,
+    availableAgents,
+    defaultAgentId
+  });
+  const { pendingTaskId, taskInputUploadPath, toolDefaults, workspaceMemoryEnabled } = draft;
 
   const {
     attachments,
@@ -255,94 +90,19 @@ export function QuickAgentPage(props: {
       toAttachmentPath: (uploaded) => buildTaskInputAttachmentPath(taskInputUploadPath, uploaded.relativePath, uploaded.name)
     }
   );
-
-  const canSubmit = !!api && !!selectedWorkspaceId && !!selectedEnvironmentId;
-
-  const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ?? null;
-  const selectedEnvironment = environments.find((environment) => environment.id === selectedEnvironmentId) ?? null;
-  const selectedWorkspaceSettings = selectedWorkspaceId ? workspaceSettingsById[selectedWorkspaceId] : null;
-  const workspaceMemoryEnabled = selectedWorkspaceSettings?.memoryEnabled === true;
-  const toolDefaults = useMemo(
-    () => ({ memorySearch: workspaceMemoryEnabled, defaultToolset: selectedWorkspaceSettings?.defaultToolset ?? null }),
-    [selectedWorkspaceSettings?.defaultToolset, workspaceMemoryEnabled]
-  );
-  const resolvedToolOptions = useMemo(
-    () => ({
-      ...toolOptions,
-      memorySearch: workspaceMemoryEnabled ? toolOptions.memorySearch : false
-    }),
-    [workspaceMemoryEnabled, toolOptions]
-  );
-
-  const handleWorkspaceChange = useCallback((nextWorkspaceId: string) => {
-    setSelectedWorkspaceId(nextWorkspaceId || null);
-    setSelectedEnvironmentId(null);
-    setError(null);
-  }, []);
-
-  const handleEnvironmentChange = useCallback((nextEnvironmentId: string) => {
-    setSelectedEnvironmentId(nextEnvironmentId || null);
-    setError(null);
-  }, []);
-
-  useEffect(() => {
-    setToolOptions(buildDefaultTaskToolOptions(toolDefaults));
-    setTaskParameters(buildDefaultTaskParameters());
-  }, [selectedEnvironmentId, toolDefaults]);
-
-  async function submitTask(): Promise<void> {
-    if (props.isRuntimeRefreshing || !api || !selectedWorkspaceId || !selectedEnvironmentId || (!prompt.trim() && attachments.length === 0)) {
-      return;
-    }
-
-    setError(null);
-    setIsSubmitting(true);
-
-    try {
-      const toolsPayload: Record<string, unknown> = {};
-      if (resolvedToolOptions.webSearch) toolsPayload.webSearch = true;
-      if (workspaceMemoryEnabled && resolvedToolOptions.memorySearch) toolsPayload.memorySearch = true;
-      if (resolvedToolOptions.scheduleTask) toolsPayload.scheduleTask = true;
-      if (resolvedToolOptions.subtasks) toolsPayload.subtasks = true;
-      if (capabilities.isDesktop && resolvedToolOptions.computerUse) toolsPayload.computerUse = true;
-      if (resolvedToolOptions.enabledSkills.length > 0) toolsPayload.enabledSkills = resolvedToolOptions.enabledSkills;
-      if (resolvedToolOptions.enabledSources.length > 0) toolsPayload.enabledSources = resolvedToolOptions.enabledSources;
-      const hasTools = Object.keys(toolsPayload).length > 0;
-      const clientTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const schedulePayload = buildCreateTaskSchedulePayload(taskParameters);
-      const parametersPayload = buildCreateTaskParametersPayload(taskParameters);
-
-      const created = await api.post<{ taskId: string }>(`/api/projects/${selectedEnvironmentId}/tasks`, {
-        taskId: pendingTaskId,
-        message: joinTaskMessage(prompt, attachments),
-        attachments,
-        ...(typeof clientTimezone === "string" && clientTimezone.length > 0 ? { clientTimezone } : {}),
-        ...(hasTools ? { tools: toolsPayload } : {}),
-        ...(schedulePayload ? { schedule: schedulePayload } : {}),
-        ...(parametersPayload ? { parameters: parametersPayload } : {}),
-        ...(selectedAgentId ? { agent: { id: selectedAgentId } } : {})
-      });
-
-      await saveActiveContext({
-        workspaceId: selectedWorkspaceId,
-        environmentId: selectedEnvironmentId
-      });
-
-      setPrompt("");
-      setToolOptions(buildDefaultTaskToolOptions(toolDefaults));
-      setTaskParameters(buildDefaultTaskParameters());
-      clearAttachments();
-      setPendingTaskId(createPendingTaskId());
-      await platform.focusMainWindow(`/app/${selectedWorkspaceId}/projects/${selectedEnvironmentId}/tasks/${created.taskId}`);
-      await platform.closeQuickAgent();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setIsSubmitting(false);
-      return;
-    }
-
-    setIsSubmitting(false);
-  }
+  const { isSubmitting, submitTask } = useQuickAgentSubmit({
+    api,
+    platform,
+    isDesktop: capabilities.isDesktop,
+    isRuntimeRefreshing: props.isRuntimeRefreshing,
+    workspaceId: selectedWorkspaceId,
+    environmentId: selectedEnvironmentId,
+    draft,
+    attachments,
+    clearAttachments,
+    saveActiveContext,
+    setError
+  });
 
   if (props.requiresServerSelection) {
     return (
@@ -449,8 +209,8 @@ export function QuickAgentPage(props: {
         ) : (
           <div className="quick-agent-composer">
             <ChatInput
-              value={prompt}
-              onChange={setPrompt}
+              value={draft.prompt}
+              onChange={draft.setPrompt}
               onSubmit={() => {
                 void submitTask();
               }}
@@ -462,24 +222,24 @@ export function QuickAgentPage(props: {
               onOpenEnvironmentFiles={() => setIsEnvironmentFilePickerOpen(true)}
               isUploading={isUploading}
               pendingUploads={pendingUploads}
-              toolOptions={resolvedToolOptions}
+              toolOptions={draft.toolOptions}
               showMemorySearch={workspaceMemoryEnabled}
               showComputerUse={capabilities.isDesktop}
               onToolOptionsChange={(nextToolOptions) => {
-                setToolOptions(normalizeToolOptions(nextToolOptions, toolDefaults));
+                draft.setToolOptions(normalizeToolOptions(nextToolOptions, toolDefaults));
               }}
-              taskParameters={taskParameters}
-              onTaskParametersChange={setTaskParameters}
+              taskParameters={draft.taskParameters}
+              onTaskParametersChange={draft.setTaskParameters}
               taskParametersMode="create"
               availableSkills={availableSkills}
               availableSources={availableSources}
               attachableSources={attachableSources}
               availableAgents={availableAgents}
-              selectedAgentId={selectedAgentId}
+              selectedAgentId={draft.selectedAgentId}
               defaultAgentId={defaultAgentId}
               modelSliderAgentIds={modelSliderAgentIds}
               modelRouterIds={modelRouterIds}
-              onAgentChange={setSelectedAgentId}
+              onAgentChange={draft.setSelectedAgentId}
               onSourceSetupRequested={() => {
                 if (!selectedWorkspaceId) {
                   return;

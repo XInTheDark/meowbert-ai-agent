@@ -3,12 +3,9 @@ import {
   type ConsumeConnectorPairCodeResult
 } from "../connector-pairing.js";
 import {
-  findSharedWorkspaceBindingBySlug,
   getConnectorChatContext,
-  grantConnectorExternalAccess,
   listSharedWorkspaceCandidates,
-  revokeConnectorExternalAccess,
-  upsertConnectorChatContext
+  type ConnectorChatContext
 } from "../shared-connector-chat.js";
 import {
   getDiscordBindingById,
@@ -17,14 +14,13 @@ import {
   type DiscordMessageProcessResult
 } from "./index.js";
 import { resolveDiscordConnectionMode, syncDiscordBindingBotIdentityIfChanged } from "./discord-binding-state.js";
-
-type DiscordSharedCommand =
-  | { command: "workspace_list" }
-  | { command: "workspace_use"; slug: string }
-  | { command: "open" }
-  | { command: "close" }
-  | { command: "pair" }
-  | { command: "unpair" };
+import {
+  normalizeDiscordSnowflake,
+  parseSharedCommand,
+  resolveChannelContextOrOnlyCandidate,
+  runSharedDiscordCommand,
+  type SharedDiscordChannelScope
+} from "./discord-shared-commands.js";
 
 function normalizeIsoTimestamp(input: unknown): string | null {
   if (typeof input !== "string" || input.trim().length === 0) {
@@ -37,14 +33,6 @@ function normalizeIsoTimestamp(input: unknown): string | null {
   }
 
   return parsed.toISOString();
-}
-
-function normalizeDiscordSnowflake(input: unknown): string | null {
-  if (typeof input !== "string" || !/^\d+$/.test(input)) {
-    return null;
-  }
-
-  return input;
 }
 
 function messageMentionsBot(message: DiscordMessage, botUserId: string): boolean {
@@ -64,60 +52,6 @@ function normalizeInboundMessageText(rawText: string, botUserId: string | null):
     .replace(new RegExp(`<@!?${botUserId}>`, "g"), "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function parseSharedCommand(text: string): DiscordSharedCommand | null {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("/")) {
-    return null;
-  }
-
-  const parts = trimmed.split(/\s+/).filter((part) => part.length > 0);
-  if (parts.length === 0) {
-    return null;
-  }
-
-  const head = parts[0].toLowerCase();
-  if (head === "/open") {
-    return { command: "open" };
-  }
-  if (head === "/close") {
-    return { command: "close" };
-  }
-  if (head === "/pair") {
-    return { command: "pair" };
-  }
-  if (head === "/unpair") {
-    return { command: "unpair" };
-  }
-  if (head !== "/workspace") {
-    return null;
-  }
-
-  const action = (parts[1] ?? "").toLowerCase();
-  if (action === "list") {
-    return { command: "workspace_list" };
-  }
-  if (action === "use") {
-    const slug = parts[2]?.trim();
-    if (!slug) {
-      return null;
-    }
-    return { command: "workspace_use", slug };
-  }
-
-  return null;
-}
-
-function formatWorkspaceListMessage(workspaces: Array<{ workspaceSlug: string; workspaceName: string }>): string {
-  if (workspaces.length === 0) {
-    return "No shared Discord workspaces are available for this account yet.";
-  }
-
-  const list = workspaces
-    .map((workspace) => `- ${workspace.workspaceSlug} (${workspace.workspaceName})`)
-    .join("\n");
-  return `Accessible workspaces:\n${list}`;
 }
 
 function buildPairingAttemptResponse(outcome: ConsumeConnectorPairCodeResult["outcome"]): string {
@@ -162,22 +96,6 @@ async function sendDiscordTextMessage(input: {
   });
 }
 
-function findTargetMentionedUserId(message: DiscordMessage, botUserId: string | null): string | null {
-  const mentions = Array.isArray(message.mentions) ? message.mentions : [];
-  for (const mention of mentions) {
-    const mentionId = normalizeDiscordSnowflake(mention?.id);
-    if (!mentionId) {
-      continue;
-    }
-    if (botUserId && mentionId === botUserId) {
-      continue;
-    }
-    return mentionId;
-  }
-
-  return null;
-}
-
 function resolveDiscordAuthorDisplayName(author: DiscordMessage["author"]): string | null {
   if (!author) {
     return null;
@@ -194,12 +112,17 @@ function resolveDiscordAuthorDisplayName(author: DiscordMessage["author"]): stri
   return null;
 }
 
-export async function processSharedDiscordMessage(input: {
-  message: DiscordMessage;
-  sharedBotToken: string | null;
-  sharedBotUserId: string | null;
-}): Promise<DiscordMessageProcessResult> {
-  const message = input.message;
+interface InboundSharedDiscordMessage {
+  inboundMessageId: string;
+  channelId: string;
+  authorId: string;
+  text: string;
+  isDirectMessage: boolean;
+  mentionsBot: boolean;
+}
+
+/** The message's ids and text, or null when the shared bot should ignore it outright. */
+function readInboundSharedMessage(message: DiscordMessage, sharedBotUserId: string | null): InboundSharedDiscordMessage | null {
   const inboundMessageId = normalizeDiscordSnowflake(message.id);
   const channelId = normalizeDiscordSnowflake(message.channel_id);
   const authorId = normalizeDiscordSnowflake(message.author?.id);
@@ -210,319 +133,142 @@ export async function processSharedDiscordMessage(input: {
     message.attachments.some((attachment) => typeof attachment.url === "string" && typeof attachment.filename === "string");
 
   if (!inboundMessageId || !channelId || !authorId || isBotMessage) {
-    return { processed: false };
+    return null;
+  }
+  if (sharedBotUserId && authorId === sharedBotUserId) {
+    return null;
   }
 
-  if (input.sharedBotUserId && authorId === input.sharedBotUserId) {
-    return { processed: false };
-  }
-
-  const isDirectMessage = typeof message.guild_id !== "string" || message.guild_id.length === 0;
-  const mentionsBot = input.sharedBotUserId ? messageMentionsBot(message, input.sharedBotUserId) : false;
-  const text = normalizeInboundMessageText(rawText, input.sharedBotUserId);
+  const text = normalizeInboundMessageText(rawText, sharedBotUserId);
   if (!text && !hasAttachments) {
-    return { processed: false };
+    return null;
   }
 
-  if (text) {
-    const pairingAttempt = await consumeConnectorPairCodeForConnectorIfPresent({
-      connectorType: "discord",
-      externalUserId: authorId,
-      messageText: text
-    });
-    if (pairingAttempt.handled) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: buildPairingAttemptResponse(pairingAttempt.outcome)
-      });
-      return { processed: false };
-    }
+  return {
+    inboundMessageId,
+    channelId,
+    authorId,
+    text,
+    isDirectMessage: typeof message.guild_id !== "string" || message.guild_id.length === 0,
+    mentionsBot: sharedBotUserId ? messageMentionsBot(message, sharedBotUserId) : false
+  };
+}
+
+/** Consumes a pairing code in the message, if any, and tells the sender how it went. */
+async function replyToPairingCode(inbound: InboundSharedDiscordMessage, reply: (text: string) => Promise<void>): Promise<boolean> {
+  if (!inbound.text) {
+    return false;
   }
 
-  const command = text ? parseSharedCommand(text) : null;
+  const pairingAttempt = await consumeConnectorPairCodeForConnectorIfPresent({
+    connectorType: "discord",
+    externalUserId: inbound.authorId,
+    messageText: inbound.text
+  });
+  if (pairingAttempt.handled) {
+    await reply(buildPairingAttemptResponse(pairingAttempt.outcome));
+  }
+  return pairingAttempt.handled;
+}
 
+/** The channel's stored workspace context, dropped when its binding is gone, inactive or no longer shared. */
+async function loadSharedChannelContext(channelId: string): Promise<ConnectorChatContext | null> {
   const storedContext = await getConnectorChatContext({
     connectorType: "discord",
     externalChatId: channelId,
     externalThreadId: ""
   });
-
-  let existingContext = storedContext;
-  if (existingContext) {
-    const existingBinding = await getDiscordBindingById(existingContext.bindingId);
-    if (
-      !existingBinding
-      || existingBinding.status !== "active"
-      || resolveDiscordConnectionMode(existingBinding.config_json) !== "shared"
-    ) {
-      existingContext = null;
-    }
+  if (!storedContext) {
+    return null;
   }
 
+  const existingBinding = await getDiscordBindingById(storedContext.bindingId);
+  const stillShared = existingBinding
+    && existingBinding.status === "active"
+    && resolveDiscordConnectionMode(existingBinding.config_json) === "shared";
+  return stillShared ? storedContext : null;
+}
+
+/** The workspace context a plain message runs in, or null after explaining (when mentioned) why there is none. */
+async function resolveMessageContext(
+  scope: SharedDiscordChannelScope,
+  mentionsBot: boolean
+): Promise<ConnectorChatContext | null> {
+  const context = await resolveChannelContextOrOnlyCandidate(scope);
+  if (context) {
+    return context;
+  }
+
+  if (scope.isDirectMessage && scope.candidates.length > 1) {
+    await scope.reply("Multiple workspaces are available. Use /workspace list then /workspace use <slug>.");
+  } else if (!scope.isDirectMessage && mentionsBot) {
+    await scope.reply(scope.candidates.length > 1
+      ? "This channel is not linked to a workspace yet. Run /workspace use <slug> here first."
+      : "This Discord account is not authorized for a shared workspace in this channel yet.");
+  }
+  return null;
+}
+
+/** Senders may post when the channel is open, they are an admin, or the workspace is one of theirs. */
+async function canSendInChannel(
+  scope: SharedDiscordChannelScope,
+  context: ConnectorChatContext,
+  mentionsBot: boolean
+): Promise<boolean> {
+  const isSenderAuthorizedForWorkspace = scope.identity?.isSuperAdmin === true
+    || scope.candidates.some((candidate) => candidate.bindingId === context.bindingId);
+  if (context.discordAccessMode === "open" || isSenderAuthorizedForWorkspace) {
+    return true;
+  }
+
+  if (mentionsBot) {
+    await scope.reply("This channel is restricted. Ask an admin to run /open here or grant you access.");
+  }
+  return false;
+}
+
+export async function processSharedDiscordMessage(input: {
+  message: DiscordMessage;
+  sharedBotToken: string | null;
+  sharedBotUserId: string | null;
+}): Promise<DiscordMessageProcessResult> {
+  const { message, sharedBotToken, sharedBotUserId } = input;
+  const inbound = readInboundSharedMessage(message, sharedBotUserId);
+  if (!inbound) {
+    return { processed: false };
+  }
+
+  const { channelId, isDirectMessage, mentionsBot } = inbound;
+  const reply = (text: string) => sendDiscordTextMessage({ botToken: sharedBotToken, channelId, text });
+  if (await replyToPairingCode(inbound, reply)) {
+    return { processed: false };
+  }
+
+  const command = inbound.text ? parseSharedCommand(inbound.text) : null;
+  const existingContext = await loadSharedChannelContext(channelId);
   const channelIsOpen = existingContext?.discordAccessMode === "open";
-
-  if (!command && !isDirectMessage && !channelIsOpen && input.sharedBotUserId && !mentionsBot) {
+  if (!command && !isDirectMessage && !channelIsOpen && sharedBotUserId && !mentionsBot) {
     return { processed: false };
   }
 
-  const candidateResult = await listSharedWorkspaceCandidates({
-    connectorType: "discord",
-    externalUserId: authorId
-  });
-  const isAdmin = candidateResult.identity?.isSuperAdmin === true;
-
-  if (command?.command === "workspace_list") {
-    const canUse = isAdmin || candidateResult.candidates.length > 0;
-    if (!canUse) {
-      return { processed: false };
-    }
-
-    await sendDiscordTextMessage({
-      botToken: input.sharedBotToken,
-      channelId,
-      text: formatWorkspaceListMessage(candidateResult.candidates)
-    });
+  const candidateResult = await listSharedWorkspaceCandidates({ connectorType: "discord", externalUserId: inbound.authorId });
+  const scope: SharedDiscordChannelScope = {
+    message,
+    channelId,
+    isDirectMessage,
+    sharedBotUserId,
+    identity: candidateResult.identity,
+    candidates: candidateResult.candidates,
+    existingContext,
+    reply
+  };
+  if (command) {
+    await runSharedDiscordCommand(command, scope);
     return { processed: false };
   }
 
-  if (command?.command === "workspace_use") {
-    const canUse = isAdmin || candidateResult.candidates.length > 0;
-    if (!canUse) {
-      return { processed: false };
-    }
-
-    if (!isDirectMessage && !isAdmin) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Only mapped Meowbert admins can change workspace context in server channels."
-      });
-      return { processed: false };
-    }
-
-    const targetBinding = await findSharedWorkspaceBindingBySlug({
-      connectorType: "discord",
-      workspaceSlug: command.slug
-    });
-    if (!targetBinding) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Workspace not found or Discord shared connector is not enabled for that workspace."
-      });
-      return { processed: false };
-    }
-
-    const isAllowed =
-      isAdmin || candidateResult.candidates.some((candidate) => candidate.bindingId === targetBinding.bindingId);
-    if (!isAllowed) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "This Discord account is not authorized for that workspace."
-      });
-      return { processed: false };
-    }
-
-    await upsertConnectorChatContext({
-      connectorType: "discord",
-      externalChatId: channelId,
-      externalThreadId: "",
-      bindingId: targetBinding.bindingId,
-      workspaceId: targetBinding.workspaceId,
-      discordAccessMode: existingContext?.discordAccessMode ?? "restricted",
-      updatedByUserId: candidateResult.identity?.userId ?? null
-    });
-
-    await sendDiscordTextMessage({
-      botToken: input.sharedBotToken,
-      channelId,
-      text: `Workspace set to ${targetBinding.workspaceSlug}.`
-    });
-    return { processed: false };
-  }
-
-  if (command?.command === "open" || command?.command === "close") {
-    if (!isAdmin) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Only mapped Meowbert admins can run this command."
-      });
-      return { processed: false };
-    }
-
-    if (isDirectMessage) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "This command is only available in server channels."
-      });
-      return { processed: false };
-    }
-
-    let targetContext = existingContext;
-    if (!targetContext && candidateResult.candidates.length === 1) {
-      const onlyCandidate = candidateResult.candidates[0];
-      targetContext = await upsertConnectorChatContext({
-        connectorType: "discord",
-        externalChatId: channelId,
-        externalThreadId: "",
-        bindingId: onlyCandidate.bindingId,
-        workspaceId: onlyCandidate.workspaceId,
-        discordAccessMode: "restricted",
-        updatedByUserId: candidateResult.identity?.userId ?? null
-      });
-    }
-
-    if (!targetContext) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Workspace context is not set for this channel. Use @Meowbert /workspace use <slug> first."
-      });
-      return { processed: false };
-    }
-
-    const accessMode = command.command === "open" ? "open" : "restricted";
-    await upsertConnectorChatContext({
-      connectorType: "discord",
-      externalChatId: channelId,
-      externalThreadId: "",
-      bindingId: targetContext.bindingId,
-      workspaceId: targetContext.workspaceId,
-      discordAccessMode: accessMode,
-      updatedByUserId: candidateResult.identity?.userId ?? null
-    });
-
-    await sendDiscordTextMessage({
-      botToken: input.sharedBotToken,
-      channelId,
-      text: command.command === "open"
-        ? "Channel opened. Anyone in this channel can chat with Meowbert."
-        : "Channel closed. Access now follows pairing/grant rules."
-    });
-    return { processed: false };
-  }
-
-  if (command?.command === "pair" || command?.command === "unpair") {
-    if (!isAdmin) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Only mapped Meowbert admins can run this command."
-      });
-      return { processed: false };
-    }
-
-    let targetContext = existingContext;
-    if (!targetContext && candidateResult.candidates.length === 1) {
-      const onlyCandidate = candidateResult.candidates[0];
-      targetContext = await upsertConnectorChatContext({
-        connectorType: "discord",
-        externalChatId: channelId,
-        externalThreadId: "",
-        bindingId: onlyCandidate.bindingId,
-        workspaceId: onlyCandidate.workspaceId,
-        discordAccessMode: "restricted",
-        updatedByUserId: candidateResult.identity?.userId ?? null
-      });
-    }
-
-    if (!targetContext) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Workspace context is not set for this chat. Use /workspace use <slug> first."
-      });
-      return { processed: false };
-    }
-
-    const targetMentionedUserId = findTargetMentionedUserId(message, input.sharedBotUserId);
-    if (!targetMentionedUserId) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Mention a Discord user: /pair @user or /unpair @user"
-      });
-      return { processed: false };
-    }
-
-    if (command.command === "pair") {
-      await grantConnectorExternalAccess({
-        bindingId: targetContext.bindingId,
-        workspaceId: targetContext.workspaceId,
-        externalUserId: targetMentionedUserId,
-        grantedByUserId: candidateResult.identity?.userId ?? null
-      });
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "User granted access for this workspace."
-      });
-      return { processed: false };
-    }
-
-    const removed = await revokeConnectorExternalAccess({
-      bindingId: targetContext.bindingId,
-      externalUserId: targetMentionedUserId
-    });
-    await sendDiscordTextMessage({
-      botToken: input.sharedBotToken,
-      channelId,
-      text: removed ? "User access revoked for this workspace." : "No direct grant found for that user."
-    });
-    return { processed: false };
-  }
-
-  let activeContext = existingContext;
-  if (!activeContext) {
-    if (candidateResult.candidates.length === 1) {
-      const onlyCandidate = candidateResult.candidates[0];
-      activeContext = await upsertConnectorChatContext({
-        connectorType: "discord",
-        externalChatId: channelId,
-        externalThreadId: "",
-        bindingId: onlyCandidate.bindingId,
-        workspaceId: onlyCandidate.workspaceId,
-        discordAccessMode: "restricted",
-        updatedByUserId: candidateResult.identity?.userId ?? null
-      });
-    } else if (isDirectMessage && candidateResult.candidates.length > 1) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "Multiple workspaces are available. Use /workspace list then /workspace use <slug>."
-      });
-      return { processed: false };
-    } else {
-      if (!isDirectMessage && mentionsBot) {
-        await sendDiscordTextMessage({
-          botToken: input.sharedBotToken,
-          channelId,
-          text:
-            candidateResult.candidates.length > 1
-              ? "This channel is not linked to a workspace yet. Run /workspace use <slug> here first."
-              : "This Discord account is not authorized for a shared workspace in this channel yet."
-        });
-      }
-      return { processed: false };
-    }
-  }
-
-  const isSenderAuthorizedForWorkspace =
-    isAdmin ||
-    candidateResult.candidates.some((candidate) => candidate.bindingId === activeContext.bindingId);
-  const canSendInChannel = activeContext.discordAccessMode === "open" || isSenderAuthorizedForWorkspace;
-  if (!canSendInChannel) {
-    if (mentionsBot) {
-      await sendDiscordTextMessage({
-        botToken: input.sharedBotToken,
-        channelId,
-        text: "This channel is restricted. Ask an admin to run /open here or grant you access."
-      });
-    }
+  const activeContext = await resolveMessageContext(scope, mentionsBot);
+  if (!activeContext || !(await canSendInChannel(scope, activeContext, mentionsBot))) {
     return { processed: false };
   }
 
@@ -538,32 +284,29 @@ export async function processSharedDiscordMessage(input: {
           config_json: await syncDiscordBindingBotIdentityIfChanged({
             bindingId: binding.id,
             currentConfigJson: binding.config_json,
-            activeBotUserId: input.sharedBotUserId
+            activeBotUserId: sharedBotUserId
           })
         }
       : binding;
-  if (!candidateResult.identity?.userId) {
-    await sendDiscordTextMessage({
-      botToken: input.sharedBotToken,
-      channelId,
-      text: "Pair your Discord account before sending shared-workspace task requests."
-    });
+  const actorUserId = candidateResult.identity?.userId;
+  if (!actorUserId) {
+    await reply("Pair your Discord account before sending shared-workspace task requests.");
     return { processed: false };
   }
 
   return processAuthorizedDiscordMessageForBinding({
     binding: resolvedBinding,
-    inboundMessageId,
+    inboundMessageId: inbound.inboundMessageId,
     channelId,
     replyToText: typeof message.referenced_message?.content === "string" ? message.referenced_message.content : null,
-    text,
+    text: inbound.text,
     attachments: message.attachments,
-    actorUserId: candidateResult.identity.userId,
-    botTokenOverride: input.sharedBotToken,
+    actorUserId,
+    botTokenOverride: sharedBotToken,
     expectedConnectionMode: "shared",
-    receivedByBotUserId: input.sharedBotUserId,
+    receivedByBotUserId: sharedBotUserId,
     messageMetadata: {
-      authorId,
+      authorId: inbound.authorId,
       authorDisplayName: resolveDiscordAuthorDisplayName(message.author),
       guildId: isDirectMessage ? null : normalizeDiscordSnowflake(message.guild_id),
       receivedAt: normalizeIsoTimestamp(message.timestamp)
