@@ -1,7 +1,8 @@
 /*
- * Task top bar: one balanced, non-overlapping row on desktop with title + status + context on the
- * left, a clean segmented view switcher, and uniform icon actions on the right.
- * Phones keep the stacked layout in mobile/conversation.css.
+ * Task top bar: never collides or overlaps at any container width.
+ * Wide topbars keep title, status, context, tabs and actions on one clean row;
+ * narrow panes (split view, open sidebars) wrap cleanly onto a second row instead
+ * of crushing the title or colliding pills into tabs.
  */
 
 .chat-task-topbar {
@@ -12,14 +13,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  row-gap: 0.4rem;
+  column-gap: 0.75rem;
   min-width: 0;
 }
 
 .chat-task-topbar .task-topbar-summary {
   display: flex;
   align-items: center;
-  flex: 1 1 0%;
+  flex: 1 1 16rem;
   min-width: 0;
 }
 
@@ -30,6 +33,22 @@
   min-width: 0;
   max-width: 100%;
   gap: 0.45rem;
+  flex-wrap: nowrap;
+}
+
+.chat-task-topbar .task-topbar-title-row > * {
+  flex-shrink: 0;
+}
+
+.chat-task-topbar .task-topbar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .chat-task-topbar .task-topbar-status {
@@ -50,10 +69,11 @@
   flex-shrink: 0;
 }
 
+/* Quiet borderless context pill matching the status badge beside it. */
 .chat-task-topbar .context-usage-pill {
-  height: 1.625rem;
+  height: 1.5rem;
   padding: 0 0.55rem;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
   background: var(--surface-soft);
   color: var(--text-muted);
@@ -65,63 +85,63 @@
 
 .chat-task-topbar .context-usage-pill:hover,
 .chat-task-topbar .context-usage-pill.expanded {
-  border-color: color-mix(in srgb, var(--brand) 42%, var(--border));
+  border-color: var(--border);
   background: var(--surface-muted);
   color: var(--text);
 }
 
-/* Segmented view switcher: consistent height, aligned icons, crisp active pill. */
+/* Flat borderless view tabs — no double-bordered capsule fighting with the pills beside it. */
 .chat-task-topbar .task-tab-row {
   display: inline-flex;
   align-items: center;
   align-self: center;
   flex: 0 0 auto;
-  padding: 2px;
-  gap: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-soft) 78%, transparent);
+  padding: 0;
+  gap: 0.15rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
 .chat-task-topbar .task-tab-row-main {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0.15rem;
   flex: 0 0 auto;
 }
 
 .chat-task-topbar .task-tab-row .tab-btn {
-  height: 1.625rem;
-  min-height: 1.625rem;
+  height: 1.875rem;
+  min-height: 1.875rem;
   padding: 0 0.55rem;
   gap: 0.35rem;
   border: 0;
-  border-radius: calc(var(--radius-md) - 2px);
+  border-radius: var(--radius-md);
   background: transparent;
   box-shadow: none;
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .chat-task-topbar .task-tab-row .tab-btn svg {
-  width: 0.92rem;
-  height: 0.92rem;
+  width: 0.94rem;
+  height: 0.94rem;
   flex-shrink: 0;
 }
 
 .chat-task-topbar .task-tab-row .tab-btn:hover {
-  background: color-mix(in srgb, var(--surface) 65%, transparent);
+  background: var(--surface-soft);
   color: var(--text);
 }
 
 .chat-task-topbar .task-tab-row .tab-btn.active {
-  background: var(--surface);
+  background: var(--surface-muted);
   color: var(--text);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
 
 .chat-task-topbar .task-tab-btn-label {
@@ -146,13 +166,13 @@
   color: var(--brand);
 }
 
-/* Right-hand utility actions: uniform 30px ghost icons separated cleanly from view tabs. */
+/* Right-hand utility actions: uniform 30px ghost icon buttons. */
 .chat-task-topbar .task-topbar-controls {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 0.2rem;
-  margin-left: 0;
+  gap: 0.15rem;
+  margin-left: auto;
 }
 
 .chat-task-topbar .task-topbar-controls :is(.task-topbar-icon-btn, .icon-btn-subtle) {
@@ -160,8 +180,8 @@
   width: 1.875rem;
   height: 1.875rem;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-muted);
   box-shadow: none;
@@ -169,7 +189,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .chat-task-topbar .task-topbar-controls :is(.task-topbar-icon-btn, .icon-btn-subtle) svg {
@@ -188,18 +208,22 @@
 .chat-task-topbar .task-topbar-controls :is(.task-topbar-icon-btn, .icon-btn-subtle).active {
   transform: none;
   border-color: transparent;
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
-  color: var(--brand);
+  background: transparent;
+  color: var(--text);
   box-shadow: none;
+}
+
+.chat-task-topbar .task-topbar-controls :is(.task-topbar-icon-btn, .icon-btn-subtle).active:hover:not(:disabled) {
+  background: var(--surface-soft);
 }
 
 .chat-task-topbar .task-topbar-controls .icon-btn-subtle.active::after {
   content: "";
   position: absolute;
-  top: 0.28rem;
-  right: 0.28rem;
-  width: 5px;
-  height: 5px;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 4px;
+  height: 4px;
   border-radius: var(--radius-pill);
   background: var(--brand);
 }
@@ -238,28 +262,8 @@
 
   .chat-task-topbar .task-topbar-primary-row {
     min-height: var(--control-lg);
-    gap: 0.75rem;
-    flex-wrap: nowrap;
-  }
-
-  .chat-task-topbar .task-topbar-title-row {
-    flex-wrap: nowrap;
-    gap: 0.45rem;
-  }
-
-  .chat-task-topbar .task-topbar-title-row > * {
-    flex-shrink: 0;
-  }
-
-  .chat-task-topbar .task-topbar-title {
-    flex: 0 1 auto;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--fs-md);
-    font-weight: 600;
+    row-gap: 0.45rem;
+    column-gap: 0.85rem;
   }
 
   .chat-task-topbar .task-topbar-primary-row > .task-tab-row {
@@ -268,6 +272,7 @@
   }
 
   .chat-task-topbar .task-topbar-controls {
+    margin-left: 0;
     padding-left: 0.5rem;
     border-left: 1px solid var(--border-subtle);
   }
@@ -276,7 +281,7 @@
 /* Inactive tabs drop their labels before the title runs out of room. */
 @media (min-width: 1121px) and (max-width: 1480px) {
   .chat-task-topbar .task-tab-row .tab-btn:not(.active) {
-    width: 1.75rem;
+    width: 1.875rem;
     padding: 0;
     justify-content: center;
   }

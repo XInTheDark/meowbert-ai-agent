@@ -447,8 +447,17 @@
 
 .nav-link.nested-link {
   margin-left: 0;
-  padding-left: 2.2rem;
+  min-height: 1.85rem;
+  padding: 0.3rem 0.55rem 0.3rem 2.15rem;
   color: var(--text-muted);
+}
+
+.nav-link.nested-link:hover {
+  color: var(--text);
+}
+
+.nav-link.nested-link.active {
+  color: var(--nav-active-text);
 }
 
 .nav-link.project-link {

@@ -1,4 +1,4 @@
-import { Bell, Brain, Cable, LayoutGrid, Search, Settings, Shield, Wallet } from "lucide-react";
+import { Bell, LayoutGrid, Search, Settings, Shield, Wallet } from "lucide-react";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { prefetchProject } from "../../pages/environment/projects/prefetchProject";
 import type { NavItem } from "./SidebarNavItem";
@@ -21,10 +21,8 @@ export function useSidebarNavigation() {
     { to: `/app/${activeWorkspaceId}/notifications`, icon: Bell, label: "Notifications" }
   ];
 
-  // Workspace-scoped destinations stay in the sidebar under Workspace, never buried in the personal account menu.
+  // Workspace management stays in the sidebar; Memory and Connectors sit cleanly under Workspace Settings without extra icons.
   const workspaceManageItems: NavItem[] = [
-    { to: `/app/${activeWorkspaceId}/memory`, icon: Brain, label: "Memory" },
-    { to: `/app/${activeWorkspaceId}/connectors`, icon: Cable, label: "Connectors" },
     { to: `/app/${activeWorkspaceId}/settings`, icon: Settings, label: "Workspace Settings" }
   ];
   if (user?.is_super_admin) {

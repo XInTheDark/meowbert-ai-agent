@@ -868,13 +868,18 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  gap: 0.85rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: none;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 
 .project-card:hover {
-  border-color: color-mix(in srgb, var(--brand) 35%, var(--border-subtle));
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--border));
+  background: color-mix(in srgb, var(--surface-soft) 45%, var(--surface));
 }
 
 .project-card:has(.project-card-title:focus-visible) {
@@ -891,9 +896,15 @@
   place-items: center;
   width: var(--control-lg);
   height: var(--control-lg);
-  border-radius: var(--radius-sm);
-  background: var(--surface-control);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
   color: var(--text-muted);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.project-card:hover .project-card-icon {
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-soft));
+  color: var(--brand);
 }
 
 .project-card-body {

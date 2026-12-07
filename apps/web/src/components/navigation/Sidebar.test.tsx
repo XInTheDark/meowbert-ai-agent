@@ -197,6 +197,8 @@ describe("Sidebar", () => {
     ]));
     expect(sidebarLinks).not.toContain("/app/ws1/subscription");
     expect(sidebarLinks).not.toContain("/app/ws1/admin");
+    expect(container.querySelector('.sidebar a[href="/app/ws1/memory"] svg')).toBeNull();
+    expect(container.querySelector('.sidebar a[href="/app/ws1/connectors"] svg')).toBeNull();
 
     clickByLabel("Ada Lovelace");
     const panel = document.querySelector(".sidebar-menu-panel");

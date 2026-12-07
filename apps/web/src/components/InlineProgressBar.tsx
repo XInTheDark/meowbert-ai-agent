@@ -10,11 +10,7 @@ interface InlineProgressBarProps {
 }
 
 /**
- * A compact indeterminate progress bar following Material's linear motion: two bars
- * sweep the track on offset schedules rather than one block wiping across.
- *
- * - 400ms show delay to avoid flashing on fast loads
- * - pin="top" fixes it to the top of the viewport
+ * Quiet indeterminate hairline progress bar with a single smooth glide and no snap flicker.
  */
 export function InlineProgressBar({ label, pin, delayMs = 400 }: InlineProgressBarProps) {
   const [visible, setVisible] = useState(delayMs === 0);
@@ -44,9 +40,6 @@ export function InlineProgressBar({ label, pin, delayMs = 400 }: InlineProgressB
       {label ? <span className="inline-progress-bar-label">{label}</span> : null}
       <div className="inline-progress-bar-track">
         <div className="inline-progress-bar-bar primary">
-          <span className="inline-progress-bar-bar-inner" />
-        </div>
-        <div className="inline-progress-bar-bar secondary">
           <span className="inline-progress-bar-bar-inner" />
         </div>
       </div>

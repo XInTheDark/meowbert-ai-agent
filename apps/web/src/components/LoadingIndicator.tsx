@@ -13,14 +13,10 @@ interface LoadingIndicatorProps {
 }
 
 /**
- * Google-style circular indeterminate activity indicator.
- *
- * Combines continuous 360-degree linear SVG rotation with an expanding and contracting
- * stroke-dash arc matching Google Material Design. On the Google themes, the stroke also
- * cycles through the four Google brand colours.
+ * Calm, continuous circular activity indicator without frame-snapping dash jumps.
  */
 export function LoadingIndicator({
-  size = 36,
+  size = 28,
   label,
   center = false,
   delayMs = 400,
@@ -59,12 +55,20 @@ export function LoadingIndicator({
         aria-hidden="true"
       >
         <circle
+          className="loading-indicator-track"
+          cx="24"
+          cy="24"
+          r="19"
+          fill="none"
+          strokeWidth="3.5"
+        />
+        <circle
           className="loading-indicator-arc"
           cx="24"
           cy="24"
-          r="20"
+          r="19"
           fill="none"
-          strokeWidth="4"
+          strokeWidth="3.5"
           strokeLinecap="round"
         />
       </svg>

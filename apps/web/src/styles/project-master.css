@@ -296,17 +296,20 @@ body.is-resizing-split iframe {
   align-items: center;
 }
 
-.project-task-pane .task-folder-row,
-.project-task-pane .task-item:not(:hover, .is-active) {
+.project-task-pane .explorer-row.task-folder-row,
+.project-task-pane .explorer-row.task-item {
   background: transparent;
+  transition: background var(--dur-fast) ease;
 }
 
-.project-task-pane .task-folder-row:hover {
+.project-task-pane .explorer-row.task-folder-row:is(:hover, .menu-open),
+.project-task-pane .explorer-row.task-item:is(:hover, .menu-open) {
   background: var(--surface-soft);
 }
 
-.project-task-pane .task-item.is-active {
-  background: color-mix(in srgb, var(--brand) 10%, transparent);
+.project-task-pane .explorer-row.task-item.is-active,
+.project-task-pane .explorer-row.task-item.is-active:hover {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 
 .project-task-pane .task-item.is-active .task-title {

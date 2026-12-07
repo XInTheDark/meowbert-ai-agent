@@ -1057,19 +1057,24 @@ a.landing-footer-link:hover {
 
 .loading-screen {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   text-align: center;
-  gap: 0.75rem;
   background: var(--bg);
   padding: 1.5rem;
+}
+
+.loading-screen-card {
+  display: grid;
   justify-items: center;
+  gap: 0.85rem;
 }
 
 .loading-mark-wrap {
   position: relative;
-  width: 6.4rem;
-  height: 6.4rem;
+  width: 3.5rem;
+  height: 3.5rem;
   display: grid;
   place-items: center;
 }
@@ -1078,8 +1083,7 @@ a.landing-footer-link:hover {
   width: 100%;
   height: 100%;
   color: var(--brand);
-  filter: drop-shadow(0 16px 26px color-mix(in srgb, var(--brand) 16%, transparent));
-  animation: loading-mark-float 3.8s ease-in-out infinite;
+  animation: loading-mark-breathe 2.2s ease-in-out infinite;
 }
 
 .loading-mark svg {
@@ -1087,64 +1091,35 @@ a.landing-footer-link:hover {
   height: 100%;
 }
 
-.loading-mark-sheen {
-  position: absolute;
-  inset: -0.45rem;
-  border-radius: var(--radius-pill);
-  background:
-    linear-gradient(120deg,
-      transparent 0%,
-      transparent 34%,
-      color-mix(in srgb, var(--brand) 82%, white) 47%,
-      color-mix(in srgb, var(--brand) 36%, transparent) 56%,
-      transparent 68%,
-      transparent 100%);
-  background-size: 240% 100%;
-  mix-blend-mode: screen;
-  opacity: 0.7;
-  filter: blur(10px);
-  animation: loading-mark-sheen 2.8s ease-in-out infinite;
-  pointer-events: none;
+.loading-screen-bar {
+  width: 7.5rem;
 }
 
-@keyframes loading-mark-float {
+.loading-screen-label {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+@keyframes loading-mark-breathe {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    opacity: 0.72;
   }
 
   50% {
-    transform: translateY(-4px) scale(1.015);
+    opacity: 1;
   }
 }
 
-@keyframes loading-mark-sheen {
-  0% {
-    background-position: 140% 0;
-    transform: translateX(-0.35rem) rotate(0deg);
-  }
-
-  50% {
-    transform: translateX(0.2rem) rotate(6deg);
-  }
-
-  100% {
-    background-position: -20% 0;
-    transform: translateX(0.45rem) rotate(0deg);
-  }
-}
-
-/* Inline progress bar
-   Material indeterminate linear progress: two bars sweep the track on offset
-   schedules, each combining a translate (on the bar) with a scaleX (on its inner
-   span). The easing curves below are the Material Components values; they are what
-   give the motion its characteristic stretch-and-snap. */
+/* Inline progress bar: one calm, seamless glide across the track with no wrap jump. */
 .inline-progress-bar {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
   align-items: center;
-  animation: inline-progress-fade-in 0.25s ease-out both;
+  width: 100%;
+  animation: inline-progress-fade-in 180ms ease-out both;
 }
 
 .inline-progress-bar-label {
@@ -1155,137 +1130,54 @@ a.landing-footer-link:hover {
 .inline-progress-bar-track {
   position: relative;
   width: 100%;
-  height: 4px;
+  height: 3px;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   overflow: hidden;
 }
 
 .inline-progress-bar-bar {
   position: absolute;
   inset: 0;
-  transform-origin: top left;
   will-change: transform;
+}
+
+.inline-progress-bar-bar.primary {
+  width: 38%;
+  animation: inline-progress-glide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .inline-progress-bar-bar-inner {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--brand);
-  transform-origin: top left;
-  will-change: transform;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--brand) 35%,
+    var(--brand) 65%,
+    transparent 100%
+  );
 }
 
-.inline-progress-bar-bar.primary {
-  left: -145.166611%;
-  animation: inline-progress-primary-translate 2s infinite linear;
-}
-
-.inline-progress-bar-bar.primary .inline-progress-bar-bar-inner {
-  animation: inline-progress-primary-scale 2s infinite linear;
-}
-
-.inline-progress-bar-bar.secondary {
-  left: -54.888891%;
-  animation: inline-progress-secondary-translate 2s infinite linear;
-}
-
-.inline-progress-bar-bar.secondary .inline-progress-bar-bar-inner {
-  animation: inline-progress-secondary-scale 2s infinite linear;
-}
-
-@keyframes inline-progress-primary-translate {
+@keyframes inline-progress-glide {
   0% {
-    transform: translateX(0);
-  }
-
-  20% {
-    animation-timing-function: cubic-bezier(0.5, 0, 0.701732, 0.495819);
-    transform: translateX(0);
-  }
-
-  59.15% {
-    animation-timing-function: cubic-bezier(0.302435, 0.381352, 0.55, 0.956352);
-    transform: translateX(83.67142%);
+    transform: translateX(-110%);
   }
 
   100% {
-    transform: translateX(200.611057%);
+    transform: translateX(370%);
   }
 }
 
-@keyframes inline-progress-primary-scale {
-  0% {
-    transform: scaleX(0.08);
-  }
-
-  36.65% {
-    animation-timing-function: cubic-bezier(0.334731, 0.12482, 0.785844, 1);
-    transform: scaleX(0.08);
-  }
-
-  69.15% {
-    animation-timing-function: cubic-bezier(0.06, 0.11, 0.6, 1);
-    transform: scaleX(0.661479);
-  }
-
-  100% {
-    transform: scaleX(0.08);
-  }
-}
-
-@keyframes inline-progress-secondary-translate {
-  0% {
-    animation-timing-function: cubic-bezier(0.15, 0, 0.515058, 0.409685);
-    transform: translateX(0);
-  }
-
-  25% {
-    animation-timing-function: cubic-bezier(0.31033, 0.284058, 0.8, 0.733712);
-    transform: translateX(37.651913%);
-  }
-
-  48.35% {
-    animation-timing-function: cubic-bezier(0.4, 0.627035, 0.6, 0.902026);
-    transform: translateX(84.386165%);
-  }
-
-  100% {
-    transform: translateX(160.277782%);
-  }
-}
-
-@keyframes inline-progress-secondary-scale {
-  0% {
-    animation-timing-function: cubic-bezier(0.205028, 0.057051, 0.57661, 0.453971);
-    transform: scaleX(0.08);
-  }
-
-  19.15% {
-    animation-timing-function: cubic-bezier(0.152313, 0.196432, 0.648374, 1.004315);
-    transform: scaleX(0.457104);
-  }
-
-  44.15% {
-    animation-timing-function: cubic-bezier(0.257759, 0.228423, 0.936293, 0.851724);
-    transform: scaleX(0.72796);
-  }
-
-  100% {
-    transform: scaleX(0.08);
-  }
-}
-
-/* Circular indeterminate indicator
-   Google Material Design circular progress spinner with continuous 360-degree
-   linear rotation combined with an expanding and contracting stroke-dash arc. */
+/* Circular activity indicator: continuous rotation on a faint track, zero frame snap. */
 .loading-indicator {
   display: inline-flex;
   flex-direction: column;
   gap: 0.5rem;
   align-items: center;
-  animation: inline-progress-fade-in 0.25s ease-out both;
+  animation: inline-progress-fade-in 160ms ease-out both;
 }
 
 .loading-indicator-center {
@@ -1296,17 +1188,20 @@ a.landing-footer-link:hover {
 }
 
 .loading-indicator-spinner {
-  animation: loading-indicator-rotate 1.4s linear infinite;
+  animation: loading-indicator-rotate 0.85s linear infinite;
   transform-origin: center;
 }
 
-/* r=20 gives a circumference of ~125.66px */
+.loading-indicator-track {
+  stroke: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+/* r=19 gives a circumference of ~119.4px; fixed 34px arc rotates seamlessly. */
 .loading-indicator-arc {
   stroke: var(--brand);
   stroke-linecap: round;
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: loading-indicator-dash 1.4s ease-in-out infinite;
+  stroke-dasharray: 34 120;
+  stroke-dashoffset: 0;
 }
 
 .loading-indicator-label {
@@ -1324,26 +1219,6 @@ a.landing-footer-link:hover {
   }
 }
 
-@keyframes loading-indicator-dash {
-  0% {
-    stroke-dasharray: 1px, 200px;
-    stroke-dashoffset: 0;
-    transform: rotate(0deg);
-  }
-
-  50% {
-    stroke-dasharray: 100px, 200px;
-    stroke-dashoffset: -15px;
-    transform: rotate(135deg);
-  }
-
-  100% {
-    stroke-dasharray: 100px, 200px;
-    stroke-dashoffset: -125px;
-    transform: rotate(450deg);
-  }
-}
-
 /* Pin to top of viewport */
 .inline-progress-bar[data-pin="top"] {
   position: fixed;
@@ -1357,52 +1232,44 @@ a.landing-footer-link:hover {
 
 .inline-progress-bar[data-pin="top"] .inline-progress-bar-track {
   border-radius: 0;
-  height: 3px;
+  height: 2px;
+  background: transparent;
 }
 
 .inline-progress-bar[data-pin="top"] .inline-progress-bar-label {
   display: none;
 }
 
-/* Loading skeletons
-   A skeleton mirrors the shape of the content it stands in for, so the layout
-   does not shift when real content arrives. */
+/* Loading skeletons: calm, seamless opacity pulse with zero strobe or band snap. */
 .skeleton {
   display: block;
   width: 100%;
   height: 0.8rem;
   border-radius: var(--radius-xs);
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--text) 7%, transparent) 25%,
-      color-mix(in srgb, var(--text) 13%, transparent) 37%,
-      color-mix(in srgb, var(--text) 7%, transparent) 63%
-    );
-  background-size: 400% 100%;
-  animation: skeleton-sheen 1.4s ease-in-out infinite;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  animation: skeleton-breathe 1.8s ease-in-out infinite;
 }
 
 .skeleton-circle {
   border-radius: var(--radius-pill);
 }
 
-@keyframes skeleton-sheen {
-  0% {
-    background-position: 100% 50%;
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
   }
 
-  100% {
-    background-position: 0 50%;
+  50% {
+    opacity: 0.88;
   }
 }
 
-/* Task list placeholder rows */
-
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .skeleton,
+  .loading-mark {
     animation: none;
-    background: color-mix(in srgb, var(--text) 9%, transparent);
+    opacity: 0.7;
   }
 }
 
@@ -1416,54 +1283,13 @@ a.landing-footer-link:hover {
   }
 }
 
-/* The google themes get the four-colour Google cycle on top of the shared motion.
-   Each colour is held flat for a full arc cycle rather than interpolated, so the
-   swap happens in one frame while the arc is at its shortest. */
-
-@keyframes loading-indicator-colors {
-  0%,
-  24.99% {
-    stroke: #4285f4;
-    background-color: #4285f4;
-  }
-
-  25%,
-  49.99% {
-    stroke: #ea4335;
-    background-color: #ea4335;
-  }
-
-  50%,
-  74.99% {
-    stroke: #fbbc05;
-    background-color: #fbbc05;
-  }
-
-  75%,
-  100% {
-    stroke: #34a853;
-    background-color: #34a853;
-  }
-}
-
 /* Motion here is decorative; the role="status" label still announces the load. */
 @media (prefers-reduced-motion: reduce) {
   .loading-indicator-spinner {
-    animation-duration: 3.2s;
+    animation-duration: 2.4s;
   }
 
-  .loading-indicator-arc {
-    animation: none;
-    stroke-dasharray: 94, 126;
-    stroke-dashoffset: 0;
-  }
-
-  .inline-progress-bar-bar.secondary {
-    display: none;
-  }
-
-  .inline-progress-bar-bar.primary,
-  .inline-progress-bar-bar.primary .inline-progress-bar-bar-inner {
+  .inline-progress-bar-bar.primary {
     animation-duration: 3s;
   }
 }
@@ -2093,7 +1919,7 @@ a.landing-footer-link:hover {
 }
 
 .explorer-row:not(.explorer-header):hover {
-  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
+  background: var(--surface-soft);
 }
 
 .explorer-header {
@@ -3935,8 +3761,8 @@ a.managed-task-card:hover {
 .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
 
 @keyframes thinking-bounce {
-  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
-  40% { transform: translateY(-0.35rem); opacity: 1; }
+  0%, 100% { opacity: 0.28; transform: scale(0.88); }
+  50% { opacity: 0.95; transform: scale(1); }
 }
 
 /* Thought Summaries */
@@ -4018,12 +3844,10 @@ a.managed-task-card:hover {
 @keyframes tool-inspector-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 24%, transparent);
-    opacity: 0.8;
+    opacity: 0.55;
   }
 
   50% {
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 0%, transparent);
     opacity: 1;
   }
 }
