@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, FileText, FolderOpen, Link2, Loader2, Palette, Paperclip, Upload } from "lucide-react";
 import { MenuSheet } from "../mobile/MenuSheet";
 import {

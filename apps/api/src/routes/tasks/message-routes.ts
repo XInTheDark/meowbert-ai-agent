@@ -1,6 +1,6 @@
 import { localTaskMutationError } from "../../services/devices/execution-targets.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { query, withTransaction } from "../../lib/db.js";
+import { query } from "../../lib/db.js";
 import { getPromptEntitlementStatus, recordPromptUsageIfRequired } from "../../services/billing/entitlements.js";
 import {
   filterVisiblePlatformAgentSelectionForUser,

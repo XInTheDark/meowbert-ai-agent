@@ -51,11 +51,6 @@ const DEFAULT_SHORTCUT_PREFERENCES: DesktopShortcutPreferences = {
   revealFolder: "CommandOrControl+Shift+O"
 };
 
-const DEFAULT_ACTIVE_CONTEXT: DesktopActiveContext = {
-  workspaceId: null,
-  environmentId: null
-};
-
 function stateFilePath(): string {
   return path.join(app.getPath("userData"), "desktop-state.json");
 }

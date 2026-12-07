@@ -189,22 +189,29 @@ export function shrinkBaseline(offenders, baseline) {
   return next;
 }
 
+/** One run: with `update`, the baseline is shrunk first and the run checks against the shrunk one. */
+export function runCheck(offenders, baseline, { update }) {
+  const checked = update ? shrinkBaseline(offenders, baseline) : baseline;
+  const { failures, stale } = compareWithBaseline(offenders, checked);
+  const count = (entries) => Object.keys(entries).length;
+  const errors = [
+    ...failures.map((failure) => `over limit: ${failure}`),
+    ...stale.map((key) => `smaller than its baseline, run with --update: ${key}`)
+  ];
+  if (failures.length > 0) errors.push(`${failures.length} function(s) break the size rule in AGENTS.md: split them by responsibility.`);
+  const info = update ? [`Baseline now lists ${count(checked)} functions (was ${count(baseline)}).`] : [];
+  if (errors.length === 0) info.push(`Function sizes OK (${count(checked)} baselined functions still to split).`);
+  return { baseline: checked, info, errors };
+}
+
 function main() {
   const baseline = fs.existsSync(BASELINE_PATH) ? JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) : {};
-  const offenders = collectOffenders();
-  if (process.argv.includes("--update")) {
-    const next = shrinkBaseline(offenders, baseline);
-    fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(next, null, 2)}\n`);
-    console.log(`Baseline now lists ${Object.keys(next).length} functions (was ${Object.keys(baseline).length}).`);
-  }
-  const { failures, stale } = compareWithBaseline(offenders, process.argv.includes("--update") ? shrinkBaseline(offenders, baseline) : baseline);
-  for (const failure of failures) console.error(`over limit: ${failure}`);
-  for (const key of stale) console.error(`smaller than its baseline, run with --update: ${key}`);
-  if (failures.length > 0) {
-    console.error(`\n${failures.length} function(s) break the size rule in AGENTS.md: split them by responsibility.`);
-  }
-  if (failures.length > 0 || stale.length > 0) process.exit(1);
-  console.log(`Function sizes OK (${Object.keys(baseline).length} baselined functions still to split).`);
+  const update = process.argv.includes("--update");
+  const result = runCheck(collectOffenders(), baseline, { update });
+  if (update) fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(result.baseline, null, 2)}\n`);
+  for (const line of result.info) console.log(line);
+  for (const line of result.errors) console.error(line);
+  if (result.errors.length > 0) process.exit(1);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

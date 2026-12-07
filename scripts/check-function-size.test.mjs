@@ -5,6 +5,7 @@ import {
   MAX_HOOK_CALLS,
   MAX_OWN_LINES,
   measureSource,
+  runCheck,
   shrinkBaseline,
   violations
 } from "./check-function-size.mjs";
@@ -64,4 +65,15 @@ test("the baseline lets listed functions shrink but never grow or gain new entri
 
   const shrunk = shrinkBaseline({ "a.ts > big": { ownLines: 180 }, "a.ts > fresh": { hookCalls: 30 } }, baseline);
   assert.deepEqual(shrunk, { "a.ts > big": { ownLines: 180 } });
+});
+
+test("an update run reports the shrunk baseline, not the one it started from", () => {
+  const baseline = { "a.ts > big": { ownLines: 200 }, "a.ts > fixed": { ownLines: 150 } };
+  const result = runCheck({ "a.ts > big": { ownLines: 180, line: 1 } }, baseline, { update: true });
+  assert.deepEqual(result.baseline, { "a.ts > big": { ownLines: 180 } });
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.info, [
+    "Baseline now lists 1 functions (was 2).",
+    "Function sizes OK (1 baselined functions still to split)."
+  ]);
 });

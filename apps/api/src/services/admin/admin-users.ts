@@ -12,8 +12,7 @@ import { config } from "../../lib/config.js";
 import { currentUtcMonthBounds } from "../billing/subscriptions.js";
 import {
   buildUsageAdjustmentEvents,
-  dedupeUsageWindows,
-  type UsageAdjustmentWindow
+  dedupeUsageWindows
 } from "./admin-usage-adjustments.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;

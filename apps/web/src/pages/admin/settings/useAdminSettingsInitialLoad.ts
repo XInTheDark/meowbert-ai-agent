@@ -3,7 +3,6 @@ import type { ApiClient } from "../../../lib/api";
 import type {
   AdminRuntimeMigrationsResponse,
   AdminSettingsResponse,
-  AdminStorageResponse,
   EmailInboundDebugEventsResponse,
   NewsletterCampaignsResponse,
   SharedConnectorStatusResponse,

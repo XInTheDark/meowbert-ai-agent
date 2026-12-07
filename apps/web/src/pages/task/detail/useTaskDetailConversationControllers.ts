@@ -1,6 +1,4 @@
 import { useCallback, useMemo } from "react";
-import type { LiveToolCall, TaskMessage } from "../../../lib/types";
-import type { ToolInspectorSelection } from "../../../components/taskConversation/ToolActivityInspectorPanel";
 import { resolveToolInspectorSelection } from "../../../components/taskConversation/shared";
 import { useTaskDetailBranchSwitcher } from "./useTaskDetailBranchSwitcher";
 import { useTaskDetailConversation } from "./useTaskDetailConversation";

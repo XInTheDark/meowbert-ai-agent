@@ -1,8 +1,6 @@
 import type { TaskExecutionTarget } from "@meowbert/shared";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import fs from "node:fs";
-import path from "node:path";
 import { createTaskMessageMetadata } from "@meowbert/shared";
 import type { TaskExecutionJob } from "@meowbert/shared";
 import type { TaskRunToolOptions } from "@meowbert/shared";

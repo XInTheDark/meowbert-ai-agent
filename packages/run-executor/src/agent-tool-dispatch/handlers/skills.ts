@@ -4,7 +4,6 @@ import { callMcpTool, parseSkillToolName, providerSafeSkillToolId, type McpConne
 import { getAvailableSkills } from "../../agent/skill-registry.js";
 import {
   ENABLE_SKILL_TOOL_NAME,
-  LIST_SKILLS_TOOL_NAME,
   enableSkillArgumentsSchema
 } from "../../agent-tools/index.js";
 import { parseToolArguments } from "../../agent/utils.js";

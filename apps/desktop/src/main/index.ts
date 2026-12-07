@@ -18,11 +18,10 @@ import {
   type MenuItemConstructorOptions,
   type OpenDialogOptions
 } from "electron";
-import { isVisualComputerToolName, type TaskStatus } from "@meowbert/shared";
+import type { TaskStatus } from "@meowbert/shared";
 import type {
   DesktopActiveContext,
   DesktopComputerActionInput,
-  DesktopComputerActionResult,
   DesktopCapabilities,
   DesktopDownloadInput,
   DesktopDownloadResult,

@@ -85,7 +85,7 @@ function LongHorizonOverview(props: {
   workflow: LongHorizonWorkflowOverview;
   sidebar: TaskDetailWorkflowSidebarController;
 }) {
-  const { plan, latestSubmissionMessage, latestRound, reviews } = props.workflow.longHorizon;
+  const { plan, latestRound, reviews } = props.workflow.longHorizon;
   const currentRoundReviews = reviews.filter((r) => r.round_no === latestRound);
   const reviewers = props.workflow.longHorizon.reviewers ?? [];
   const matchedReviewIds = new Set<string>();

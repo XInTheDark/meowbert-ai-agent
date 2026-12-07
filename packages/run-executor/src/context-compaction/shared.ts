@@ -5,14 +5,10 @@ import type { OpenAiProviderConfig } from "../agent/openai-client.js";
 import type { RunControl } from "../agent/ports/run-control.js";
 import type { ModelGateway } from "../agent/ports/model-gateway.js";
 import {
-  estimateContextTokens,
   estimateTokensFromText,
-  getMaxContextWindowTokens,
   isPlainObject,
   safeStringify,
-  stringifyContextEstimateValue,
-  truncate,
-  truncateWithOptionalLimit
+  stringifyContextEstimateValue
 } from "./token-estimation.js";
 
 export {

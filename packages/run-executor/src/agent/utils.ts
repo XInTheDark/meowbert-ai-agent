@@ -1,7 +1,6 @@
 import { fileTypeFromBuffer } from "file-type";
 import { labelMessageSender } from "../project-master/message-sender.js";
 import type {
-  ResponseInputContent,
   ResponseCustomToolCall,
   ResponseFunctionToolCall,
   ResponseInputItem,

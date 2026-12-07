@@ -5,7 +5,6 @@ import { getSourceCatalogEntry } from "../sources/source-catalog.js";
 import {
   buildRcloneChildItemId,
   buildRcloneRemotePath,
-  getRcloneParentItemId,
   normalizeRcloneItemId,
   parseRcloneSourceConfig
 } from "../sources/rclone-config.js";
