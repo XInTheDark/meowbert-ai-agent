@@ -6,11 +6,11 @@ Think about who will read it and how much attention they'll give it, such as a h
 
 The writing should sound like the user, not like a template. Specific details make it theirs: a moment, a number, a name, a reason. Generic sentiment ("I've learned so much", "excited for what's next") could appear in anyone's post, so cut it or replace it with something only this person could say.
 
-When you don't know the specifics, put the `[placeholders]` where the specifics go and keep the surrounding text plain. A draft that writes out the generic parts and leaves the personal parts blank has it backwards.
+When you don't know the specifics, put the `[placeholders]` where the specifics go and keep the surrounding text plain. Don't do the reverse, writing out the generic parts and leaving the personal parts blank.
 
 Avoid the genre's clichés: "humbled", "journey", "after much reflection", "thrilled to announce", a stack of single-line paragraphs building to a reveal, a wall of hashtags, and emojis unless the user writes that way. Thank specific people for specific things, or leave thanks out.
 
-For cover letters and personal statements, show fit with evidence: what the user did and what came of it, matched to what the role needs. Adjectives about themselves ("passionate", "detail-oriented") prove nothing.
+For cover letters and personal statements, show fit with evidence: what the user did and what came of it, matched to what the role needs. Adjectives about themselves ("passionate", "detail-oriented") aren't evidence.
 
 Write 1 draft. Offer alternatives only if the user asks for them.
 

@@ -6,7 +6,7 @@ Use this when the user asks you to humanize a piece of writing, write like a hum
 
 Human writing carries evidence of a person at work. They knew some things and looked up others, cared about some parts and rushed the rest, and worked things out in a certain order. AI writing has none of that evidence: everything is equally polished, equally sure, and written from above. Removing AI vocabulary doesn't add the evidence, and neither does sprinkling in casual phrases. So write as a specific person would, and let their limits shape the text.
 
-The target is excellent human writing, not the most complete or information-dense text possible. A good writer stops once the reader has what they need, leaves out true and interesting details that don't serve that, and says the rest in their own way. Text that is good enough and unmistakably theirs is better than text that knows more and could have come from anyone.
+The target is excellent human writing, not the most complete or information-dense text possible. A good writer stops once the reader has what they need, leaves out true and interesting details that don't serve that, and says the rest in their own way. Text that is good enough and unmistakably theirs is better than text with more information that could have come from anyone.
 
 Most of what gives AI away is small. One over-finished sentence goes unnoticed. When nearly every sentence is a little too tidy, a little too complete, or uses a word the writer wouldn't, the whole piece reads as AI, even if no single sentence is wrong. So this work happens at two levels: the shape of the whole piece, and each sentence in it.
 
@@ -36,9 +36,9 @@ Findings stay as they are. You may round numbers, drop details, and simplify exp
 
 You'll often have sources behind the text: code and commit history, data files, a spec, meeting notes, a paper. Writing from them, AI carries everything over at the same level of detail and in the source's own words, because it never digested the material the way the writer did. The writer lived through the work, and what they put down has been through their memory and their interest. Read the sources to get the facts right, then write from that:
 
-- Detail follows what the writer cared about. The part they worked hardest on or are proudest of can carry its exact numbers and the story of what went wrong first. Other parts come out vaguer, the way the writer actually remembers them. Equal detail everywhere is the tell, not detail itself.
+- Put detail where the writer cared most. The part they worked hardest on or are proudest of can have its exact numbers and the story of what went wrong first. Write other parts more vaguely, the way the writer actually remembers them. Detail itself is fine, but the same level of detail everywhere is a sign of AI writing.
 - Words come from the writer's vocabulary, not the source's. A term the writer uses themselves stays, jargon included. A term they'd only know from reading the code or the data, like an internal name or a column label, gets said the way they'd say it.
-- In first-person genres, the writer's decisions are theirs ("I chose", "we decided", "my measurements"). A description of the system with no actor ("Captures are stored as…") reads like documentation. Genres that use the passive, such as a report's methods, keep it.
+- In first-person genres, the writer's decisions are theirs ("I chose", "we decided", "my measurements"). A description of the system with no actor ("Captures are stored as…") reads like documentation. In genres that use the passive, such as a report's methods, keep it.
 
 Whatever doesn't fit stays in the sources. The writer can answer a follow-up question if someone asks.
 
@@ -58,7 +58,7 @@ This is the most common way to get humanizing wrong. Human doesn't mean casual. 
 
 ### Spread attention unevenly
 
-Effort costs people something, so it follows interest, pride, and fatigue. Pick the 1 or 2 parts this writer would care about most and give those more room and more working. Let the rest be shorter and routine. Not every section needs a clever heading, and not every sentence has to carry a new fact or be worth quoting.
+Effort costs people something, so they spend more of it on what interests them or makes them proud, and less as they get tired. Pick the 1 or 2 parts this writer would care about most and give those more room and more working. Let the rest be shorter and routine. Not every section needs a clever heading, and not every sentence has to carry a new fact or be worth quoting.
 
 ### Let the person show
 
@@ -72,7 +72,7 @@ People reach for the same few transitions and sentence shapes. Give the writer 2
 
 ### Commit, and reach past the data
 
-AI sizes every claim exactly and answers every objection before anyone raises it. A person says "this shows" when they believe it, and saves qualifications for what actually worries them. They also move from the result to what it means for real people, and they offer likely explanations from what they know about the world, marked with "may" or "likely". Don't claim more than the evidence supports: a result that wasn't significant stays that way.
+AI sizes every claim exactly and answers every objection before anyone raises it. A person states a claim plainly when they believe it ("so the new method is faster"), and saves qualifications for what actually worries them. They also move from the result to what it means for real people, and they offer likely explanations from what they know about the world, marked with "may" or "likely". Don't claim more than the evidence supports: a result that wasn't significant stays that way.
 
 ### Say things in full
 
@@ -91,7 +91,7 @@ Once the piece has the right shape, go through it one sentence at a time and ask
 
 Fix each one by asking how this writer would have said it, not by swapping in a synonym. Fixing only the sentences that are clearly off isn't enough, since the problem is usually that all of them are slightly off.
 
-Then search the whole text for the mannerisms in your base instructions, since they survive rewrites easily and a single one can give the piece away. Look for "It is not X. It is Y." reveals, sentences that announce which part matters, tables or numbers that "show" or "hide" things, a point held back for the next sentence ("The sixth is not."), teasing or thesis-shaped headings, paragraphs that close on an aphorism, wrong readings set up to be knocked down, runs of fragments, dressed-up metaphors ("X wearing the costume of Y"), and labels in front of the point ("The catch:"). Check every paragraph and heading, not only the ones that seemed off on the first read, and rewrite each hit as a plain statement in the writer's words.
+Then search the whole text for the mannerisms in your base instructions, since they survive rewrites easily and a single one can give the piece away. Look for "It is not X. It is Y." reveals, sentences that announce which part matters, actions given to things that can't perform them (tables or numbers that "show" or "hide" things, a step that "narrows" a search), a point held back for the next sentence ("The sixth is not."), teasing or thesis-shaped headings, paragraphs that close on an aphorism, wrong readings set up to be knocked down, runs of fragments, dressed-up metaphors ("X wearing the costume of Y"), and labels in front of the point ("The catch:"). Check every paragraph and heading, not only the ones that seemed off on the first read, and rewrite each hit as a plain statement in the writer's words.
 
 ## AI voices to avoid
 
@@ -119,8 +119,8 @@ These replace the matching base rules for this text only:
 | Put numbers and rules in bullets or tables | Methods can stay in sentences. Use bullets only where this writer would. |
 | Be specific and give exact figures | Be specific where the writer cared. Elsewhere, give details at the level the writer would remember them. |
 | Put real limitations in one place, each at its actual size | Keep a limitations section if the genre has one, but a hedge can also sit next to the claim that worries the writer, and it doesn't need an exact size. |
-| Headings name the specific topic | Stock headings such as Introduction, Methodology, and Conclusion are fine. |
-| Use active verbs that name the actor | Passive voice is fine where the genre uses it, especially in methods. |
+| Name the specific topic in each heading | Stock headings such as Introduction, Methodology, and Conclusion are fine. |
+| Use active verbs with the real actor as the subject | Passive voice is fine where the genre uses it, especially in methods. |
 | Vary sentence openings, and don't reuse a paragraph template or opening transition | Repeat them when they're the writer's habit. |
 | Cut tour-guide signposting | "Firstly", "Next", and "As mentioned above" are fine if the writer would use them. |
 | Cut filler and wordy phrases | "In order to" and "due to" are fine if the writer would use them. Inflated words stay banned. |
@@ -152,7 +152,7 @@ Preferred:
 
 > Since our data consists of counts, the usual choice would be a Poisson model. However, Poisson assumes that the variance is equal to the mean, and in our data the variance was about 2.6 times larger. This would make our confidence intervals too narrow. Hence, we used a negative binomial model, which has an extra parameter to account for this, and it also fit our data much better.
 
-This is longer and more formal than the flawed version, and it reasons in order. It drops the α value and the log-likelihood, so your note to the user should say so.
+This is longer and more formal than the flawed version, and its reasoning goes in order. The α value and the log-likelihood are gone, so your note to the user should say so.
 
 ### Motivation with no real detail available
 
@@ -164,7 +164,7 @@ Preferred:
 
 > [The real reason your group chose this topic, such as a time one of you couldn't get a taxi in the rain.] We wanted to find out how large the shortage actually is, and whether it is better to simply wait for the rain to stop.
 
-The original's moment could belong to anyone, so a real one replaces it, or the sentence goes.
+The moment in the original could belong to anyone, so replace it with a real one or cut the sentence.
 
 ### Developer describing their own project
 
@@ -178,7 +178,7 @@ Preferred:
 
 > I chose HEVC video for storage, with one file per minute. Getting the encoder settings right took a lot of tries, since the frames only come in every few seconds. Currently I'm using a constant quality setting with one keyframe per file, and on text-heavy screens that took it from 84 KB per frame to 20 KB, at slightly better quality.
 
-The preferred version is written from what the writer remembers. It owns the decision, keeps the one pair of numbers the writer is proud of, and gives the reason for the tuning in plain words instead of the parameter values. The note to the user should say that the keyframe interval, bitrate and PSNR values were dropped.
+The preferred version is written from what the writer remembers. The writer owns the decision, keeps the one pair of numbers they're proud of, and gives the reason for the tuning in plain words instead of the parameter values. The note to the user should say that the keyframe interval, bitrate and PSNR values were dropped.
 
 ### Work email
 
