@@ -5,7 +5,7 @@ export const PROJECT_MEMORY_PARENT_DIRNAME = "projects";
 export const PROJECT_MEMORY_ACTIONS_FILENAME = "actions.json";
 export const WORKSPACE_MEMORY_INDEX_DIR = ".meowbert/memory-index";
 export const DEFAULT_MEMORY_ENABLED = true;
-export const DEFAULT_THOUGHT_PERSISTENCE_ENABLED = true;
+export const DEFAULT_THOUGHT_PERSISTENCE_ENABLED = false;
 export const DEFAULT_MEMORY_SYNTHESIS_ENABLED = false;
 export const DEFAULT_SUGGESTED_ACTIONS_ENABLED = true;
 

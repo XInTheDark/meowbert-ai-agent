@@ -533,7 +533,7 @@ export function buildSystemPrompt(
   options: SystemPromptRuntimeOptions
 ): string {
   const memoryEnabled = options.memoryEnabled === true;
-  const thoughtPersistenceEnabled = memoryEnabled && options.thoughtPersistenceEnabled !== false;
+  const thoughtPersistenceEnabled = memoryEnabled && options.thoughtPersistenceEnabled === true;
   const memoryDir = path.resolve(workspaceRoot, WORKSPACE_MEMORY_DIRNAME);
   const memoryMainFilePath = options.memoryMainFilePath ?? path.resolve(memoryDir, WORKSPACE_MEMORY_MAIN_FILENAME);
   const projectMemoryMainFilePath = options.projectMemoryMainFilePath ?? null;

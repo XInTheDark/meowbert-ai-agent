@@ -68,7 +68,7 @@ describe("workspace settings response formatter", () => {
       nativeCompactionEnabled: true,
       contextCompactionBackend: "native",
       sendMetadataToModel: false,
-      thoughtPersistenceEnabled: true,
+      thoughtPersistenceEnabled: false,
       runAsRoot: true
     });
   });
@@ -77,13 +77,13 @@ describe("workspace settings response formatter", () => {
     expect(formatWorkspaceSettingsResponse({
       contextCompactionBackend: "summary",
       sendMetadataToModel: true,
-      thoughtPersistenceEnabled: false
+      thoughtPersistenceEnabled: true
     }, true, false)).toMatchObject({
       memoryEnabled: true,
       nativeCompactionEnabled: false,
       contextCompactionBackend: "summary",
       sendMetadataToModel: true,
-      thoughtPersistenceEnabled: false,
+      thoughtPersistenceEnabled: true,
       runAsRoot: false
     });
   });

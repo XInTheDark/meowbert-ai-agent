@@ -68,9 +68,9 @@ describe("project memory helpers", () => {
 });
 
 describe("workspace thought persistence helpers", () => {
-  it("defaults thought persistence to enabled", () => {
-    expect(getWorkspaceThoughtPersistenceEnabled({})).toBe(true);
-    expect(getWorkspaceThoughtPersistenceEnabled(null)).toBe(true);
+  it("defaults thought persistence to disabled", () => {
+    expect(getWorkspaceThoughtPersistenceEnabled({})).toBe(false);
+    expect(getWorkspaceThoughtPersistenceEnabled(null)).toBe(false);
   });
 
   it("reads an explicit disabled override", () => {

@@ -157,7 +157,7 @@ function useWorkspaceSettingsDrafts(workspaceSettings: WorkspaceSettings | null)
     setSendMetadataToModel(workspaceSettings?.sendMetadataToModel === true);
     setCodeModeEnabled(workspaceSettings?.codeModeEnabled !== false);
     setMemoryEnabled(workspaceSettings?.memoryEnabled === true);
-    setThoughtPersistenceEnabled(workspaceSettings?.thoughtPersistenceEnabled !== false);
+    setThoughtPersistenceEnabled(workspaceSettings?.thoughtPersistenceEnabled === true);
     setMemorySynthesisEnabled(workspaceSettings?.memorySynthesisEnabled === true);
     setSuggestedActionsEnabled(workspaceSettings?.suggestedActionsEnabled !== false);
     setRunAsRootEnabled(workspaceSettings?.runAsRoot === true);
