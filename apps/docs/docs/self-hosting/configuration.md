@@ -35,6 +35,27 @@ You rarely need to touch the config file after [setup](/getting-started/quicksta
 - `sandbox.maxRunningContainers`: the most sandboxes the Docker host runs at once, counting task runs, shell sessions, and short-lived tool containers from every worker. Defaults to 64. When all are in use, a new sandbox waits for a free one, and the task fails if none frees up within 10 minutes. Stopping or interrupting the task ends the wait right away. Multiply this by `memoryMb` to see roughly how much memory sandboxes can use together.
 - `sandbox.resources`: limits for each task's container. `storageMb` is the per-workspace storage limit (a user's plan or admin override can change it). It is only enforced, and usage only shown, on backends with [XFS project quotas](/reference/xfs-project-quotas); elsewhere workspaces are not capped.
 
+### Database memory
+
+The bundled PostgreSQL starts with its stock memory settings, which suit a small machine. On a larger server, raise them in `.env`, then run `docker compose up -d` to apply them. For a server with about 24 GB of RAM that also runs the rest of Meowbert:
+
+```bash
+MEOWBERT_POSTGRES_SHARED_BUFFERS=4GB
+MEOWBERT_POSTGRES_EFFECTIVE_CACHE_SIZE=12GB
+MEOWBERT_POSTGRES_SHM_SIZE=1gb
+MEOWBERT_POSTGRES_WORK_MEM=16MB
+MEOWBERT_POSTGRES_MAINTENANCE_WORK_MEM=512MB
+MEOWBERT_POSTGRES_RANDOM_PAGE_COST=1.1
+```
+
+Leave room for sandboxes: `shared_buffers` is memory they can no longer use. `RANDOM_PAGE_COST=1.1` is for databases on SSDs.
+
+Query statistics (`pg_stat_statements`) are preloaded. To read them, enable the extension once:
+
+```bash
+docker compose exec meowbert-postgres psql -U postgres -d meowbert -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+```
+
 ### Skills
 
 `skills.browserUse`, `skills.htmlCanvas`, and `skills.office` turn the browser, canvas, and Office skills on or off. They also control what's bundled into a locally built sandbox image.

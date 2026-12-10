@@ -14,7 +14,19 @@ services:
       POSTGRES_PASSWORD: ${MEOWBERT_POSTGRES_PASSWORD:-postgres}
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
       PGDATA: /var/lib/postgresql/data/pgdata
-    command: ["postgres", "-c", "password_encryption=scram-sha-256"]
+    # Memory settings default to Postgres's own values. Raise them on larger servers.
+    shm_size: ${MEOWBERT_POSTGRES_SHM_SIZE:-256mb}
+    command:
+      [
+        "postgres",
+        "-c", "password_encryption=scram-sha-256",
+        "-c", "shared_preload_libraries=pg_stat_statements",
+        "-c", "shared_buffers=${MEOWBERT_POSTGRES_SHARED_BUFFERS:-128MB}",
+        "-c", "effective_cache_size=${MEOWBERT_POSTGRES_EFFECTIVE_CACHE_SIZE:-4GB}",
+        "-c", "work_mem=${MEOWBERT_POSTGRES_WORK_MEM:-4MB}",
+        "-c", "maintenance_work_mem=${MEOWBERT_POSTGRES_MAINTENANCE_WORK_MEM:-64MB}",
+        "-c", "random_page_cost=${MEOWBERT_POSTGRES_RANDOM_PAGE_COST:-4}"
+      ]
     ports:
       - "${MEOWBERT_POSTGRES_BIND_ADDRESS:-127.0.0.1}:${MEOWBERT_POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
