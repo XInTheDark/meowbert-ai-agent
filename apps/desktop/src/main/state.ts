@@ -263,6 +263,12 @@ function generateBridgeToken(): string {
   return `mbt_${randomBytes(24).toString("hex")}`;
 }
 
+/** Whether the bridge has been set up, without creating a token the way reading its settings does. */
+export async function hasBridgeSettings(): Promise<boolean> {
+  await pendingStateWrite;
+  return (await readPersistedState()).bridgeSettings !== undefined;
+}
+
 export async function readBridgeSettings(): Promise<DesktopBridgeSettings> {
   return updateState((state) => {
     const existing = state.bridgeSettings;

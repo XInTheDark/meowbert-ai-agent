@@ -52,6 +52,7 @@ import {
   parkBridgeRun,
   regenerateBridgeToken,
   setBridgeToolMode,
+  startConfiguredBridgeServer,
   stopBridgeServer
 } from "./bridge/bridge-service";
 import { createDesktopUpdater, type DesktopUpdater } from "./updater";
@@ -1156,6 +1157,7 @@ app.whenReady().then(async () => {
   const bootstrap = await readBootstrapData();
   currentShortcutPreferences = bootstrap.shortcutPreferences;
   void startConfiguredLocalExecutor();
+  void startConfiguredBridgeServer().catch((error) => console.error("Bridge MCP server failed to start", error));
   try {
     registerGlobalShortcuts(currentShortcutPreferences);
   } catch (error) {

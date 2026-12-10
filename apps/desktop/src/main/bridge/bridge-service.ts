@@ -1,5 +1,5 @@
 import type { BridgeHandoffInfo, BridgeServerStatus, BridgeToolMode } from "@meowbert/shared";
-import { readBridgeSettings, regenerateBridgeBearerToken, saveBridgeSettings } from "../state";
+import { hasBridgeSettings, readBridgeSettings, regenerateBridgeBearerToken, saveBridgeSettings } from "../state";
 import { BridgeMcpServer } from "./bridge-mcp-server";
 import { BridgeRegistry } from "./bridge-registry";
 
@@ -35,6 +35,13 @@ export async function ensureBridgeServerStarted(): Promise<BridgeServerStatus> {
     startPromise = null;
   });
   return startPromise;
+}
+
+/** MCP clients connect when they launch, so a bridge that was set up before must already be listening. */
+export async function startConfiguredBridgeServer(): Promise<void> {
+  if (await hasBridgeSettings()) {
+    await ensureBridgeServerStarted();
+  }
 }
 
 export async function getBridgeServerStatus(): Promise<BridgeServerStatus> {
