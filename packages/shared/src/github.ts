@@ -110,9 +110,13 @@ export function buildGitHubRuntimeEnv(
     GIT_AUTHOR_EMAIL: email,
     GIT_COMMITTER_NAME: displayName,
     GIT_COMMITTER_EMAIL: email,
-    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_COUNT: "2",
     GIT_CONFIG_KEY_0: `url.${tokenizedGithubBaseUrl}.insteadOf`,
     GIT_CONFIG_VALUE_0: "https://github.com/",
+    // An empty value clears git's credential helpers, so it never tries to save the token. Task
+    // shells have their own HOME, where macOS finds no keychain and shows a dialog.
+    GIT_CONFIG_KEY_1: "credential.https://github.com.helper",
+    GIT_CONFIG_VALUE_1: "",
     MEOWBERT_GITHUB_LOGIN: login
   };
 

@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildGitHubRuntimeEnv,
@@ -33,6 +37,25 @@ describe("buildGitHubRuntimeEnv", () => {
     expect(env.MEOWBERT_GITHUB_DEFAULT_ORG).toBe("my-org");
     expect(env.GIT_CONFIG_KEY_0).toContain("url.https://x-access-token:gho_exampletoken@github.com/.insteadOf");
     expect(env.GIT_CONFIG_VALUE_0).toBe("https://github.com/");
+  });
+
+  it("keeps git from handing the token to a credential helper", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "meowbert-git-"));
+    const calls = path.join(home, "calls");
+    // The empty first entry drops this machine's own helpers, so the test never reaches a real keychain.
+    fs.writeFileSync(path.join(home, ".gitconfig"), '[credential]\n\thelper =\n\thelper = "!f() { echo $1 >> \\"$HOME/calls\\"; }; f"\n');
+    const env = { ...process.env, ...buildGitHubRuntimeEnv({ accessToken: "ghs_exampletoken", login: "octocat" }), HOME: home, XDG_CONFIG_HOME: home };
+    const approve = (host: string) => execFileSync("git", ["credential", "approve"], {
+      cwd: home, env, input: `protocol=https\nhost=${host}\nusername=x-access-token\npassword=ghs_exampletoken\n\n`
+    });
+    try {
+      approve("github.com");
+      expect(fs.existsSync(calls)).toBe(false);
+      approve("example.com");
+      expect(fs.readFileSync(calls, "utf8").trim()).toBe("store");
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("includes GitHub App repository access metadata when available", () => {
