@@ -70,20 +70,15 @@ This is the default for most work. Use it when one agent run is enough.
 
 ### Long Horizon
 
-Choose **Long Horizon** when you want the agent to:
-
-- clarify first,
-- write a durable plan,
-- execute against that plan,
-- and pass a reviewer panel before the task is allowed to finish.
+Choose **Long Horizon** when you want the agent to keep working until a reviewer approves the result. The task can't finish before that approval.
 
 This is ideal for larger tasks where you do not want the model to stop after a shallow partial answer.
 
 ### Deep Research
 
-Choose **Deep Research** when you need a careful, source-aware answer. It follows the Long Horizon clarify, plan, execute, and review flow, but is designed to investigate both deeply and broadly as the question requires.
+Choose **Deep Research** when you need a careful, source-aware answer. It follows the Long Horizon work-and-review flow, but is designed to investigate both deeply and broadly as the question requires.
 
-For example, it can follow official documentation and PDFs closely for a specific program, or compare official information with independent reporting and user experience when the real-world picture may differ. It asks concise questions when the research goal or expected deliverable is unclear, keeps meaningful progress updates during the work, and by default gives a concise conclusion first with the sources it actually used at the end.
+For example, it can follow official documentation and PDFs closely for a specific program, or compare official information with independent reporting and user experience when the real-world picture may differ. When the research goal or expected deliverable is unclear, it works from the most likely reading and says what it assumed. It keeps meaningful progress updates during the work and by default gives a concise conclusion first with the sources it actually used at the end.
 
 Turn on **Web Search** in Tools when you want current web research. The task can also use any other tools, Skills, or Sources you select.
 
@@ -91,7 +86,7 @@ Turn on **Web Search** in Tools when you want current web research. The task can
 
 Choose **Quality control** when the final wording, structure, formatting, or visual design needs dedicated review before delivery.
 
-Quality control follows the same clarify, plan, execute, and review flow as Long Horizon. Its reviewer focuses on the human experience of the result: whether the reply is intuitive and well organized, whether text artifacts read naturally, and whether presentations, documents, images, and other visual files are clean and polished.
+Quality control follows the same work-and-review flow as Long Horizon. Its reviewer focuses on the human experience of the result: whether the reply is intuitive and well organized, whether text artifacts read naturally, and whether presentations, documents, images, and other visual files are clean and polished.
 
 If the reviewer finds a problem, the task revises the result and submits it again before finishing.
 

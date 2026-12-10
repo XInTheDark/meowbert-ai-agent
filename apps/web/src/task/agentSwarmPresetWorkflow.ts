@@ -14,7 +14,6 @@ export function buildSwarmPresetWorkflow(swarm: NonNullable<AgentSummary["swarm"
     tokenBudget: swarm.tokenBudget,
     timeBudgetMinutes: swarm.timeBudgetMinutes,
     advanced: { ...swarm.advanced },
-    enableClarifyPhase: true,
     enableReviewPhase: true
   };
 }

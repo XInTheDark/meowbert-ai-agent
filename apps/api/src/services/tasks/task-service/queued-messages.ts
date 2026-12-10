@@ -19,7 +19,6 @@ const QUEUEABLE_RUN_KINDS = new Set([
   "scheduled_auto",
   "infinite_auto",
   "infinite_checkin",
-  "long_horizon_clarify",
   "long_horizon_main",
   "agent_swarm_leader"
 ]);

@@ -68,7 +68,6 @@ function buildContext(): LoadedWorkflowRunContext {
       elapsedSeconds: 0,
       remainingSeconds: null,
       isApproachingTimeLimit: false,
-      enableClarifyPhase: true,
       enableReviewPhase: true,
       latestApprovalTally: null
     }

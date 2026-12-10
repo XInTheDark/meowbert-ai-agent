@@ -48,9 +48,9 @@ function ParametersSummary({ controller }: ControllerProps) {
     return (
       <div className="task-parameters-summary">
         <strong>{controller.workflowSummary}</strong>
-        <span>{controller.props.workflowConfig?.type === "agent_swarm"
-          ? "The leader splits work across lanes when it helps."
-          : "Clarify first, then execute against a durable plan."}</span>
+        {controller.props.workflowConfig?.type === "agent_swarm"
+          ? <span>The leader splits work across lanes when it helps.</span>
+          : null}
       </div>
     );
   }
@@ -374,16 +374,10 @@ function LongHorizonForm({
         <summary>Advanced options</summary>
         <div className="task-parameters-advanced-content">
           <label className="task-parameters-toggle">
-            <input type="checkbox" checked={controller.draft.longHorizonEnableClarifyPhase}
-              onChange={(event) => controller.draft.setLongHorizonEnableClarifyPhase(event.target.checked)}
-              disabled={controller.isApplying} />
-            <span><strong>Clarify phase</strong><small>Clarifies requirements and writes a durable PLAN.md before starting work.</small></span>
-          </label>
-          <label className="task-parameters-toggle">
             <input type="checkbox" checked={controller.draft.longHorizonEnableReviewPhase}
               onChange={(event) => controller.draft.setLongHorizonEnableReviewPhase(event.target.checked)}
               disabled={controller.isApplying} />
-            <span><strong>Review phase</strong><small>Audits work against the plan with an independent reviewer before final delivery.</small></span>
+            <span><strong>Review phase</strong><small>An independent reviewer checks the work before it is delivered.</small></span>
           </label>
         </div>
       </details>
@@ -392,7 +386,6 @@ function LongHorizonForm({
         <button type="button" className="btn ghost" onClick={() => {
           controller.draft.setLongHorizonTokenBudget("");
           controller.draft.setLongHorizonTimeBudgetMinutes("");
-          controller.draft.setLongHorizonEnableClarifyPhase(true);
           controller.draft.setLongHorizonEnableReviewPhase(true);
           void controller.workflow.clearWorkflow();
         }} disabled={controller.isApplying}>Clear</button>

@@ -141,7 +141,6 @@ async function createRequestedTask(input: {
       ...baseInput,
       tokenBudget: workflow.tokenBudget ?? null,
       timeBudgetMinutes: workflow.timeBudgetMinutes ?? null,
-      enableClarifyPhase: workflow.enableClarifyPhase,
       enableReviewPhase: workflow.enableReviewPhase,
       reviewMode: workflow.type === "quality_control" ? "quality_control" : "standard",
       researchMode: workflow.type === "deep_research" ? "deep_research" : "standard"

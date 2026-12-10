@@ -22,7 +22,6 @@ import { activateTaskTimeLimitInTx } from "./task-service/time-limit.js";
 import { applyUserHarnessPatchInTx } from "./task-harness-settings.js";
 
 type WorkflowPhase =
-  | "clarify"
   | "working"
   | "approved"
   | "completed";
@@ -53,7 +52,6 @@ export interface BaseCreateWorkflowInput {
 type LongHorizonWorkflowInput = BaseCreateWorkflowInput & {
   tokenBudget?: number | null;
   timeBudgetMinutes?: number | null;
-  enableClarifyPhase?: boolean;
   enableReviewPhase?: boolean;
   reviewMode?: "standard" | "quality_control";
   researchMode?: "standard" | "deep_research";
@@ -124,7 +122,7 @@ export async function ensureWorkflowInitialRun(input: {
   workspaceId: string;
   environmentId: string;
   initiatorUserId: string;
-  mode: "long_horizon_clarify" | "long_horizon_main" | "agent_swarm_leader";
+  mode: "long_horizon_main" | "agent_swarm_leader";
   toolOptionsOverride?: TaskMessageToolOptions;
 }): Promise<{ runId: string }> {
   const run = await ensureDispatchedRun({
@@ -151,7 +149,7 @@ async function reuseExistingWorkflowTask(input: {
   workspaceId: string;
   environmentId: string;
   initiatorUserId: string;
-  mode: "long_horizon_clarify" | "long_horizon_main" | "agent_swarm_leader";
+  mode: "long_horizon_main" | "agent_swarm_leader";
   toolOptionsOverride?: TaskMessageToolOptions;
 }): Promise<{ taskId: string; runId: string; userMessageId: string; reusedExisting: true }> {
   const run = await ensureWorkflowInitialRun({
@@ -333,8 +331,7 @@ async function createLongHorizonWorkflowRecords(
   taskId: string,
   reviewerTaskIds: string[],
   reviewerCount: number,
-  workflowTitle: string,
-  enableClarifyPhase: boolean
+  workflowTitle: string
 ): Promise<{ userMessageId: string; userMessageCreatedAt: string }> {
   return withTransaction(async (client) => {
     const parent = await insertTaskWithInitialUserMessage(client, {
@@ -366,13 +363,12 @@ async function createLongHorizonWorkflowRecords(
     await insertWorkflowRow(client, {
       taskId,
       workflowType: "long_horizon",
-      phase: enableClarifyPhase ? "clarify" : "working",
+      phase: "working",
       config: {
         ...(input.sendAt ? { scheduledStartAt: input.sendAt } : {}),
         reviewerCount,
         tokenBudget: input.tokenBudget ?? null,
         timeBudgetMinutes: input.timeBudgetMinutes ?? null,
-        enableClarifyPhase,
         enableReviewPhase: input.enableReviewPhase !== false,
         reviewMode: input.reviewMode ?? "standard",
         researchMode: input.researchMode ?? "standard"
@@ -437,7 +433,6 @@ export async function createLongHorizonWorkflowTask(input: LongHorizonWorkflowIn
     || (input.reviewMode === "quality_control"
       ? "Quality Control Task"
       : input.researchMode === "deep_research" ? "Deep Research Task" : "Long Horizon Task");
-  const enableClarifyPhase = input.enableClarifyPhase !== false;
   const enableReviewPhase = input.enableReviewPhase !== false;
   const reviewerCount = enableReviewPhase ? LONG_HORIZON_REVIEWER_COUNT : 0;
   const reviewerTaskIds = Array.from({ length: reviewerCount }, () => randomUUID());
@@ -452,7 +447,7 @@ export async function createLongHorizonWorkflowTask(input: LongHorizonWorkflowIn
       workspaceId: input.workspaceId,
       environmentId: input.environmentId,
       initiatorUserId: input.initiatorUserId,
-      mode: enableClarifyPhase ? "long_horizon_clarify" : "long_horizon_main"
+      mode: "long_horizon_main"
     });
   }
 
@@ -463,8 +458,7 @@ export async function createLongHorizonWorkflowTask(input: LongHorizonWorkflowIn
       taskId,
       reviewerTaskIds,
       reviewerCount,
-      workflowTitle,
-      enableClarifyPhase
+      workflowTitle
     );
   } catch (error) {
     if (!input.taskId || !isTaskPrimaryKeyConflict(error)) {
@@ -480,7 +474,7 @@ export async function createLongHorizonWorkflowTask(input: LongHorizonWorkflowIn
       workspaceId: input.workspaceId,
       environmentId: input.environmentId,
       initiatorUserId: input.initiatorUserId,
-      mode: enableClarifyPhase ? "long_horizon_clarify" : "long_horizon_main"
+      mode: "long_horizon_main"
     });
   }
 
@@ -491,7 +485,7 @@ export async function createLongHorizonWorkflowTask(input: LongHorizonWorkflowIn
     workspaceId: input.workspaceId,
     environmentId: input.environmentId,
     initiatorUserId: input.initiatorUserId,
-    mode: enableClarifyPhase ? "long_horizon_clarify" : "long_horizon_main"
+    mode: "long_horizon_main"
   });
 
   return {

@@ -5,9 +5,7 @@ export interface TaskCancellationMonitor {
   // Stays active across interrupt-and-resume so an in-flight model stream can finish cleanly
   // without breaking upstream session caches; aborts immediately on explicit stop or supersession.
   modelAbortSignal: AbortSignal;
-  assertNotCancelled: (options?: {
-    allowNewerAttempt?: boolean;
-  }) => Promise<void>;
+  assertNotCancelled: () => Promise<void>;
   stop: () => void;
 }
 
@@ -62,12 +60,6 @@ export function startTaskCancellationMonitor(
     }
   };
 
-  const shouldIgnoreCancellation = (options?: {
-    allowNewerAttempt?: boolean;
-  }): boolean => {
-    return options?.allowNewerAttempt === true && cancellationReason === "newer_attempt";
-  };
-
   const scheduleDeadlineAbort = (): void => {
     if (stopped || knownCancelled || timeLimitDeadlineAtMs === null || !Number.isFinite(timeLimitDeadlineAtMs)) {
       return;
@@ -78,10 +70,8 @@ export function startTaskCancellationMonitor(
     }, Math.max(0, timeLimitDeadlineAtMs - Date.now()));
   };
 
-  const assertNotCancelled = async (options?: {
-    allowNewerAttempt?: boolean;
-  }): Promise<void> => {
-    if ((knownCancelled || controller.signal.aborted) && !shouldIgnoreCancellation(options)) {
+  const assertNotCancelled = async (): Promise<void> => {
+    if (knownCancelled || controller.signal.aborted) {
       throw resolveAbortError(controller.signal);
     }
     if (timeLimitDeadlineAtMs !== null && Number.isFinite(timeLimitDeadlineAtMs) && Date.now() >= timeLimitDeadlineAtMs) {
@@ -94,9 +84,6 @@ export function startTaskCancellationMonitor(
       throw resolveAbortError(controller.signal);
     }
     if (!cancellation.latestAttempt) {
-      if (options?.allowNewerAttempt === true) {
-        return;
-      }
       markCancelled("newer_attempt");
       throw resolveAbortError(controller.signal);
     }

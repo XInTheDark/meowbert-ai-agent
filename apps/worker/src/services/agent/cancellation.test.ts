@@ -64,23 +64,6 @@ describe("task cancellation handling", () => {
     monitor.stop();
   });
 
-  it("can ignore a newer-attempt supersession when finalization explicitly allows it", async () => {
-    mockedIsTaskRunLatestAttempt.mockResolvedValue(false);
-
-    const monitor = startTaskCancellationMonitor(createTestRunControl({ runId: "run-old" }));
-    await expect(monitor.assertNotCancelled({ allowNewerAttempt: true })).resolves.toBeUndefined();
-    monitor.stop();
-  });
-
-  it("still rejects explicit task cancellation even when newer attempts are allowed", async () => {
-    mockedIsTaskRunLatestAttempt.mockResolvedValue(false);
-    mockedIsCancellationRequested.mockResolvedValue(true);
-
-    const monitor = startTaskCancellationMonitor(createTestRunControl({ runId: "run-old" }));
-    await expect(monitor.assertNotCancelled({ allowNewerAttempt: true })).rejects.toThrow("TASK_CANCELLED");
-    monitor.stop();
-  });
-
   it("treats an expired task time limit as cancelled during cancellation checks", async () => {
     const monitor = startTaskCancellationMonitor(createTestRunControl({ runId: "run-old" }), {
       timeLimitDeadlineAt: new Date(Date.now() - 1_000).toISOString()

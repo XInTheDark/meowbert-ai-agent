@@ -122,7 +122,6 @@ describe("applyWorkflowTransitionInTx", () => {
         type: "long_horizon",
         tokenBudget: null,
         timeBudgetMinutes: null,
-        enableClarifyPhase: true,
         enableReviewPhase: true
       }
     });

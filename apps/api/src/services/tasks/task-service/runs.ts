@@ -25,7 +25,6 @@ export interface EnqueueRunInput {
     | "scheduled_auto"
     | "infinite_auto"
     | "infinite_checkin"
-    | "long_horizon_clarify"
     | "long_horizon_main"
     | "long_horizon_reviewer"
     | "quality_control_reviewer"

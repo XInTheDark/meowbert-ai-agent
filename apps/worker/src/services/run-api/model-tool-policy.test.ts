@@ -73,8 +73,8 @@ it("accepts real builtin subsets and rejects altered schemas, duplicates and inv
 it("does not grant a device tools from disabled host capabilities or excluded workflows", async () => {
   const validate = createModelToolPolicy(state(), control, {});
   const tools = buildResponseTools({ ...options, computerUse: true, memorySearch: true, subtasks: true }, [],
-    { allowHostShell: true, allowComputerVisualTools: true, allowStartLongHorizonTask: true });
-  for (const name of ["host_shell", "computer_screenshot", "memory_search", "start_long_horizon_task"]) {
+    { allowHostShell: true, allowComputerVisualTools: true, allowSubmitResponse: true });
+  for (const name of ["host_shell", "computer_screenshot", "memory_search", "submit_response"]) {
     const tool = tools.find((tool) => tool.type === "function" && tool.name === name);
     expect(tool).toBeDefined();
     await expect(validate([tool!], "turn")).rejects.toMatchObject({ code: "invalid_request" });

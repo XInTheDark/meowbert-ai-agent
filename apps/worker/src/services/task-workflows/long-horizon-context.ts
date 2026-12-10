@@ -96,7 +96,6 @@ export async function buildLongHorizonContext(input: {
   configJson: Record<string, unknown>;
   stateJson: Record<string, unknown>;
 }): Promise<LoadedWorkflowRunContext["longHorizon"]> {
-  const enableClarifyPhase = input.configJson.enableClarifyPhase !== false;
   const enableReviewPhase = input.configJson.enableReviewPhase !== false;
   const reviewerCount = enableReviewPhase
     ? (Math.min(
@@ -185,7 +184,6 @@ export async function buildLongHorizonContext(input: {
     elapsedSeconds: budgetTelemetry.elapsedSeconds,
     remainingSeconds: budgetTelemetry.remainingSeconds,
     isApproachingTimeLimit: budgetTelemetry.isApproachingTimeLimit,
-    enableClarifyPhase,
     enableReviewPhase,
     latestApprovalTally: latestRound > 0
       ? { approvedCount, rejectedCount, totalCount, majority }

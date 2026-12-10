@@ -112,7 +112,7 @@ describe("TaskParametersDropdown", () => {
     expect(container.textContent).toContain("Token budget");
     expect(container.textContent).toContain("Time budget");
     expect(container.textContent).toContain("Advanced options");
-    expect(container.textContent).toContain("Clarify phase");
+    expect(container.textContent).not.toContain("Clarify phase");
     expect(container.textContent).toContain("Review phase");
   });
 

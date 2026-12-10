@@ -18,7 +18,6 @@ import {
   loadLongHorizonBudgetTelemetry,
   loadWorkflowRunContext,
   markWorkflowCompleted,
-  startLongHorizonTask,
   submitLongHorizonResponse,
   submitLongHorizonReview
 } from "../task-workflows/service.js";
@@ -36,9 +35,6 @@ function buildWorkflowActions(execution: AgentExecutionContext): WorkflowActions
   };
 
   return {
-    startLongHorizonTask: workflow.allowWorkflowStartLongHorizon
-      ? async (plan: string) => startLongHorizonTask(context, { ...target, plan, selectionUserId: job.selectionUserId ?? null })
-      : undefined,
     submitLongHorizonResponse: workflow.allowWorkflowSubmitResponse
       ? async (message: string) => submitLongHorizonResponse(context, { ...target, message })
       : undefined,

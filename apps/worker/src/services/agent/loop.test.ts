@@ -94,7 +94,6 @@ vi.mock("../queued-messages/inbox.js", () => ({
 
 vi.mock("../task-workflows/service.js", () => ({
   loadLongHorizonBudgetTelemetry: vi.fn(),
-  startLongHorizonTask: vi.fn(),
   submitLongHorizonResponse: vi.fn(),
   submitLongHorizonReview: vi.fn()
 }));
@@ -212,8 +211,6 @@ function createExecutionContext() {
       workflowContext: null,
       workflowPromptContext: null,
       allowWorkflowFinalResponse: false,
-      allowWorkflowStartLongHorizon: false,
-      allowWorkflowRequestClarification: false,
       allowWorkflowSubmitResponse: false,
       allowWorkflowSubmitReview: false,
     },
@@ -1219,7 +1216,7 @@ describe("runAgentStepLoop", () => {
     expect(mockedCreateModelResponseWithRetry).toHaveBeenCalledTimes(2);
   });
 
-  it("requires an explicit action during Long Horizon clarify", async () => {
+  it("requires an explicit action during a Long Horizon main run", async () => {
     mockedCreateModelResponseWithRetry.mockResolvedValueOnce({
       output: [],
       output_text: "",
@@ -1231,15 +1228,15 @@ describe("runAgentStepLoop", () => {
       finalResponse: null,
       waitRequest: null,
       stopRequest: null,
-      workflowPause: { kind: "long_horizon_started" }
+      workflowPause: { kind: "long_horizon_submitted" }
     });
 
     const execution = createExecutionContext();
-    execution.job.mode = "long_horizon_clarify";
+    execution.job.mode = "long_horizon_main";
     execution.workflow.workflowContext = {
       workflowTaskId: "workflow-1",
       workflowType: "long_horizon",
-      phase: "clarify",
+      phase: "working",
       config: {},
       taskId: "task-1",
       taskDir: "/tmp/task-1",
@@ -1249,8 +1246,7 @@ describe("runAgentStepLoop", () => {
       agents: [],
       planContent: null
     };
-    execution.workflow.allowWorkflowStartLongHorizon = true;
-    execution.workflow.allowWorkflowRequestClarification = true;
+    execution.workflow.allowWorkflowSubmitResponse = true;
 
     await runAgentStepLoop(execution as never);
 

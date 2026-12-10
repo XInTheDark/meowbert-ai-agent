@@ -217,7 +217,6 @@ describe("normalizeTaskInputDraft", () => {
       type: "long_horizon",
       tokenBudget: 125_500,
       timeBudgetMinutes: null,
-      enableClarifyPhase: true,
       enableReviewPhase: true
     });
   });
@@ -235,7 +234,7 @@ describe("normalizeTaskInputDraft", () => {
     expect(normalized.workflow.timeBudgetMinutes).toBeNull();
   });
 
-  it("preserves timeBudgetMinutes and phase toggles in Long Horizon draft", () => {
+  it("keeps timeBudgetMinutes and the review toggle and drops the retired Clarify toggle from saved drafts", () => {
     const normalized = normalizeTaskInputDraft({
       prompt: "hello",
       toolOptions: {},
@@ -252,7 +251,6 @@ describe("normalizeTaskInputDraft", () => {
       type: "long_horizon",
       tokenBudget: 50_000,
       timeBudgetMinutes: 45,
-      enableClarifyPhase: false,
       enableReviewPhase: false
     });
   });
@@ -271,7 +269,6 @@ describe("normalizeTaskInputDraft", () => {
       type: "quality_control",
       tokenBudget: 80_500,
       timeBudgetMinutes: null,
-      enableClarifyPhase: true,
       enableReviewPhase: true
     });
   });
@@ -290,7 +287,6 @@ describe("normalizeTaskInputDraft", () => {
       type: "deep_research",
       tokenBudget: 80_500,
       timeBudgetMinutes: null,
-      enableClarifyPhase: true,
       enableReviewPhase: true
     });
   });

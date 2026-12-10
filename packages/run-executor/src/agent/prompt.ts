@@ -72,8 +72,6 @@ export interface SystemPromptRuntimeOptions {
     roleSummary: string;
     section: string;
     embeddedPersonalityIds?: string[];
-    allowStartLongHorizonTask?: boolean;
-    allowRequestClarification?: boolean;
     allowSubmitResponse?: boolean;
     allowSubmitReview?: boolean;
   } | null;

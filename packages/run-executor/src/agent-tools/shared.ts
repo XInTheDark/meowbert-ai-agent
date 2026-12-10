@@ -41,8 +41,6 @@ export const CREATE_SUBTASK_TOOL_NAME = "create_subtask";
 export const START_SUBTASK_TOOL_NAME = "start_subtask";
 export const STOP_TASK_TOOL_NAME = "stop_task";
 export const WAIT_TOOL_NAME = "wait";
-export const START_LONG_HORIZON_TASK_TOOL_NAME = "start_long_horizon_task";
-export const REQUEST_CLARIFICATION_TOOL_NAME = "request_clarification";
 export const SUBMIT_RESPONSE_TOOL_NAME = "submit_response";
 export const SUBMIT_REVIEW_TOOL_NAME = "submit_review";
 export const APPLY_PATCH_TOOL_NAME = "apply_patch";
@@ -119,8 +117,6 @@ export interface ResponseToolAvailability {
   allowWaitTool?: boolean;
   allowSendMessage?: boolean;
   allowRefreshGitHubToken?: boolean;
-  allowStartLongHorizonTask?: boolean;
-  allowRequestClarification?: boolean;
   allowSubmitResponse?: boolean;
   allowSubmitReview?: boolean;
   runShellMaxTimeoutSeconds?: number;

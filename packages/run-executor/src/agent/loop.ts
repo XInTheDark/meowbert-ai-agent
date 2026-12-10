@@ -495,8 +495,6 @@ async function requestModelTurn(input: {
       allowHostShell: !!execution.prepared.control.platform.hostShell,
       allowComputerVisualTools: execution.prepared.runToolOptions.computerUse === true,
       allowRefreshGitHubToken: execution.prepared.hasGitHubAppConnection,
-      allowStartLongHorizonTask: execution.workflow.allowWorkflowStartLongHorizon,
-      allowRequestClarification: execution.workflow.allowWorkflowRequestClarification,
       allowSubmitResponse: execution.workflow.allowWorkflowSubmitResponse,
       allowSubmitReview: execution.workflow.allowWorkflowSubmitReview,
       runShellMaxTimeoutSeconds: isBridgeMode(execution)
@@ -959,10 +957,6 @@ async function processModelTurnResult(
     return "break";
   }
   if (dispatchResult.workflowPause) {
-    if (dispatchResult.workflowPause.kind === "long_horizon_clarification_requested") {
-      execution.state.workflowAssistantPauseResponse = dispatchResult.workflowPause.response ?? "";
-      return "break";
-    }
     if (dispatchResult.workflowPause.response) {
       execution.state.workflowAssistantPauseResponse = dispatchResult.workflowPause.response;
     }

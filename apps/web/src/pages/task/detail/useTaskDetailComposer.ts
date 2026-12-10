@@ -43,7 +43,6 @@ export function buildWorkflowComposerConfigFromTaskDetail(
           : "long_horizon",
       tokenBudget: typeof workflow.config?.tokenBudget === "number" ? workflow.config.tokenBudget : null,
       timeBudgetMinutes: typeof workflow.config?.timeBudgetMinutes === "number" ? workflow.config.timeBudgetMinutes : null,
-      enableClarifyPhase: workflow.config?.enableClarifyPhase !== false,
       enableReviewPhase: workflow.config?.enableReviewPhase !== false
     };
   }
@@ -65,7 +64,6 @@ export function buildWorkflowComposerConfigFromTaskDetail(
     type: taskType === "long_horizon" || taskType === "agent_swarm" ? taskType : "standard",
     tokenBudget: null,
     timeBudgetMinutes: null,
-    enableClarifyPhase: true,
     enableReviewPhase: true
   };
 }

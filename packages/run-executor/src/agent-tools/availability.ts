@@ -49,13 +49,11 @@ import {
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
   SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
-  REQUEST_CLARIFICATION_TOOL_NAME,
   REFRESH_GH_TOKEN_TOOL_NAME,
   RUN_SHELL_TOOL_NAME,
   SHELL_SESSION_TOOL_NAME,
   SCHEDULE_TASK_TOOL_NAME,
   QUERY_TASKS_TOOL_NAME,
-  START_LONG_HORIZON_TASK_TOOL_NAME,
   START_SUBTASK_TOOL_NAME,
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
@@ -137,14 +135,6 @@ function isToolEnabled(
 
   if (tool.name === REFRESH_GH_TOKEN_TOOL_NAME) {
     return availability.allowRefreshGitHubToken === true;
-  }
-
-  if (tool.name === START_LONG_HORIZON_TASK_TOOL_NAME) {
-    return availability.allowStartLongHorizonTask === true;
-  }
-
-  if (tool.name === REQUEST_CLARIFICATION_TOOL_NAME) {
-    return availability.allowRequestClarification === true;
   }
 
   if (tool.name === SUBMIT_RESPONSE_TOOL_NAME) {

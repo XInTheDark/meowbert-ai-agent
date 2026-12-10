@@ -42,12 +42,11 @@ If the task uses **Long Horizon**, **Deep Research**, **Quality control**, or **
 
 The panel shows the state of the workflow at a glance:
 
-- the saved plan,
 - the latest submission,
 - the current round,
 - the reviewer verdicts.
 
-You can open the full plan, full submission, and full review text from the panel.
+You can open the full submission and full review text from the panel.
 
 For Deep Research tasks, the panel is labeled **Deep Research**. A rejected verdict means the reviewer found a source-quality, scope, or answer-structure problem that the task must correct before delivery. For Quality control tasks, it is labeled **Quality control** and a rejected verdict means the reviewer found writing, formatting, or design problems.
 

@@ -185,18 +185,21 @@ function LongHorizonPanel(props: {
       >
         <div className="workflow-long-horizon-body">
           <div className="workflow-preview-grid">
-            <WorkflowPreviewCard
-              label="Plan"
-              value={props.workflow.longHorizon.plan.content}
-              emptyLabel="PLAN.md will appear once the clarify agent starts execution."
-              actionLabel="Show plan"
-              footer={
-                props.workflow.longHorizon.plan.createdAt
-                  ? `Saved ${formatDateTime(props.workflow.longHorizon.plan.createdAt)}`
-                  : null
-              }
-              onOpen={() => setModalView("plan")}
-            />
+            {/* Only tasks started before the Clarify stage was removed have a plan. */}
+            {props.workflow.longHorizon.plan.content ? (
+              <WorkflowPreviewCard
+                label="Plan"
+                value={props.workflow.longHorizon.plan.content}
+                emptyLabel="No plan."
+                actionLabel="Show plan"
+                footer={
+                  props.workflow.longHorizon.plan.createdAt
+                    ? `Saved ${formatDateTime(props.workflow.longHorizon.plan.createdAt)}`
+                    : null
+                }
+                onOpen={() => setModalView("plan")}
+              />
+            ) : null}
             <WorkflowPreviewCard
               label="Latest submission"
               value={props.workflow.longHorizon.latestSubmissionMessage}
@@ -255,7 +258,7 @@ function LongHorizonPanel(props: {
           title="Plan"
           subtitle={props.workflow.longHorizon.plan.createdAt ? `Saved ${formatDateTime(props.workflow.longHorizon.plan.createdAt)}` : null}
           content={props.workflow.longHorizon.plan.content}
-          emptyLabel="PLAN.md will appear once the clarify agent starts execution."
+          emptyLabel="No plan."
           onClose={() => setModalView(null)}
         />
       ) : null}

@@ -259,11 +259,11 @@ function createBaseContext(): ToolDispatchContext {
   };
 }
 
-function createLongHorizonClarifyContext(): NonNullable<ToolDispatchContext["workflowContext"]> {
+function createLongHorizonMainContext(): NonNullable<ToolDispatchContext["workflowContext"]> {
   return {
     workflowTaskId: "workflow-1",
     workflowType: "long_horizon",
-    phase: "clarify",
+    phase: "working",
     config: {},
     taskId: "task-1",
     taskDir: "/tmp/task",
@@ -1895,8 +1895,8 @@ describe("dispatchResponseOutput", () => {
 
   it("rejects final_response before a Long Horizon review is approved", async () => {
     const ctx = createBaseContext();
-    ctx.runMode = "long_horizon_clarify";
-    ctx.workflowContext = createLongHorizonClarifyContext();
+    ctx.runMode = "long_horizon_main";
+    ctx.workflowContext = createLongHorizonMainContext();
     const state: ToolDispatchState = {
       conversationItems: [],
       runPersistedItems: [],
@@ -1925,8 +1925,7 @@ describe("dispatchResponseOutput", () => {
     const ctx = createBaseContext();
     ctx.runMode = "long_horizon_main";
     ctx.workflowContext = {
-      ...createLongHorizonClarifyContext(),
-      phase: "working",
+      ...createLongHorizonMainContext(),
       longHorizon: {
         latestRound: 0,
         latestSubmissionMessage: null,
@@ -1941,7 +1940,6 @@ describe("dispatchResponseOutput", () => {
         elapsedSeconds: 0,
         remainingSeconds: null,
         isApproachingTimeLimit: false,
-        enableClarifyPhase: true,
         enableReviewPhase: false,
         latestApprovalTally: null
       }
@@ -1967,33 +1965,6 @@ describe("dispatchResponseOutput", () => {
       response: "Finished directly.",
       notify: true,
       partial: false
-    });
-  });
-
-  it("pauses Long Horizon clarify only through request_clarification", async () => {
-    const ctx = createBaseContext();
-    ctx.runMode = "long_horizon_clarify";
-    ctx.workflowContext = createLongHorizonClarifyContext();
-    const state: ToolDispatchState = {
-      conversationItems: [],
-      runPersistedItems: [],
-      commandStep: 0
-    };
-
-    const result = await dispatchResponseOutput([
-      {
-        id: "fc_request_clarification",
-        type: "function_call",
-        name: "request_clarification",
-        call_id: "call_request_clarification",
-        arguments: JSON.stringify({ question: "Which repository should I update?" }),
-        status: "completed"
-      }
-    ], ctx, state);
-
-    expect(result.workflowPause).toEqual({
-      kind: "long_horizon_clarification_requested",
-      response: "Which repository should I update?"
     });
   });
 

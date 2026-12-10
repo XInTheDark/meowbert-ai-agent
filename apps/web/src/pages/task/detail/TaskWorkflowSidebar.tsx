@@ -114,7 +114,7 @@ function WorkflowPanelContent(props: {
     return (
       <TaskWorkflowTextPanel
         content={props.workflow.longHorizon.plan.content}
-        emptyLabel="PLAN.md will appear once the agent starts execution."
+        emptyLabel="No plan."
       />
     );
   }

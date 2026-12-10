@@ -26,8 +26,6 @@ import { resolveAgentTaskInputDir } from "./task-input-dir.js";
 import {
   buildWorkflowPromptContext,
   shouldAllowWorkflowFinalResponse,
-  shouldAllowWorkflowRequestClarification,
-  shouldAllowWorkflowStartLongHorizon,
   shouldAllowWorkflowSubmitResponse,
   shouldAllowWorkflowSubmitReview
 } from "../task-workflows/prompts.js";
@@ -206,8 +204,6 @@ async function resolveWorkflowCapabilities(
     workflowContext,
     workflowPromptContext: workflowContext ? buildWorkflowPromptContext(workflowContext, job.mode ?? "default") : null,
     allowWorkflowFinalResponse: shouldAllowWorkflowFinalResponse(workflowContext, job.mode ?? "default"),
-    allowWorkflowStartLongHorizon: shouldAllowWorkflowStartLongHorizon(workflowContext, job.mode ?? "default"),
-    allowWorkflowRequestClarification: shouldAllowWorkflowRequestClarification(workflowContext, job.mode ?? "default"),
     allowWorkflowSubmitResponse: shouldAllowWorkflowSubmitResponse(workflowContext, job.mode ?? "default"),
     allowWorkflowSubmitReview: shouldAllowWorkflowSubmitReview(workflowContext, job.mode ?? "default")
   };
@@ -299,8 +295,6 @@ function buildRunSystemPrompt(input: {
             roleSummary: input.workflow.workflowPromptContext.roleSummary,
             section: input.workflow.workflowPromptContext.section,
             embeddedPersonalityIds: input.workflow.workflowPromptContext.embeddedPersonalityIds,
-            allowStartLongHorizonTask: input.workflow.allowWorkflowStartLongHorizon,
-            allowRequestClarification: input.workflow.allowWorkflowRequestClarification,
             allowSubmitResponse: input.workflow.allowWorkflowSubmitResponse,
             allowSubmitReview: input.workflow.allowWorkflowSubmitReview
           }
@@ -506,8 +500,6 @@ function resolveRunWorkflow(
     successPayload: (resolvedWorkflow) => ({
       workflowType: resolvedWorkflow.workflowContext?.workflowType ?? null,
       allowWorkflowFinalResponse: resolvedWorkflow.allowWorkflowFinalResponse,
-      allowWorkflowStartLongHorizon: resolvedWorkflow.allowWorkflowStartLongHorizon,
-      allowWorkflowRequestClarification: resolvedWorkflow.allowWorkflowRequestClarification,
       allowWorkflowSubmitResponse: resolvedWorkflow.allowWorkflowSubmitResponse,
       allowWorkflowSubmitReview: resolvedWorkflow.allowWorkflowSubmitReview
     })

@@ -228,7 +228,7 @@ function buildLongHorizonReviewerBootstrapMessage(userMessage: string): string {
     "",
     userMessage.trim(),
     "",
-    "Review their plan and submissions when requested using the review tools."
+    "Review their submissions when requested using the review tools."
   ].join("\n");
 }
 
@@ -238,14 +238,12 @@ async function transitionToLongHorizonInTx(
   userId: string,
   workflow: TaskWorkflowPatchInput
 ): Promise<TaskCleanupCandidateResult> {
-  const enableClarifyPhase = workflow.enableClarifyPhase !== false;
   const enableReviewPhase = workflow.enableReviewPhase !== false;
   const reviewerCount = enableReviewPhase ? LONG_HORIZON_REVIEWER_COUNT : 0;
   const config = {
     reviewerCount,
     tokenBudget: workflow.tokenBudget ?? null,
     timeBudgetMinutes: workflow.timeBudgetMinutes ?? null,
-    enableClarifyPhase,
     enableReviewPhase,
     reviewMode: workflow.type === "quality_control" ? "quality_control" : "standard",
     researchMode: workflow.type === "deep_research" ? "deep_research" : "standard"
@@ -280,7 +278,7 @@ async function transitionToLongHorizonInTx(
   await insertWorkflowRow(client, {
     taskId: task.id,
     workflowType: "long_horizon",
-    phase: enableClarifyPhase ? "clarify" : "working",
+    phase: "working",
     config
   });
 

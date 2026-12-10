@@ -1,8 +1,6 @@
 import type { TaskExecutionJob } from "@meowbert/shared";
 import type { LoadedWorkflowRunContext } from "./context.js";
 import { enqueueWorkflowTaskRun, setWorkflowPhase } from "./shared.js";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { query } from "../../lib/db.js";
 
 const LONG_HORIZON_REVIEWER_COUNT = 1;
@@ -13,55 +11,6 @@ function getReviewerCount(context: LoadedWorkflowRunContext): number {
   }
   return Math.min(context.longHorizon?.reviewerCount ?? LONG_HORIZON_REVIEWER_COUNT, LONG_HORIZON_REVIEWER_COUNT)
     || LONG_HORIZON_REVIEWER_COUNT;
-}
-
-export async function startLongHorizonTask(context: LoadedWorkflowRunContext, input: {
-  plan: string;
-  workspaceId: string;
-  environmentId: string;
-  triggerSource: TaskExecutionJob["triggerSource"];
-  selectionUserId?: string | null;
-}): Promise<{ planPath: string; nextRunId: string }> {
-  if (context.workflowType !== "long_horizon") {
-    throw new Error("start_long_horizon_task is only available in Long Horizon workflows.");
-  }
-  if (!context.currentAgent || context.currentAgent.role !== "main") {
-    throw new Error("Only the clarify/main task can start the long-horizon plan.");
-  }
-
-  const planPath = path.join(context.taskDir, "PLAN.md");
-  await fs.mkdir(context.taskDir, { recursive: true });
-  await fs.writeFile(planPath, input.plan, "utf8");
-
-  await query(
-    `INSERT INTO task_workflow_submissions (
-      workflow_task_id,
-      workflow_agent_id,
-      submission_type,
-      round_no,
-      payload_json
-    ) VALUES ($1, $2, 'plan', NULL, $3::jsonb)`,
-    [context.workflowTaskId, context.currentAgent.id, JSON.stringify({ plan: input.plan })]
-  );
-
-  await setWorkflowPhase(context.workflowTaskId, "working", {
-    currentRound: 0,
-    approvedRound: null
-  });
-
-  const nextRun = await enqueueWorkflowTaskRun({
-    taskId: context.workflowTaskId,
-    workspaceId: input.workspaceId,
-    environmentId: input.environmentId,
-    triggerSource: input.triggerSource,
-    mode: "long_horizon_main",
-    selectionUserId: input.selectionUserId ?? undefined
-  });
-
-  return {
-    planPath,
-    nextRunId: nextRun.runId
-  };
 }
 
 export async function submitLongHorizonResponse(context: LoadedWorkflowRunContext, input: {

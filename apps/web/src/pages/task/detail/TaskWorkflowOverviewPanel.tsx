@@ -106,20 +106,23 @@ function LongHorizonOverview(props: {
           <h4>Artifacts & Submission</h4>
         </div>
         <div className="workflow-sidebar-cards-list">
-          <button
-            type="button"
-            className="workflow-sidebar-card"
-            onClick={props.sidebar.openPlan}
-          >
-            <div className="workflow-sidebar-card-icon"><FileText size={16} /></div>
-            <div className="workflow-sidebar-card-main">
-              <div className="workflow-sidebar-card-title">Execution Plan</div>
-              <div className="workflow-sidebar-card-footer muted-text">
-                {plan.createdAt ? `Saved ${formatDateTime(plan.createdAt)}` : "PLAN.md"}
+          {/* Only tasks started before the Clarify stage was removed have a plan. */}
+          {plan.content ? (
+            <button
+              type="button"
+              className="workflow-sidebar-card"
+              onClick={props.sidebar.openPlan}
+            >
+              <div className="workflow-sidebar-card-icon"><FileText size={16} /></div>
+              <div className="workflow-sidebar-card-main">
+                <div className="workflow-sidebar-card-title">Execution Plan</div>
+                <div className="workflow-sidebar-card-footer muted-text">
+                  {plan.createdAt ? `Saved ${formatDateTime(plan.createdAt)}` : "PLAN.md"}
+                </div>
               </div>
-            </div>
-            <ChevronRight size={15} className="workflow-sidebar-card-chevron" aria-hidden="true" />
-          </button>
+              <ChevronRight size={15} className="workflow-sidebar-card-chevron" aria-hidden="true" />
+            </button>
+          ) : null}
 
           <button
             type="button"

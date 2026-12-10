@@ -29,7 +29,7 @@ export interface WaitRequest extends FinalResponseRequest {
 }
 
 export interface WorkflowPauseRequest {
-  kind: "long_horizon_started" | "long_horizon_submitted" | "long_horizon_reviewed" | "long_horizon_clarification_requested";
+  kind: "long_horizon_submitted" | "long_horizon_reviewed";
   response?: string;
 }
 
@@ -50,8 +50,6 @@ export interface WorkflowCapabilityState {
   workflowContext: LoadedWorkflowRunContext | null;
   workflowPromptContext: WorkflowPromptContext | null;
   allowWorkflowFinalResponse: boolean;
-  allowWorkflowStartLongHorizon: boolean;
-  allowWorkflowRequestClarification: boolean;
   allowWorkflowSubmitResponse: boolean;
   allowWorkflowSubmitReview: boolean;
 }

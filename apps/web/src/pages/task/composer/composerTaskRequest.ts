@@ -63,7 +63,6 @@ function buildWorkflowPayload(workflow: TaskInputDraft["workflow"]): Record<stri
     type: workflow.type,
     tokenBudget: workflow.tokenBudget,
     timeBudgetMinutes: workflow.timeBudgetMinutes,
-    enableClarifyPhase: workflow.enableClarifyPhase,
     enableReviewPhase: workflow.enableReviewPhase
   };
 }

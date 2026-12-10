@@ -24,14 +24,12 @@ import {
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
   SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
-  REQUEST_CLARIFICATION_TOOL_NAME,
   REFRESH_GH_TOKEN_TOOL_NAME,
   RUN_SHELL_TOOL_NAME,
   SHELL_SESSION_TOOL_NAME,
   SCHEDULE_TASK_TOOL_NAME,
   LEGACY_SEARCH_TASK_HISTORY_TOOL_NAME,
   QUERY_TASKS_TOOL_NAME,
-  START_LONG_HORIZON_TASK_TOOL_NAME,
   START_SUBTASK_TOOL_NAME,
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
@@ -78,8 +76,6 @@ import { handleCreateSubtask, handleStartSubtask } from "./handlers/subtasks.js"
 import { handleWaitTool } from "./handlers/wait.js";
 import { handleSearchWeb } from "./handlers/web-search.js";
 import {
-  handleRequestClarification,
-  handleStartLongHorizonTask,
   handleSubmitResponse,
   handleSubmitReview
 } from "./handlers/workflows.js";
@@ -205,8 +201,6 @@ export const FUNCTION_TOOL_ROUTES = buildRouteTable([
   [HARNESS_SETTINGS_TOOL_NAME, handleHarnessSettings],
   [CREATE_SUBTASK_TOOL_NAME, handleCreateSubtask],
   [START_SUBTASK_TOOL_NAME, handleStartSubtask],
-  [START_LONG_HORIZON_TASK_TOOL_NAME, handleStartLongHorizonTask],
-  [REQUEST_CLARIFICATION_TOOL_NAME, (item, ctx) => handleRequestClarification(item, ctx)],
   [SUBMIT_RESPONSE_TOOL_NAME, handleSubmitResponse],
   [SUBMIT_REVIEW_TOOL_NAME, handleSubmitReview]
 ]);

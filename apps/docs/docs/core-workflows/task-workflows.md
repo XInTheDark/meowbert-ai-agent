@@ -13,8 +13,8 @@ For bigger jobs, choose one of four workflows from the Task Parameters menu befo
 
 | Workflow | Use it when | What it adds |
 | --- | --- | --- |
-| **Long Horizon** | The job is large and easy to half-finish | A written plan, and a reviewer that must approve the result |
-| **Deep Research** | You need a well-sourced answer | The same plan and review, with research guidance |
+| **Long Horizon** | The job is large and easy to half-finish | A reviewer that must approve the result |
+| **Deep Research** | You need a well-sourced answer | The same review, with research guidance |
 | **Quality control** (experimental) | How the finished files look matters | A review pass that opens the files and checks layout and writing |
 | **Agent Swarm** | The work can be split up | A leader that hands parts to copies of itself, then has the answer checked |
 
@@ -24,12 +24,12 @@ Use **Long Horizon** when you want the agent to stay disciplined over a larger p
 
 ### What happens
 
-1. A **clarify stage** runs first instead of starting execution immediately.
-2. The agent asks clarifying questions if needed.
-3. Once ready, it writes a durable `PLAN.md`.
-4. The main agent executes against that plan.
-5. When it thinks it is done, it submits its work to a reviewer.
-6. The task only finishes once the reviewer approves.
+1. The main agent starts on your request right away.
+2. When it thinks it is done, it submits its work to a reviewer.
+3. The reviewer checks the actual files and output against your request.
+4. If the reviewer asks for changes, the agent makes them and submits again. The task only finishes once the reviewer approves.
+
+The agent doesn't stop to ask questions before it starts, so put what matters in your request. You can send a message while it works to redirect it.
 
 ### Why use it
 
@@ -37,14 +37,12 @@ Long Horizon is a good fit when:
 
 - the task is broad and easy to half-finish,
 - quality matters more than speed,
-- you want a visible plan before deep execution starts,
 - you want review pressure before the final answer is sent.
 
 ### What you see in Task Detail
 
 The workflow panel shows:
 
-- the saved plan,
 - the latest submission,
 - the current round,
 - the reviewer verdicts for that round.
@@ -53,12 +51,12 @@ If a reviewer wants changes, the task keeps going instead of silently stopping e
 
 ## Deep Research
 
-Use **Deep Research** when you need a well-supported answer rather than a quick overview. It uses the same clarify, plan, execute, and review structure as Long Horizon, with research-specific guidance.
+Use **Deep Research** when you need a well-supported answer rather than a quick overview. It uses the same work-and-review structure as Long Horizon, with research-specific guidance.
 
 ### What happens
 
-1. The task clarifies the goal, audience, scope, freshness, or deliverable when that is genuinely needed.
-2. It plans whether the task calls for deeper investigation of a specific subject, wider comparison across sources and viewpoints, or both.
+1. When the goal, audience, scope, freshness, or deliverable is unclear, the agent works from the most likely reading and says what it assumed in the answer.
+2. It decides whether the task calls for deeper investigation of a specific subject, wider comparison across sources and viewpoints, or both.
 3. The agent researches authoritative primary sources when they are required, while also using credible independent reporting, forums, or user accounts when they provide relevant real-world context.
 4. It keeps you updated at meaningful research milestones instead of leaving you to wait without context.
 5. The final report follows your requested format. Otherwise, it starts with the conclusion, explains the important evidence and uncertainty, and ends with the sources actually used.
@@ -74,20 +72,19 @@ Deep Research is useful when:
 
 ### What you see in Task Detail
 
-The workflow panel is labeled **Deep Research** and shows the same plan, submission, review round, and reviewer verdicts as Long Horizon. A rejected review sends the task back to strengthen the research or answer before delivery.
+The workflow panel is labeled **Deep Research** and shows the same submission, review round, and reviewer verdicts as Long Horizon. A rejected review sends the task back to strengthen the research or answer before delivery.
 
 ## Quality control (Experimental)
 
-Use **Quality control** when the way the result is presented matters as much as completing the underlying work. It uses the same plan-and-review structure as Long Horizon, but the reviewer concentrates on the experience of reading, viewing, or using the finished result.
+Use **Quality control** when the way the result is presented matters as much as completing the underlying work. It uses the same review structure as Long Horizon, but the reviewer concentrates on the experience of reading, viewing, or using the finished result.
 
 ### What happens
 
-1. The task clarifies the request and writes a durable plan.
-2. The main agent completes the work and prepares the full reply it intends to send.
-3. It identifies every user-facing file or visual artifact it created or changed.
-4. The reviewer checks the reply from the user's point of view and opens the actual output files.
-5. Presentations, documents, PDFs, spreadsheets, webpages, canvases, and images are rendered or viewed when visual inspection applies.
-6. The reviewer checks the result against Meowbert's writing style guide and requests another revision if wording, flow, formatting, or design problems remain.
+1. The main agent completes the work and prepares the full reply it intends to send.
+2. It identifies every user-facing file or visual artifact it created or changed.
+3. The reviewer checks the reply from the user's point of view and opens the actual output files.
+4. Presentations, documents, PDFs, spreadsheets, webpages, canvases, and images are rendered or viewed when visual inspection applies.
+5. The reviewer checks the result against Meowbert's writing style guide and requests another revision if wording, flow, formatting, or design problems remain.
 
 ### Why use it
 
@@ -100,7 +97,7 @@ Quality control is useful when:
 
 ### What you see in Task Detail
 
-The workflow panel uses the **Quality control** label and shows the same plan, submission, review round, and reviewer verdicts as Long Horizon. A rejected review keeps the task working until a corrected version is approved.
+The workflow panel uses the **Quality control** label and shows the same submission, review round, and reviewer verdicts as Long Horizon. A rejected review keeps the task working until a corrected version is approved.
 
 ## Agent Swarm
 

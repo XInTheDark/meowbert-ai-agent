@@ -134,14 +134,13 @@ describe("createTaskBodySchema", () => {
     });
   });
 
-  it("accepts timeBudgetMinutes and phase toggles in workflow create schema", () => {
+  it("accepts timeBudgetMinutes and the review toggle in workflow create schema", () => {
     const parsed = createTaskBodySchema.parse({
       message: "Long running task",
       workflow: {
         type: "long_horizon",
         tokenBudget: 50_000,
         timeBudgetMinutes: 60,
-        enableClarifyPhase: false,
         enableReviewPhase: true
       }
     });
@@ -150,9 +149,15 @@ describe("createTaskBodySchema", () => {
       type: "long_horizon",
       tokenBudget: 50_000,
       timeBudgetMinutes: 60,
-      enableClarifyPhase: false,
       enableReviewPhase: true
     });
+  });
+
+  it("still accepts the retired Clarify toggle from older clients", () => {
+    expect(() => createTaskBodySchema.parse({
+      message: "Long running task",
+      workflow: { type: "long_horizon", tokenBudget: null, enableClarifyPhase: true }
+    })).not.toThrow();
   });
 
   it("accepts Agent Swarm budgets and advanced settings", () => {

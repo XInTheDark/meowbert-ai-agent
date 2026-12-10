@@ -187,10 +187,6 @@ export const taskTitleArgumentsSchema = z.object({
   title: z.string().min(1).max(240)
 });
 
-export const requestClarificationArgumentsSchema = z.object({
-  question: z.string().min(1).max(2_000)
-}).strict();
-
 export const viewImageArgumentsSchema = z.object({
   file_path: z.string().min(1),
   detail: z.enum(["default", "full"]).nullable().optional()
@@ -370,10 +366,6 @@ export const waitArgumentsSchema = z.object({
 export const stopTaskArgumentsSchema = z.object({
   response: z.string().min(1),
   notify: z.boolean().nullable().optional()
-});
-
-export const startLongHorizonTaskArgumentsSchema = z.object({
-  plan: z.string().min(1)
 });
 
 export const submitResponseArgumentsSchema = z.object({

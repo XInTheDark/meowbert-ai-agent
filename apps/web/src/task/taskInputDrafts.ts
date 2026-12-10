@@ -37,7 +37,6 @@ export function buildDefaultTaskWorkflowComposerConfig(): TaskWorkflowComposerCo
     type: "standard",
     tokenBudget: null,
     timeBudgetMinutes: null,
-    enableClarifyPhase: true,
     enableReviewPhase: true
   };
 }
@@ -254,7 +253,6 @@ export function normalizeTaskInputDraft(value: unknown, defaults?: TaskInputDraf
         type?: unknown;
         tokenBudget?: unknown;
         timeBudgetMinutes?: unknown;
-        enableClarifyPhase?: unknown;
         enableReviewPhase?: unknown;
         routerId?: unknown;
         spawnEffort?: unknown;
@@ -283,7 +281,6 @@ export function normalizeTaskInputDraft(value: unknown, defaults?: TaskInputDraf
               advanced: normalizeAgentSwarmAdvancedSettings(workflow.advanced)
             }
           : {}),
-        enableClarifyPhase: isLongHorizon ? workflow.enableClarifyPhase !== false : true,
         enableReviewPhase: isLongHorizon ? workflow.enableReviewPhase !== false : true
       };
     })(),

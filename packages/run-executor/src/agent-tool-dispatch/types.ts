@@ -96,7 +96,6 @@ export interface ToolDispatchContext {
   // Set for every run of an Agent Swarm task (leader and lanes).
   swarm?: SwarmDispatchContext | null;
   workflowActions?: {
-    startLongHorizonTask?: (plan: string) => Promise<{ planPath: string; nextRunId: string }>;
     submitLongHorizonResponse?: (message: string) => Promise<{ roundNo: number; reviewerTaskIds: string[] }>;
     submitLongHorizonReview?: (
       review: string,
@@ -189,7 +188,7 @@ export interface ToolDispatchResult {
   } | null;
   workflowPause:
     | {
-      kind: "long_horizon_started" | "long_horizon_submitted" | "long_horizon_reviewed" | "long_horizon_clarification_requested";
+      kind: "long_horizon_submitted" | "long_horizon_reviewed";
       response?: string;
     }
     | null;

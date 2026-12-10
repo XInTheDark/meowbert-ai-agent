@@ -47,7 +47,6 @@ import {
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
   SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
-  REQUEST_CLARIFICATION_TOOL_NAME,
   REFRESH_GH_TOKEN_TOOL_NAME,
   RUN_SHELL_MAX_TIMEOUT_SECONDS,
   RUN_SHELL_DEFAULT_OUTPUT_LIMIT_START_CHARS,
@@ -57,7 +56,6 @@ import {
   SHELL_SESSION_TOOL_NAME,
   SCHEDULE_TASK_TOOL_NAME,
   QUERY_TASKS_TOOL_NAME,
-  START_LONG_HORIZON_TASK_TOOL_NAME,
   START_SUBTASK_TOOL_NAME,
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
@@ -1098,42 +1096,6 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
         }
       },
       required: ["task_ids", "timeout_seconds"],
-      additionalProperties: false
-    }
-  },
-  {
-    type: "function",
-    name: START_LONG_HORIZON_TASK_TOOL_NAME,
-    description:
-      "Finalize clarification, write the durable PLAN.md plan, and switch this Long Horizon task into execution mode.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        plan: {
-          type: "string",
-          description: "Detailed markdown execution plan to persist as PLAN.md."
-        }
-      },
-      required: ["plan"],
-      additionalProperties: false
-    }
-  },
-  {
-    type: "function",
-    name: REQUEST_CLARIFICATION_TOOL_NAME,
-    description:
-      "Pause the Long Horizon clarify stage and ask the user only for information genuinely required before execution can begin.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        question: {
-          type: "string",
-          description: "A concise question that identifies the missing information needed to create the execution plan."
-        }
-      },
-      required: ["question"],
       additionalProperties: false
     }
   },

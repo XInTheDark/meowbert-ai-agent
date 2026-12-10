@@ -37,21 +37,8 @@ function buildLongHorizonBudgetPrompt(context: LoadedWorkflowRunContext): string
   return sections.join("\n");
 }
 
-function buildLongHorizonCompletionAuditPrompt(): string {
-  return [
-    "### Completion audit before submission or finalization",
-    "Before deciding that the long-horizon task is complete, perform an evidence-based audit against the actual current state:",
-    "- Restate the objective as concrete deliverables or success criteria.",
-    "- Build a prompt-to-artifact checklist that maps every explicit requirement, numbered item, named file, command, test, gate, and deliverable to concrete evidence.",
-    "- Inspect the relevant files, command output, test results, task state, or other real evidence for each checklist item.",
-    "- Verify that any manifest, verifier, test suite, or green status actually covers the objective's requirements before relying on it.",
-    "- Do not accept proxy signals as completion by themselves. Passing tests, a complete manifest, a successful verifier, or substantial implementation effort are useful evidence only if they cover every requirement.",
-    "- Identify any missing, incomplete, weakly verified, or uncovered requirement.",
-    "- Treat uncertainty as not achieved; do more verification or keep working.",
-    "",
-    "Do not rely on intent, partial progress, elapsed effort, memory of earlier work, or a plausible final answer as proof of completion. Only submit for review or finalize when the audit shows that the task has actually been achieved and no required work remains."
-  ].join("\n");
-}
+const LONG_HORIZON_DONE_CRITERION =
+  "- The task is done when the actual result meets the whole request. Passing tests, a complete manifest or a green verifier count only when they cover what the user asked for.";
 
 function isQualityControlWorkflow(context: LoadedWorkflowRunContext): boolean {
   return context.config.reviewMode === "quality_control";
@@ -66,7 +53,7 @@ function buildDeepResearchSystemPrompt(): string {
     "### Deep Research requirements",
     "- Search both widely and deeply. Choose which dimension to prioritize from the task: depth means following a specific subject through authoritative documentation, linked references, official PDFs, and—only when needed—screenshots or rendered pages; breadth means testing the question across independent sources, perspectives, jurisdictions, implementations, or user experiences to find disagreement, counterexamples, and context.",
     "- For example, when researching a specific program, go deep into its official documentation, relevant PDFs, and the actual site or rendered interface when that evidence is needed. When researching how a product limit works in practice, go wide across official material, independent reporting, forums, and social posts instead of relying on one account.",
-    "- Ask concise clarifying questions before starting when the goal, scope, audience, freshness, or expected deliverable is genuinely unclear. Do not delay clear research with unnecessary questions.",
+    "- When the goal, scope, audience, freshness, or expected deliverable is unclear, go with the most likely reading and state that assumption in the answer. The user can redirect you with a message while you work.",
     "- Judge source roles rather than treating every source alike. When primary sources are the only accurate way to answer, focus on them. For many questions, secondary sources such as articles, forums, and social posts are appropriate evidence, especially when official sources are vague, incomplete, or have incentives to omit or soften relevant facts.",
     "- For example, official AI-model usage-limit documentation may not reveal the real experienced limits. Consider credible, current user reports and social-media evidence alongside official material, and explain material uncertainty or disagreement instead of overstating certainty.",
     "- Keep brief, meaningful progress notes while researching: state the research focus after beginning, then update the user at substantial milestones, scope changes, or important conflicts. Do not send filler updates.",
@@ -85,11 +72,11 @@ function buildDeepResearchReviewerPrompt(
     section: [
       "## Deep Research workflow — Reviewer",
       "",
-      "Review the submitted research against the plan and the Deep Research requirements. Check that the answer leads with the conclusion unless the user asked for another structure; that significant claims are supported by sources actually consulted; and that the sources list at the end contains only used sources.",
+      "Review the submitted research against the user's request and the Deep Research requirements. Check that the answer leads with the conclusion unless the user asked for another structure; that significant claims are supported by sources actually consulted; and that the sources list at the end contains only used sources.",
       "- Assess whether the research chose breadth and depth proportionately, distinguished primary from secondary evidence, and treated official omissions or incentives critically where relevant.",
       "- Reject unsupported certainty, source laundering, unexplained conflicts between credible sources, irrelevant detail, and a methodology dump that obscures the answer.",
       "- Respect the user's requested deliverable and style. Approve only when the result is clear, concise, source-aware, and complete for the requested scope.",
-      "- Finish your run by calling `submit_review` exactly once. Set `approved: false` with concrete corrections whenever a material issue remains.",
+      "- Finish with `submit_review`. Set `approved: false` with concrete corrections when a material issue remains.",
       WRITING_REVIEW_GUIDANCE,
       buildDeepResearchSystemPrompt(),
       planBlock,
@@ -101,18 +88,19 @@ function buildDeepResearchReviewerPrompt(
 }
 
 function buildQualityControlMainPrompt(phase: string): string {
+  if (phase === "approved") {
+    return [
+      "### Quality-control delivery",
+      "- Deliver the draft and artifacts as the reviewer approved them, with only the corrections the review asked for and any mechanical finalization.",
+      "- If you find a substantive change is still needed, one that would make the result materially different from what was approved (a new section, a different layout, a rewritten tone), mention it in your final response instead of making it without review."
+    ].join("\n");
+  }
   return [
     "### Quality-control submission contract",
-    "The reviewer must evaluate the actual, intended user experience, not merely a completion summary or an abstraction of the work.",
-    phase === "approved"
-      ? "- Deliver the reviewed draft and artifacts exactly as approved. Do not introduce unreviewed restructuring, new sections, decorative visual redesigns, or generic filler content prior to delivery."
-      : "- In every `submit_response` message, you must include the complete, unmodified intended user-facing response under the heading `## Draft user-facing response`. Do not replace, truncate, or summarize it.",
-    phase === "approved"
-      ? "- Apply only the specific corrections already requested during the review phase, along with any strictly mechanical finalization necessary to deliver the exact reviewed work."
-      : "- Include a comprehensive `## Artifact inventory` with every user-facing file, image, canvas, presentation, paper, document, PDF, spreadsheet, report, or webpage created or changed. Provide a task-relative or absolute path and state exactly how it should be rendered, opened, or viewed. Write `None` if there are genuinely no artifacts.",
-    phase === "approved"
-      ? "- Guard against scope creep and UI theater. If you realize a substantive change is needed that would make the approved result materially different—such as adding a new dashboard widget, altering a layout paradigm, or rewriting a section's core tone—do not silently improvise it in the final response."
-      : "- Treat wording, layout structure, formatting, and visual design as non-negotiable components of correctness. This includes stripping out AI-default UI patterns (e.g., unnecessary cards, redundant headings, generic gradients, slogan stacks). Revise them aggressively after any rejected review, then submit the complete revised draft and inventory again."
+    "The reviewer judges the actual user experience, so it needs the real response and files, not a summary of them.",
+    "- In every `submit_response` message, include the complete intended user-facing response under the heading `## Draft user-facing response`, without shortening or summarizing it.",
+    "- Include an `## Artifact inventory` listing every user-facing file, image, canvas, presentation, paper, document, PDF, spreadsheet, report, or webpage you created or changed, with its path and how it should be opened or viewed. Write `None` if there are no artifacts.",
+    "- Wording, layout, formatting, and visual design count toward correctness here, including avoiding AI-default UI patterns such as unneeded cards, redundant headings, generic gradients, and slogan stacks. After a rejected review, fix what the reviewer found and submit the complete revised draft and inventory again."
   ].join("\n");
 }
 
@@ -128,9 +116,8 @@ function buildQualityControlReviewerPrompt(
       buildQualityReviewPrompt(context.workflowTaskDir ?? context.taskDir),
       "",
       "### Reviewer handoff",
-      "- Finish the review with `### Required corrections` and list exact, prioritized changes. Write `None` only when every requirement passes and no defect remains.",
-      "- Call `submit_review` exactly once. Set `approved: true` only when the draft response and all artifacts are ready to deliver without further wording, formatting, or design correction.",
-      "- If any defect remains, set `approved: false`. Your rejection is the mechanism that sends the main agent back to correct the work and resubmit it.",
+      "- End the review with `### Required corrections`, listing exact, prioritized changes, or `None` when every requirement passes and no defect remains.",
+      "- Finish with `submit_review`. Set `approved: true` when the draft response and all artifacts are ready to deliver without further correction. Otherwise set `approved: false`, which sends the main agent back to fix the work and resubmit it.",
       planBlock,
       context.longHorizon?.currentReviewSummary
         ? ["### Current submission and review state", context.longHorizon.currentReviewSummary].join("\n\n")
@@ -146,27 +133,10 @@ export function buildWorkflowPromptContext(
   const qualityControl = isQualityControlWorkflow(context);
   const deepResearch = isDeepResearchWorkflow(context);
   const workflowLabel = qualityControl ? "Quality control" : deepResearch ? "Deep Research" : "Long Horizon";
+  // Only tasks started before the Clarify stage was removed have a PLAN.md.
   const planBlock = context.planContent
     ? ["", "### Current PLAN.md", "```md", context.planContent, "```", ""].join("\n")
-    : "\nPLAN.md has not been created yet.\n";
-
-  if (jobMode === "long_horizon_clarify") {
-    return {
-      roleSummary: `${workflowLabel} · Clarify`,
-      section: [
-        `## ${workflowLabel} workflow — Clarify agent`,
-        "",
-        `You are the Clarify agent for a ${workflowLabel.toLowerCase()} task.`,
-        "- Your job is to understand the request fully before the main execution begins.",
-        "- If genuinely required information is missing, call `request_clarification` with one concise question. Do not answer the task in a normal assistant message.",
-        "- Only YOU can start the actual long-horizon execution.",
-        "- When the task is sufficiently clear, call `start_long_horizon_task` exactly once with a detailed markdown plan.",
-        "- That tool writes `PLAN.md`, saves the plan to workflow state, and hands off to the main execution stage.",
-        "- Do not pretend the task is complete during clarify. Your run must call either `request_clarification` or `start_long_horizon_task`.",
-        deepResearch ? buildDeepResearchSystemPrompt() : null
-      ].filter(Boolean).join("\n")
-    };
-  }
+    : "";
 
   if (jobMode === "long_horizon_reviewer" || jobMode === "quality_control_reviewer") {
     if (qualityControl) {
@@ -180,11 +150,10 @@ export function buildWorkflowPromptContext(
       section: [
         "## Long Horizon Workflow — Reviewer",
         "",
-        "You are the reviewer for this long-horizon task.",
-        "- Review the latest submitted work strictly against the plan.",
-        "- `approved: true` means the task is FULLY complete, aligned with the plan, and high quality.",
-        "- If anything is missing, weak, or non-compliant, submit `approved: false` with concrete feedback.",
-        "- Finish your run by calling `submit_review` exactly once.",
+        "You review the main agent's submitted work before it reaches the user.",
+        "- Check it against the user's request, and against PLAN.md when the task has one. Look at the actual files and output, not only the submission summary.",
+        "- Approve when the request is fully met and the work is good. Otherwise set `approved: false` with the specific corrections needed.",
+        "- Finish with `submit_review`.",
         WRITING_REVIEW_GUIDANCE,
         planBlock,
         context.longHorizon?.currentReviewSummary
@@ -204,20 +173,19 @@ export function buildWorkflowPromptContext(
       `## ${workflowLabel} workflow — Main execution`,
       "",
       `Current phase: ${phase}.`,
-      "- Work through the task thoroughly and keep the plan as your contract.",
       reviewDisabled
-        ? "- Review phase is disabled for this workflow. When you have completed the task and verified against the completion audit, call `final_response` directly to deliver the final user-facing answer."
+        ? "- Review is off for this task. Call `final_response` with the answer when the work is done."
         : phase === "approved"
-          ? "- Reviewer approval has been reached. Finalize carefully and call `final_response` when the final user-facing answer is ready."
-          : "- `final_response` is locked until reviewer approval is reached.",
+          ? "- The reviewer approved the work. Call `final_response` with the final answer."
+          : "- `final_response` unlocks once a reviewer approves the work.",
       reviewDisabled
         ? null
         : phase === "approved"
-          ? "- Do not call `submit_response` anymore in the approved phase."
+          ? "- `submit_response` is no longer needed."
           : qualityControl
-            ? "- When the work is ready for review, call `submit_response` exactly once and follow the Quality-control submission contract below."
-            : "- When you believe the task is complete enough for review, call `submit_response` exactly once with a concise summary of what was done and what the reviewer should inspect.",
-      buildLongHorizonCompletionAuditPrompt(),
+            ? "- When the work is done, call `submit_response` as the Quality-control submission contract below describes."
+            : "- When the work is done, call `submit_response` with a short summary of what you did and what the reviewer should look at.",
+      LONG_HORIZON_DONE_CRITERION,
       deepResearch ? buildDeepResearchSystemPrompt() : null,
       qualityControl ? buildQualityControlMainPrompt(phase) : null,
       budgetPrompt,
@@ -259,22 +227,4 @@ export function shouldAllowWorkflowSubmitReview(
   return context?.workflowType === "long_horizon"
     && (jobMode === "long_horizon_reviewer" || jobMode === "quality_control_reviewer")
     && context.phase !== "completed";
-}
-
-export function shouldAllowWorkflowStartLongHorizon(
-  context: LoadedWorkflowRunContext | null,
-  jobMode: TaskExecutionJob["mode"]
-): boolean {
-  return context?.workflowType === "long_horizon"
-    && jobMode === "long_horizon_clarify"
-    && context.phase === "clarify";
-}
-
-export function shouldAllowWorkflowRequestClarification(
-  context: LoadedWorkflowRunContext | null,
-  jobMode: TaskExecutionJob["mode"]
-): boolean {
-  return context?.workflowType === "long_horizon"
-    && jobMode === "long_horizon_clarify"
-    && context.phase === "clarify";
 }

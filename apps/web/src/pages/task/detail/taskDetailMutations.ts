@@ -48,7 +48,6 @@ function buildWorkflowPayload(workflow: TaskWorkflowComposerConfig, previous?: T
     ...(workflow.type === "long_horizon" || workflow.type === "deep_research" || workflow.type === "quality_control" ? {
       tokenBudget: workflow.tokenBudget,
       timeBudgetMinutes: workflow.timeBudgetMinutes,
-      enableClarifyPhase: workflow.enableClarifyPhase,
       enableReviewPhase: workflow.enableReviewPhase
     } : {})
   };

@@ -99,21 +99,15 @@ export async function resolveUserTriggeredRunModeInTx(
     return "agent_swarm_leader";
   }
 
-  let workflowPhase: string | null = null;
   if (task.workflow_type) {
-    const workflowRes = await client.query<{
-      phase: string;
-      state_json: Record<string, unknown> | null;
-      config_json: Record<string, unknown> | null;
-    }>(
-      `SELECT phase, state_json, config_json
+    const workflowRes = await client.query<{ config_json: Record<string, unknown> | null }>(
+      `SELECT config_json
          FROM task_workflows
         WHERE task_id = $1
         FOR UPDATE`,
       [task.workflow_parent_task_id ?? taskId]
     );
 
-    workflowPhase = workflowRes.rows[0]?.phase ?? null;
     const reviewMode = workflowRes.rows[0]?.config_json?.reviewMode;
 
     if (task.workflow_type === "long_horizon" && task.workflow_internal_role === "reviewer") {
@@ -122,10 +116,6 @@ export async function resolveUserTriggeredRunModeInTx(
   }
 
   if (task.workflow_type === "long_horizon") {
-    if (workflowPhase === "clarify") {
-      return "long_horizon_clarify";
-    }
-
     return "long_horizon_main";
   }
 

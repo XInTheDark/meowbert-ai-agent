@@ -55,7 +55,7 @@ export function builtinRunTools(state: ServerRunState, consent: DeviceToolConsen
       allowFileIndexTools: bootstrap.memoryEnabled, allowFileIndexSave: !snapshot.task.read_only,
       allowComputerLocalShell: !local, allowComputerVisualTools: !local || consent.computerUse === true,
       allowHostShell: local && consent.hostShell === true, allowRefreshGitHubToken: bootstrap.github.hasAppConnection,
-      allowStartLongHorizonTask: !local, allowRequestClarification: !local, allowSubmitResponse: !local, allowSubmitReview: !local,
+      allowSubmitResponse: !local, allowSubmitReview: !local,
       runShellMaxTimeoutSeconds: maximum, contextManagementVersion: version,
       allowPersistentShellSessions: getPersistentRuntimeEnabled(bootstrap.runtime.environmentPayload),
       useClaudeWebSearch: bootstrap.runtime.modelType === "claude" || isBridgeTaskExecutionTarget(job.executionTarget),

@@ -564,7 +564,6 @@ export interface TaskWorkflowComposerConfig {
   type: TaskWorkflowComposerType;
   tokenBudget: number | null;
   timeBudgetMinutes?: number | null;
-  enableClarifyPhase?: boolean;
   enableReviewPhase?: boolean;
   // Agent Swarm settings, prefilled from the selected swarm preset.
   routerId?: string | null;

@@ -214,6 +214,7 @@ const workflowFields = {
   tokenBudget: z.number().int().positive().max(AGENT_SWARM_MAX_TOKEN_BUDGET).nullable().optional(),
   timeBudgetMinutes: z.number().int().positive().max(AGENT_SWARM_MAX_TIME_BUDGET_MINUTES).nullable().optional(),
   advanced: agentSwarmAdvancedSchema.nullable().optional(),
+  // Sent by clients from before Long Horizon's Clarify stage was removed; ignored.
   enableClarifyPhase: z.boolean().optional(),
   enableReviewPhase: z.boolean().optional()
 };

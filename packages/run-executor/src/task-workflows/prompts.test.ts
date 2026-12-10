@@ -3,8 +3,6 @@ import type { LoadedWorkflowRunContext } from "./context-types.js";
 import {
 
   shouldAllowWorkflowFinalResponse,
-  shouldAllowWorkflowRequestClarification,
-  shouldAllowWorkflowStartLongHorizon,
   shouldAllowWorkflowSubmitResponse,
   shouldAllowWorkflowSubmitReview
 } from "./prompts.js";
@@ -36,7 +34,6 @@ function makeContext(overrides: Partial<LoadedWorkflowRunContext> = {}): LoadedW
       elapsedSeconds: 0,
       remainingSeconds: null,
       isApproachingTimeLimit: false,
-      enableClarifyPhase: true,
       enableReviewPhase: true,
       latestApprovalTally: null
     },
@@ -53,14 +50,6 @@ describe("workflow action gates", () => {
     expect(shouldAllowWorkflowFinalResponse(makeContext({
       longHorizon: { ...makeContext().longHorizon!, enableReviewPhase: false }
     }), "long_horizon_main")).toBe(true);
-  });
-
-  it("allows clarification and plan start only for the clarify agent", () => {
-    const clarifyContext = makeContext({ phase: "clarify" });
-    expect(shouldAllowWorkflowRequestClarification(clarifyContext, "long_horizon_clarify")).toBe(true);
-    expect(shouldAllowWorkflowStartLongHorizon(clarifyContext, "long_horizon_clarify")).toBe(true);
-    expect(shouldAllowWorkflowRequestClarification(clarifyContext, "long_horizon_main")).toBe(false);
-    expect(shouldAllowWorkflowStartLongHorizon(makeContext(), "long_horizon_clarify")).toBe(false);
   });
 
   it("allows response submission only while the main agent is working toward review", () => {

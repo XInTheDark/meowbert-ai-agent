@@ -29,8 +29,6 @@ import {
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
   SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
-  REQUEST_CLARIFICATION_TOOL_NAME,
-  START_LONG_HORIZON_TASK_TOOL_NAME,
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
   SUBMIT_REVIEW_TOOL_NAME,
@@ -763,24 +761,6 @@ describe("buildResponseTools", () => {
     expect(tools.some((tool) => tool.type === "function" && tool.name === WAIT_TOOL_NAME)).toBe(true);
   });
 
-  it("only exposes request_clarification during an eligible clarify run", () => {
-    const options = {
-      webSearch: false,
-      memorySearch: false,
-      scheduleTask: false,
-      subtasks: false,
-      computerUse: false,
-      enabledSkills: [],
-      enabledSources: []
-    };
-
-    const enabled = buildResponseTools(options, [], { allowRequestClarification: true });
-    const disabled = buildResponseTools(options, [], { allowRequestClarification: false });
-
-    expect(enabled.some((tool) => tool.type === "function" && tool.name === REQUEST_CLARIFICATION_TOOL_NAME)).toBe(true);
-    expect(disabled.some((tool) => tool.type === "function" && tool.name === REQUEST_CLARIFICATION_TOOL_NAME)).toBe(false);
-  });
-
   it("only exposes workflow-specific tools when availability enables them", () => {
     const disabled = buildResponseTools(
       {
@@ -810,17 +790,14 @@ describe("buildResponseTools", () => {
       [],
       {
         allowFinalResponse: false,
-        allowStartLongHorizonTask: true,
         allowSubmitResponse: true,
         allowSubmitReview: true
       }
     );
 
-    expect(disabled.some((tool) => tool.type === "function" && tool.name === START_LONG_HORIZON_TASK_TOOL_NAME)).toBe(false);
     expect(disabled.some((tool) => tool.type === "function" && tool.name === SUBMIT_RESPONSE_TOOL_NAME)).toBe(false);
     expect(disabled.some((tool) => tool.type === "function" && tool.name === SUBMIT_REVIEW_TOOL_NAME)).toBe(false);
 
-    expect(enabled.some((tool) => tool.type === "function" && tool.name === START_LONG_HORIZON_TASK_TOOL_NAME)).toBe(true);
     expect(enabled.some((tool) => tool.type === "function" && tool.name === SUBMIT_RESPONSE_TOOL_NAME)).toBe(true);
     expect(enabled.some((tool) => tool.type === "function" && tool.name === SUBMIT_REVIEW_TOOL_NAME)).toBe(true);
   });

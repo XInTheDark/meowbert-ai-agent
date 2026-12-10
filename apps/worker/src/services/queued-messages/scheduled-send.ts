@@ -12,10 +12,10 @@ async function sendScheduledMessages(taskId: string): Promise<void> {
   const delivered = await withTransaction(async (client) => {
     const taskRes = await client.query<{
       workspace_id: string; environment_id: string; initiator_user_id: string | null;
-      workflow_type: string | null; phase: string | null;
+      workflow_type: string | null;
     }>(
-      `SELECT t.workspace_id, t.environment_id, t.initiator_user_id, t.workflow_type, w.phase
-         FROM tasks t LEFT JOIN task_workflows w ON w.task_id = t.id
+      `SELECT t.workspace_id, t.environment_id, t.initiator_user_id, t.workflow_type
+         FROM tasks t
         WHERE t.id = $1 AND t.trashed_at IS NULL
           AND t.status NOT IN ('queued', 'starting', 'running')
           AND NOT EXISTS (SELECT 1 FROM task_runs r WHERE r.task_id = t.id AND r.ended_at IS NULL)
@@ -47,7 +47,7 @@ async function sendScheduledMessages(taskId: string): Promise<void> {
        WHERE id = $1 OR workflow_parent_task_id = $1`, [taskId]
     );
     const workflowMode: TaskExecutionJob["mode"] = task.workflow_type === "agent_swarm" ? "agent_swarm_leader"
-      : task.workflow_type ? (task.phase === "clarify" ? "long_horizon_clarify" : "long_horizon_main") : "default";
+      : task.workflow_type ? "long_horizon_main" : "default";
     await enqueueSubagentRun(client, {
       taskId, workspaceId: task.workspace_id, environmentId: task.environment_id, triggerSource: "web",
       mode: await resolveContinuationModeForInterruptedTask(taskId, workflowMode),

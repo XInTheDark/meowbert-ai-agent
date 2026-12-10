@@ -148,7 +148,6 @@ function useTaskParameterDraft(resolved: TaskParameters) {
   const [sandboxKeepWarmMinutes, setSandboxKeepWarmMinutes] = useState("");
   const [longHorizonTokenBudget, setLongHorizonTokenBudget] = useState("");
   const [longHorizonTimeBudgetMinutes, setLongHorizonTimeBudgetMinutes] = useState("");
-  const [longHorizonEnableClarifyPhase, setLongHorizonEnableClarifyPhase] = useState(true);
   const [longHorizonEnableReviewPhase, setLongHorizonEnableReviewPhase] = useState(true);
   const [agentSwarmBudgetsEnabled, setAgentSwarmBudgetsEnabled] = useState(false);
   const [agentSwarmSpawnEffort, setAgentSwarmSpawnEffort] = useState(3);
@@ -162,7 +161,6 @@ function useTaskParameterDraft(resolved: TaskParameters) {
     harnessTokenBudget, setHarnessTokenBudget, sandboxKeepWarmMinutes, setSandboxKeepWarmMinutes,
     longHorizonTokenBudget, setLongHorizonTokenBudget,
     longHorizonTimeBudgetMinutes, setLongHorizonTimeBudgetMinutes,
-    longHorizonEnableClarifyPhase, setLongHorizonEnableClarifyPhase,
     longHorizonEnableReviewPhase, setLongHorizonEnableReviewPhase,
     agentSwarmBudgetsEnabled, setAgentSwarmBudgetsEnabled,
     agentSwarmSpawnEffort, setAgentSwarmSpawnEffort,
@@ -196,7 +194,6 @@ function useDraftSynchronization(
     draft.setSandboxKeepWarmMinutes(draft.resolved.harness.sandboxKeepWarmMinutes ? String(draft.resolved.harness.sandboxKeepWarmMinutes) : "");
     draft.setLongHorizonTokenBudget(props.workflowConfig?.tokenBudget ? String(props.workflowConfig.tokenBudget) : "");
     draft.setLongHorizonTimeBudgetMinutes(props.workflowConfig?.timeBudgetMinutes ? String(props.workflowConfig.timeBudgetMinutes) : "");
-    draft.setLongHorizonEnableClarifyPhase(props.workflowConfig?.enableClarifyPhase !== false);
     draft.setLongHorizonEnableReviewPhase(props.workflowConfig?.enableReviewPhase !== false);
     draft.setAgentSwarmBudgetsEnabled(props.workflowConfig?.type === "agent_swarm" && props.workflowConfig.budgetsEnabled === true);
     draft.setAgentSwarmSpawnEffort(normalizeAgentSwarmSpawnEffort(
@@ -216,7 +213,6 @@ function useDraftSynchronization(
     props.workflowConfig?.spawnEffort,
     props.workflowConfig?.tokenBudget,
     props.workflowConfig?.timeBudgetMinutes,
-    props.workflowConfig?.enableClarifyPhase,
     props.workflowConfig?.enableReviewPhase,
     props.workflowConfig?.type
   ]);
@@ -323,9 +319,6 @@ function useWorkflowActions(
             ...(next.advanced ? { advanced: next.advanced } : {})
           }
         : {}),
-      enableClarifyPhase: next.type === "long_horizon" || next.type === "deep_research" || next.type === "quality_control"
-        ? next.enableClarifyPhase !== false
-        : true,
       enableReviewPhase: next.type === "long_horizon" || next.type === "deep_research" || next.type === "quality_control"
         ? next.enableReviewPhase !== false
         : true
@@ -335,7 +328,6 @@ function useWorkflowActions(
     type: "standard",
     tokenBudget: null,
     timeBudgetMinutes: null,
-    enableClarifyPhase: true,
     enableReviewPhase: true
   });
   async function saveLongHorizonVariant(type: "long_horizon" | "deep_research" | "quality_control") {
@@ -355,7 +347,6 @@ function useWorkflowActions(
       type,
       tokenBudget: tokenVal ? tokenParsed : null,
       timeBudgetMinutes: timeVal ? timeParsed : null,
-      enableClarifyPhase: draft.longHorizonEnableClarifyPhase,
       enableReviewPhase: draft.longHorizonEnableReviewPhase
     });
   }

@@ -188,24 +188,12 @@ function resolveFinalResponse(execution: AgentExecutionContext): ResolvedFinalRe
   };
 }
 
-function shouldAllowFinalizeAfterSelfQueuedContinuation(execution: AgentExecutionContext): boolean {
-  return execution.workflow.workflowContext !== null
-    && execution.state.workflowPauseRequest?.kind === "long_horizon_started";
-}
-
 async function assertRunCanFinalize(execution: AgentExecutionContext): Promise<void> {
   if (execution.runTiming.runTimedOut) {
     return;
   }
 
-  if (!shouldAllowFinalizeAfterSelfQueuedContinuation(execution)) {
-    await execution.assertRunNotAborted();
-    return;
-  }
-
-  await execution.prepared.cancellationMonitor.assertNotCancelled({
-    allowNewerAttempt: true
-  });
+  await execution.assertRunNotAborted();
 }
 
 // A keep-alive cycle that ended without an explicit wait: the harness times the next one.
@@ -304,11 +292,6 @@ async function maybeFinalizeWorkflowRun(execution: AgentExecutionContext, input:
       return true;
     }
     return false;
-  }
-
-  if (input.hasAssistantPauseText && execution.job.mode === "long_horizon_clarify") {
-    await completeRunWithTaskStatus(execution, "awaiting_input");
-    return true;
   }
 
   if (execution.state.workflowPauseRequest) {

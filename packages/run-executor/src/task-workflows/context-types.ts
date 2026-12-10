@@ -1,5 +1,5 @@
 export type WorkflowAgentRole = "main" | "reviewer";
-export type LongHorizonPhase = "clarify" | "working" | "reviewing" | "approved" | "completed";
+export type LongHorizonPhase = "working" | "reviewing" | "approved" | "completed";
 
 export interface WorkflowAgentRecord {
   id: string;
@@ -51,7 +51,6 @@ export interface LoadedWorkflowRunContext {
     elapsedSeconds: number;
     remainingSeconds: number | null;
     isApproachingTimeLimit: boolean;
-    enableClarifyPhase: boolean;
     enableReviewPhase: boolean;
     latestApprovalTally: {
       approvedCount: number;
