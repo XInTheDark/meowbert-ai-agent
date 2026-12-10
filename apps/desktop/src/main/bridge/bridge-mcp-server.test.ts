@@ -50,6 +50,30 @@ describe("BridgeMcpServer", () => {
     expect(getRes.status).toBe(405);
   });
 
+  it("reads call_tool arguments sent as JSON text and rejects text that is not an object", async () => {
+    const registry = new BridgeRegistry();
+    const server = new BridgeMcpServer({ registry, bearerToken: "tok_123", preferredPort: TEST_PORT });
+    const session = new BridgeSession({ coalesceWindowMs: 0 });
+    const { sessionCode } = registry.register({ runId: "run-1", taskId: "task-1", mode: "host", session });
+    const turn = session.handleModelTurn({ input: [], tools: [] });
+    await session.claimStart();
+    const callTool = (args: string) => server.handleWebRequest(mcpPost("tok_123", {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "meowbert_call_tool", arguments: { session_code: sessionCode, tool_name: "exec", arguments: args } }
+    }), TEST_PORT);
+
+    const rejected = await (await callTool("return 1")).json() as { result: { content: Array<{ text: string }>; isError?: boolean } };
+    expect(rejected.result.isError).toBe(true);
+
+    const accepted = callTool(JSON.stringify({ code: "return 1" }));
+    const call = (await turn).output[0] as { arguments: string };
+    expect(JSON.parse(call.arguments)).toEqual({ code: "return 1" });
+    session.park("done");
+    await accepted;
+  });
+
   it("switches between standard and compact tool surfaces and drives a full session over MCP", async () => {
     const registry = new BridgeRegistry();
     const server = new BridgeMcpServer({ registry, bearerToken: "tok_123", toolMode: "standard", preferredPort: TEST_PORT });

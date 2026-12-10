@@ -41,6 +41,20 @@ function textErrorResult(text: string): BridgeMcpToolResult {
   return { isError: true, content: [{ type: "text", text }] };
 }
 
+/** `meowbert_call_tool` arguments, which some clients send as JSON text; null when they are not an object. */
+function readCallToolArguments(raw: unknown): Record<string, unknown> | null {
+  if (raw === undefined || raw === null || raw === "" || raw === "null") return {};
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
 function jsonErrorResponse(status: number, message: string): Response {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -218,9 +232,8 @@ export class BridgeMcpServer {
     if (name === "meowbert_call_tool") {
       const toolName = typeof rawArgs.tool_name === "string" ? rawArgs.tool_name.trim() : "";
       if (!toolName) return textErrorResult("Missing required `tool_name`.");
-      const toolArgs = rawArgs.arguments && typeof rawArgs.arguments === "object" && !Array.isArray(rawArgs.arguments)
-        ? rawArgs.arguments as Record<string, unknown>
-        : {};
+      const toolArgs = readCallToolArguments(rawArgs.arguments);
+      if (!toolArgs) return textErrorResult("`arguments` must be a JSON object.");
       return await session.invokeTool(toolName, toolArgs);
     }
 
