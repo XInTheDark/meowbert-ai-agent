@@ -17,7 +17,6 @@ import {
   SEARCH_WEB_TOOL_NAME,
   CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
   CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME,
-  GET_CONTEXT_REMAINING_TOOL_NAME,
   CREATE_PROJECT_CANVAS_TOOL_NAME,
   SHOW_CANVAS_TOOL_NAME,
   CREATE_SUBTASK_TOOL_NAME,
@@ -205,13 +204,6 @@ export const CONTEXT_V2_FUNCTION_TOOLS: FunctionTool[] = [
     type: "function",
     name: NEW_CONTEXT_TOOL_NAME,
     description: "Start a new context window. Does not clear, reset, or otherwise affect environment state.",
-    strict: true,
-    parameters: { type: "object", properties: {}, required: [], additionalProperties: false }
-  },
-  {
-    type: "function",
-    name: GET_CONTEXT_REMAINING_TOOL_NAME,
-    description: "Get the remaining tokens in the current context window.",
     strict: true,
     parameters: { type: "object", properties: {}, required: [], additionalProperties: false }
   },

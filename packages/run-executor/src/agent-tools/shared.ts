@@ -49,7 +49,6 @@ export const CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME = "context_checkpoint_and_
 export const CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME = "context_checkpoint_and_trim";
 export const NEW_CONTEXT_TOOL_NAME = "new_context";
 export const CONTEXT_REPLACE_CALLS_TOOL_NAME = "context_replace_calls";
-export const GET_CONTEXT_REMAINING_TOOL_NAME = "get_context_remaining";
 export const HISTORY_SEARCH_TOOL_NAME = "history_search";
 export const HISTORY_READ_ITEM_TOOL_NAME = "history_read_item";
 export const NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME = "notes_list_files_by_prefix";

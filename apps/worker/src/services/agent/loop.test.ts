@@ -1014,8 +1014,8 @@ describe("runAgentStepLoop", () => {
     );
     mockedResetV2ContextWindow.mockImplementationOnce(actualWindow.resetV2ContextWindow);
     const turns = [
-      { name: "get_context_remaining", total: 109_056, args: {} },
-      { name: "get_context_remaining", total: 115_200, args: {} },
+      { name: "notes_list_files_by_prefix", total: 109_056, args: { prefix: null, max_results: null, file_order_by: null, file_order: null } },
+      { name: "notes_list_files_by_prefix", total: 115_200, args: { prefix: null, max_results: null, file_order_by: null, file_order: null } },
       { name: "notes_write_file", total: 115_800, args: { path: "notes/continuity.md", text: "Saved goal and next steps." } },
       { name: "new_context", total: 116_000, args: {} },
       { name: "final_response", total: 1_000, args: { response: "Done.", notify: true } }

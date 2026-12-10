@@ -12,6 +12,7 @@ import type { WorkspaceImageDetail } from "../workspaces/workspace-model-setting
 import type { LoadedWorkflowRunContext } from "../task-workflows/context-types.js";
 import type { ContextManagementV2State } from "../context-management-v2/types.js";
 import type { ContextWindowUsage } from "../context-management-v2/token-usage.js";
+import type { RunDeadline } from "../agent/run-deadline.js";
 import type { ContextEditRequest } from "../context-management-v2/context-edits.js";
 import type { RunControl } from "../agent/ports/run-control.js";
 import type { ExecutorSettings } from "../agent/ports/executor-settings.js";
@@ -138,6 +139,8 @@ export interface ToolDispatchState {
   // V2 active-window accounting; contextUsage remains the exact previous request's input usage.
   contextWindowUsage?: ContextWindowUsage | null;
   budgetTelemetry?: BudgetTelemetry | null;
+  // The run's hard time limit, if it has one; see agent/run-deadline.ts.
+  runDeadline?: RunDeadline | null;
   commandStep: number;
   finalResponseSegments?: Array<{ response: string; notify: boolean; partial: boolean; summary?: string }>;
   // send_message text waiting to be posted once this turn's calls are recorded.

@@ -39,6 +39,7 @@ import type {
   WorkflowCapabilityState
 } from "./execution-types.js";
 import { createQuickModeSandboxInitializer, createTimedRunFinalizationInjector } from "./run-transitions.js";
+import { resolveRunDeadline } from "./run-deadline.js";
 import { resolvePersistentRuntimeEnabled, type PreparedAgentRunContext } from "./runtime.js";
 import type { TaskDebugLogger } from "./run-debug-logger.js";
 import type { SwarmRunContext } from "../agent-swarm/run-context.js";
@@ -665,7 +666,8 @@ async function autoEnableRunCapabilities(input: {
 function createInitialRunState(
   prepared: PreparedAgentRunContext,
   conversation: RunStartingConversation,
-  organization: Awaited<ReturnType<typeof prepareConversationOrganization>>
+  organization: Awaited<ReturnType<typeof prepareConversationOrganization>>,
+  runTiming: AgentRunTimingState
 ): AgentExecutionState {
   return {
     contextManagement: conversation.contextManagement,
@@ -675,6 +677,12 @@ function createInitialRunState(
       conversationItems: conversation.conversationItems,
       runPersistedItems: prepared.runPersistedItems,
       contextUsage: null,
+      runDeadline: resolveRunDeadline({
+        taskTimeLimitSeconds: prepared.snapshot.task.time_limit_seconds,
+        taskDeadlineAt: prepared.snapshot.task.time_limit_deadline_at,
+        cycleTimeoutSeconds: runTiming.isTimedInfiniteRun ? prepared.scheduleInfo?.runTimeoutSeconds ?? null : null,
+        cycleDeadlineAtMs: runTiming.runDeadlineAtMs
+      }),
       commandStep: 0,
       finalResponseSegments: []
     },
@@ -714,7 +722,7 @@ export async function initializeAgentExecution(
     await autoEnableRunCapabilities({ prepared, debugLogger, access, usingLaneSeed, promptEnvelope, conversationItems });
   }
 
-  const state = createInitialRunState(prepared, conversation, prompts.organization);
+  const state = createInitialRunState(prepared, conversation, prompts.organization, runTiming);
   let executionContext: AgentExecutionContext | null = null;
   const initializeQuickModeSandbox = createQuickModeSandboxInitializer({
     prepared,

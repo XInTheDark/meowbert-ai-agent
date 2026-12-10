@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ResponseInputItem, ResponseOutputItem } from "openai/resources/responses/responses";
 import { dispatchResponseOutput } from "../agent-tool-dispatch/dispatch.js";
 import type { ToolDispatchContext } from "../agent-tool-dispatch/types.js";
-import { GET_CONTEXT_REMAINING_TOOL_NAME, NEW_CONTEXT_TOOL_NAME, NOTES_WRITE_FILE_TOOL_NAME } from "../agent-tools/index.js";
+import { NEW_CONTEXT_TOOL_NAME, NOTES_WRITE_FILE_TOOL_NAME } from "../agent-tools/index.js";
 import { buildContextReminder, CONTEXT_EXHAUSTED_FALLBACK } from "../context-management-v2/prompts.js";
 import { getContextWindowTokenStatus } from "../context-management-v2/token-usage.js";
 import { resolveContextManagementState } from "../context-management-v2/window.js";
@@ -107,9 +107,8 @@ describe("V2 checkpoint interval", () => {
     expect(store.startNewWindow).not.toHaveBeenCalled();
     expect(execution.state.contextManagement).toMatchObject({ reminderSent: true, fallbackSent: true, recoveryPhase: "normal" });
     expect(execution.state.dispatchState.conversationItems).toContainEqual(expect.objectContaining({ content: expect.stringContaining(CONTEXT_EXHAUSTED_FALLBACK) }));
-    expect(await callContextTool(execution, GET_CONTEXT_REMAINING_TOOL_NAME)).toMatchObject({ tokens_left: 0 });
-
-    await callContextTool(execution, NOTES_WRITE_FILE_TOOL_NAME, { path: "notes/continuity.md", text: "Saved goal and next steps." });
+    const written = await callContextTool(execution, NOTES_WRITE_FILE_TOOL_NAME, { path: "notes/continuity.md", text: "Saved goal and next steps." });
+    expect(written.context).toContain("Tokens left in this context window: 0.");
     await maybeAdvanceV2ContextWindow(execution);
     expect(store.startNewWindow).not.toHaveBeenCalled();
     await callContextTool(execution, NEW_CONTEXT_TOOL_NAME);
@@ -188,15 +187,17 @@ describe("V2 checkpoint interval", () => {
     expect(execution.state.contextManagement).toMatchObject({ windowId: "window-2", reminderSent: false });
   });
 
-  it("uses the same active-window calculation for remaining tokens and rollover", async () => {
+  it("reports tokens left in the window with the same active-window calculation as rollover", async () => {
     const { execution, usage } = createFixture();
     usage.lastResponseTotalTokens = 200_000;
     execution.state.dispatchState.contextUsage = { usedTokens: 190_000, maxContextTokens: 256_000, percent: 74 };
     const beforeCall = execution.state.dispatchState.conversationItems;
     const expected = getContextWindowTokenStatus(usage, [
       ...beforeCall,
-      { type: "function_call", call_id: `call-${beforeCall.length}`, name: GET_CONTEXT_REMAINING_TOOL_NAME, arguments: "{}" }
+      { type: "function_call", call_id: `call-${beforeCall.length}`, name: NEW_CONTEXT_TOOL_NAME, arguments: "{}" }
     ]).tokensRemaining;
-    expect(await callContextTool(execution, GET_CONTEXT_REMAINING_TOOL_NAME)).toMatchObject({ tokens_left: expected });
+    const result = await callContextTool(execution, NEW_CONTEXT_TOOL_NAME);
+    expect(expected).toBeGreaterThan(0);
+    expect(result.context).toContain(`Tokens left in this context window: ${expected.toLocaleString("en-US")}.`);
   });
 });

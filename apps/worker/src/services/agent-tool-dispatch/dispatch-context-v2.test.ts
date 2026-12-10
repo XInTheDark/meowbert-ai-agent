@@ -20,7 +20,7 @@ vi.mock("@meowbert/run-executor/agent-tool-dispatch/handlers/apply-patch", () =>
   handleApplyPatch: mocks.handleApplyPatch
 }));
 
-import { GET_CONTEXT_REMAINING_TOOL_NAME } from "@meowbert/run-executor/agent-tools/index";
+import { NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME } from "@meowbert/run-executor/agent-tools/index";
 import { dispatchResponseOutput } from "@meowbert/run-executor/agent-tool-dispatch/dispatch";
 import { createFakeRunControl } from "../run-host/test-run-environment.test-fixtures.js";
 
@@ -127,7 +127,7 @@ describe("dispatchResponseOutput Context Management V2 persistence", () => {
         status: "completed",
         content: [{ type: "output_text", text: "Checking both.", annotations: [] }]
       },
-      { type: "function_call", call_id: "call_a", name: GET_CONTEXT_REMAINING_TOOL_NAME, arguments: "{}" },
+      { type: "function_call", call_id: "call_a", name: NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME, arguments: JSON.stringify({ prefix: null, max_results: null, file_order_by: null, file_order: null }) },
       { type: "custom_tool_call", call_id: "call_b", name: "unexpected_custom_tool", input: "{}" }
     ] as unknown as ResponseOutputItem[], ctx, state);
 

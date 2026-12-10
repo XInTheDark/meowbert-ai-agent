@@ -1,5 +1,7 @@
 import type { ResponseInputItem } from "openai/resources/responses/responses";
 import { createApplyPatchCallOutput } from "../agent/apply-patch.js";
+import { describeRunDeadline } from "../agent/run-deadline.js";
+import { getContextWindowTokenStatus } from "../context-management-v2/token-usage.js";
 import type { ToolCallResult } from "./tool-call-result.js";
 import type { ToolDispatchState } from "./types.js";
 
@@ -30,6 +32,13 @@ function buildContextNotice(state: ToolDispatchState): string {
     parts.push("Previous model request context unavailable; the provider returned no input-token usage.");
   } else {
     parts.push(`Model request that produced this tool call: ${usage.usedTokens} / ${usage.maxContextTokens} tokens (${usage.percent}%).`);
+  }
+  if (state.contextWindowUsage) {
+    const { tokensRemaining } = getContextWindowTokenStatus(state.contextWindowUsage, state.conversationItems);
+    parts.push(`Tokens left in this context window: ${formatTokenCount(tokensRemaining)}.`);
+  }
+  if (state.runDeadline) {
+    parts.push(describeRunDeadline(state.runDeadline, Date.now()));
   }
 
   const budget = state.budgetTelemetry;

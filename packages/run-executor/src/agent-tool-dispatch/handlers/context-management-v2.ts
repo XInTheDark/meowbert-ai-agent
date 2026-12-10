@@ -9,7 +9,6 @@ import {
   notesMutationArgumentsSchema,
   notesReadFileArgumentsSchema,
   notesSearchContentsArgumentsSchema,
-  GET_CONTEXT_REMAINING_TOOL_NAME,
   NEW_CONTEXT_TOOL_NAME,
   NOTES_APPEND_TO_FILE_TOOL_NAME,
   HISTORY_READ_ITEM_TOOL_NAME,
@@ -25,14 +24,12 @@ import { toHistoryFileLine } from "../../context-management-v2/history-item.js";
 import { searchContextNotes } from "../../context-management-v2/window.js";
 import { validateContextEdit } from "../../context-management-v2/context-edits.js";
 import { EXEC_TOOL_NAME } from "../../code-mode/exec-tool.js";
-import { getContextWindowTokenStatus } from "../../context-management-v2/token-usage.js";
 import type { ToolCallResult } from "../tool-call-result.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../types.js";
 
 const V2_TOOL_NAMES = new Set([
   NEW_CONTEXT_TOOL_NAME,
   CONTEXT_REPLACE_CALLS_TOOL_NAME,
-  GET_CONTEXT_REMAINING_TOOL_NAME,
   HISTORY_READ_ITEM_TOOL_NAME,
   HISTORY_SEARCH_TOOL_NAME,
   NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME,
@@ -132,12 +129,6 @@ export async function handleContextManagementV2Tool(
       break;
     case CONTEXT_REPLACE_CALLS_TOOL_NAME:
       output = queueContextEdit(call, raw, ctx, state);
-      break;
-    case GET_CONTEXT_REMAINING_TOOL_NAME:
-      contextEmptyArgumentsSchema.parse(raw);
-      output = { tokens_left: state.contextWindowUsage
-        ? getContextWindowTokenStatus(state.contextWindowUsage, state.conversationItems).tokensRemaining
-        : null };
       break;
     case HISTORY_SEARCH_TOOL_NAME:
       output = await store.searchHistory(context, historySearchArgumentsSchema.parse(raw));
