@@ -176,6 +176,22 @@
     "./antigravity-usage-probe": {
       "types": "./dist/antigravity-usage-probe.d.ts",
       "default": "./dist/antigravity-usage-probe.js"
+    },
+    "./memory-history": {
+      "types": "./dist/memory-history.d.ts",
+      "default": "./dist/memory-history.js"
+    },
+    "./memory-history-types": {
+      "types": "./dist/memory-history-types.d.ts",
+      "default": "./dist/memory-history-types.js"
+    },
+    "./memory-files": {
+      "types": "./dist/memory-files.d.ts",
+      "default": "./dist/memory-files.js"
+    },
+    "./memory-write-lock": {
+      "types": "./dist/memory-write-lock.d.ts",
+      "default": "./dist/memory-write-lock.js"
     }
   },
   "scripts": {
@@ -186,10 +202,12 @@
   "dependencies": {
     "dockerode": "5.0.1",
     "fast-xml-parser": "5.12.1",
+    "proper-lockfile": "4.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/dockerode": "4.0.1",
+    "@types/proper-lockfile": "4.1.4",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
   }

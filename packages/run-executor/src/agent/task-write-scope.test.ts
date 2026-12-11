@@ -46,6 +46,9 @@ afterEach(() => {
   }
 });
 
+// Memory history sits inside the writable workspace, mounted read-only.
+const historyMount = (workspaceRoot: string) => ({ path: path.join(workspaceRoot, ".meowbert", "memory-history"), readOnly: true, optional: true });
+
 describe("task write scope", () => {
   it.each(["Meowbert", "root"])("keeps a device workspace named %s inside the chosen folder", async (name) => {
     const parent = createTempDir("meowbert-device-scope-");
@@ -86,6 +89,7 @@ describe("task write scope", () => {
       { path: storageUnitRoot, readOnly: true },
       { path: taskScratchDir },
       { path: taskHistoryDir, readOnly: true },
+      historyMount(workspaceRoot),
       { path: skillsRootDir, readOnly: true, optional: true }
     ]);
   });
@@ -105,7 +109,8 @@ describe("task write scope", () => {
     expect(mounts).toEqual([
       { path: storageUnitRoot },
       { path: taskScratchDir },
-      { path: taskHistoryDir, readOnly: true }
+      { path: taskHistoryDir, readOnly: true },
+      historyMount(workspaceRoot)
     ]);
   });
 
@@ -126,7 +131,8 @@ describe("task write scope", () => {
       { path: storageUnitRoot },
       { path: envRoot },
       { path: taskScratchDir },
-      { path: taskHistoryDir, readOnly: true }
+      { path: taskHistoryDir, readOnly: true },
+      historyMount(workspaceRoot)
     ]);
   });
 

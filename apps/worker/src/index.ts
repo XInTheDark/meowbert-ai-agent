@@ -43,6 +43,7 @@ import { evictOldestWarmSandbox, stopAllWarmSandboxes } from "./services/run-hos
 import { restorePersistentShellExpiryTimers } from "./services/runtime/persistent-shell-sessions.js";
 import { startMemoryReindexListener } from "./services/memory-reindex/service.js";
 import { startMemorySynthesisEventListener } from "./services/memory-synthesis/service.js";
+import { startMemoryHistorySyncLoop } from "./services/memory-history/sync-loop.js";
 
 import { startRunDeliveryLoop } from "./services/notifications/run-delivery-loop.js";
 import { startLocalStorageLoop } from "./services/tasks/local-storage-loop.js";
@@ -162,6 +163,7 @@ async function start(): Promise<void> {
   workerSandboxManager.setCapacityReliever(evictOldestWarmSandbox);
   const scratchCleanupLoop = startScratchCleanupLoop();
   const memorySynthesisEventListener = startMemorySynthesisEventListener();
+  const memoryHistorySyncLoop = startMemoryHistorySyncLoop();
   const memoryReindexListener = startMemoryReindexListener();
 
   worker.on("ready", () => {
@@ -244,6 +246,7 @@ async function start(): Promise<void> {
     await sandboxOrphanCleanupLoop.stop();
     await scratchCleanupLoop.stop();
     await memorySynthesisEventListener.stop();
+    await memoryHistorySyncLoop.stop();
     await memoryReindexListener.stop();
     await worker.close();
     await emailWorker.close();

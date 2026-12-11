@@ -11,6 +11,7 @@ import {
   updateAdminTaskHistoryWarmRetentionDays,
   TASK_HISTORY_WARM_RETENTION_DAYS_MAX
 } from "../services/storage/admin-storage.js";
+import { getAdminMemoryHistory, updateAdminMemoryHistory } from "../services/storage/admin-memory-history.js";
 
 const storageWorkspaceParamsSchema = z.object({
   wsId: z.string().uuid()
@@ -45,7 +46,20 @@ const searchAdminStorageUsersSchema = z.object({
   limit: z.coerce.number().min(1).max(20).default(10)
 });
 
+const updateMemoryHistorySchema = z.object({ enabled: z.boolean() });
+
 export function registerAdminStorageRoutes(fastify: Parameters<FastifyPluginAsync>[0]): void {
+  fastify.get("/api/admin/storage/memory-history", { preHandler: fastify.authenticate }, async (request) => {
+    await assertSuperAdmin(request.user.id);
+    return { memoryHistory: await getAdminMemoryHistory() };
+  });
+
+  fastify.put("/api/admin/storage/memory-history", { preHandler: fastify.authenticate }, async (request) => {
+    await assertSuperAdmin(request.user.id);
+    const body = updateMemoryHistorySchema.parse(request.body);
+    return { memoryHistory: await updateAdminMemoryHistory(body.enabled) };
+  });
+
   fastify.get("/api/admin/storage", { preHandler: fastify.authenticate }, async (request) => {
     await assertSuperAdmin(request.user.id);
     const query = adminStorageQuerySchema.parse(request.query);

@@ -46,6 +46,8 @@ export interface PlatformToolHost {
   setMemoryRecord(input: MemoryRecordSetInput): Promise<MemoryRecordSetOutput>;
   retireMemoryRecord(input: MemoryRecordRetireInput): Promise<MemoryRecord>;
   queryMemoryRecords(input: MemoryRecordQueryInput): Promise<MemoryRecordQueryOutput>;
+  // A task changed Memory files, so history saves a step.
+  noteMemoryWrite(): Promise<void>;
 
   createRecurringTask(input: {
     message: string;

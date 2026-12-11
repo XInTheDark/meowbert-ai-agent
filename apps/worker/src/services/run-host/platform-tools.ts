@@ -282,6 +282,8 @@ export function createDbPlatformToolHost(requireRun: () => ServerRunState): Plat
     setMemoryRecord: (input) => setRunMemoryRecord(recordIdentity(scope().run, { write: true }), input),
     retireMemoryRecord: (input) => retireRunMemoryRecord(recordIdentity(scope().run, { write: true }), input),
     queryMemoryRecords: (input) => queryRunMemoryRecords(recordIdentity(scope().run, { write: false }), input),
+    // History pulls in storage tools, so it loads on first use like run start and end.
+    noteMemoryWrite: async () => (await import("../memory-history/run-steps.js")).saveRunMemoryHistory(scope().run),
     createRecurringTask: (input) => {
       const { run, taskId, workspaceId, environmentId } = scope();
       return createRecurringTaskFromTool({

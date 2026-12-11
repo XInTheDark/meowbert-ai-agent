@@ -85,6 +85,7 @@ import { loadRunHarnessState } from "../harness-settings/run-state.js";
 import { config } from "../../lib/config.js";
 import { createExecutorSnapshot } from "./executor-snapshot.js";
 import { loadRunPinnedMemoryRecords } from "../memory-records/run-records.js";
+import { saveMemoryHistoryBeforeRun } from "../memory-history/run-steps.js";
 
 type WorkspaceMemoryMainFile = Awaited<ReturnType<typeof readWorkspaceMemoryMainFile>>;
 type ProjectMemoryMainFile = Awaited<ReturnType<typeof readProjectMemoryMainFile>>;
@@ -579,6 +580,12 @@ async function resolveRuntimeConfig(
   };
 }
 
+const saveHistoryBeforeRun = (snapshot: TaskSnapshot) => saveMemoryHistoryBeforeRun({
+  workspaceId: snapshot.task.workspace_id,
+  projectId: snapshot.environment.id,
+  title: snapshot.task.title
+});
+
 // The model router reads the memory files to judge the request; the executor reads its own copy.
 async function readRoutingMemoryFiles(snapshot: TaskSnapshot, workspaceRoot: string, embeddingFeatures: EmbeddingFeatures) {
   if (snapshot.environment.workspace_memory_enabled !== true) {
@@ -780,6 +787,7 @@ export async function loadServerRunState(
   githubPromise.catch(() => undefined);
   const embeddingFeatures = await readEmbeddingFeatures(query);
   const memoryFiles = roots.fileHost.kind === "device" ? { memoryMainFile: null, projectMemoryMainFile: null } : await readRoutingMemoryFiles(snapshot, roots.workspaceRoot, embeddingFeatures);
+  if (snapshot.environment.workspace_memory_enabled === true) await saveHistoryBeforeRun(snapshot);
   const runtime = await debugLogger.stage({
     stage: "startup.runtime_config",
     startMessage: "Resolving runtime configuration.",

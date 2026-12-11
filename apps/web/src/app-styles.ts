@@ -8,6 +8,7 @@ import "./styles/navigation.css";
 import "./styles/projects.css";
 import "./styles/project-master.css";
 import "./styles/secondary.css";
+import "./styles/memory.css";
 import "./styles/conversation.css";
 import "./styles/canvas.css";
 import "./styles.css";

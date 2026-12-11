@@ -41,7 +41,7 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
       <div className="memory-record-editor-row">
         <label>
           <span>Scope</span>
-          <select className="toolbar-select" value={scope} disabled={record !== null} onChange={(event) => setScope(event.target.value as MemoryRecordScope)}>
+          <select value={scope} disabled={record !== null} onChange={(event) => setScope(event.target.value as MemoryRecordScope)}>
             <option value="workspace">Workspace</option>
             {props.projectId || record?.scope === "project" ? <option value="project">Project</option> : null}
             {record?.scope === "task" ? <option value="task">Task</option> : null}
@@ -62,11 +62,11 @@ export function MemoryRecordEditor(props: MemoryRecordEditorProps) {
         <input value={link} placeholder="A Memory file or URL with the detail" onChange={(event) => setLink(event.target.value)} />
       </label>
       <div className="memory-record-editor-footer">
-        <label className="memory-record-pin-toggle">
+        <label className="memory-check">
           <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
-          <span>Pinned: shown to every run</span>
+          <span>Pinned: loaded into every task</span>
         </label>
-        <div className="row-actions">
+        <div className="memory-actions-end">
           <button className="btn ghost" type="button" onClick={props.onCancel}>Cancel</button>
           <button className="btn primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
         </div>

@@ -8,7 +8,10 @@ export const DEFAULT_XFS_PROJECT_ID_BASE = 10_000;
 
 const backendBaseSchema = z.object({
   id: z.string().trim().min(1).max(120),
-  label: z.string().trim().min(1).max(160).optional()
+  label: z.string().trim().min(1).max(160).optional(),
+  // The rclone remote path mounted at this backend's folder (mountPath, or workspacesRoot for a
+  // local backend), such as "gdrive:meowbert-data". Memory history is copied through it.
+  rcloneRemote: z.string().trim().min(1).max(400).optional()
 });
 
 const optionalSubdirSchema = z.string().trim().min(1).max(240).optional();
@@ -39,7 +42,9 @@ export const storageBackendSchema = z.discriminatedUnion("type", [
 
 export const storageConfigSchema = z.object({
   defaultWorkspaceBackendId: z.string().trim().min(1).max(120).optional(),
-  backends: z.array(storageBackendSchema).max(100).optional()
+  backends: z.array(storageBackendSchema).max(100).optional(),
+  // The rclone config file that defines the remotes named by rcloneRemote.
+  rcloneConfigPath: z.string().min(1).optional()
 }).optional();
 
 export type StorageBackendConfig = z.infer<typeof storageBackendSchema>;
@@ -51,6 +56,7 @@ export type XfsProjectQuotaConfig = z.infer<typeof xfsProjectQuotaSchema>;
 export interface NormalizedStorageConfig {
   defaultWorkspaceBackendId: string;
   backends: StorageBackendConfig[];
+  rcloneConfigPath?: string;
 }
 
 export const WORKSPACE_STORAGE_MIGRATION_STATUS_VALUES = ["queued", "running", "failed", "completed", "cancelled"] as const;
@@ -131,9 +137,11 @@ export function normalizeStorageConfig(input: {
     throw new Error(`Configured default storage backend not found: ${defaultWorkspaceBackendId}`);
   }
 
+  const rcloneConfigPath = input.rawStorage?.rcloneConfigPath;
   return {
     defaultWorkspaceBackendId,
-    backends
+    backends,
+    ...(rcloneConfigPath ? { rcloneConfigPath: resolvePathFromRoot(input.baseDir, rcloneConfigPath) } : {})
   };
 }
 

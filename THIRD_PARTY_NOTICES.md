@@ -16,17 +16,17 @@ The run executor uses proper-lockfile 4.1.2 for cooperative Memory write coordin
 
 ## rclone
 
-Meowbert Desktop bundles rclone 1.75.2 for macOS live Google Drive folders, and the sandbox runtime image includes the Linux build of the same version.
+Meowbert Desktop bundles rclone 1.75.2 for macOS live Google Drive folders, and the sandbox runtime and worker images include the Linux build of the same version.
 
 - Project: https://rclone.org/ and https://github.com/rclone/rclone
 - License: MIT
 - Copyright: (C) 2012 Nick Craig-Wood
 - The complete MIT license and rclone README ship alongside the bundled binaries.
-- Build downloads are pinned by version and SHA-256 for macOS and Linux, amd64 and arm64. In the sandbox image the license is at `/usr/local/share/licenses/rclone/`.
+- Build downloads are pinned by version and SHA-256 for macOS and Linux, amd64 and arm64. In the sandbox and worker images the license is at `/usr/local/share/licenses/rclone/`.
 
 ## packvcs
 
-The sandbox runtime image includes the latest packvcs release.
+The sandbox runtime and worker images include the latest packvcs release.
 
 - Project: https://github.com/XInTheDark/packvcs
 - License: MIT, shipped at `/usr/local/share/licenses/packvcs/LICENSE`.

@@ -37,6 +37,7 @@ import {
   WorkspaceLimitReachedError,
   type WorkspaceListRow
 } from "./shared.js";
+import { removeLocalMemoryHistory } from "../../services/memory-history/clear.js";
 
 type WorkspaceSettingsPatch = z.infer<typeof workspaceSettingsPatchSchema>;
 
@@ -634,6 +635,7 @@ export async function registerWorkspaceCoreRoutes(fastify: FastifyInstance): Pro
 
     await query(`DELETE FROM workspaces WHERE id = $1`, [wsId]);
     await removeWorkspaceScratch(wsId);
+    await removeLocalMemoryHistory(wsId);
     return { ok: true };
   });
 

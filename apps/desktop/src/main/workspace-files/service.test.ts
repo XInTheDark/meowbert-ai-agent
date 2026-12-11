@@ -92,3 +92,12 @@ it("shows metadata-only Drive folders, rejects writes inside them, and unlinks b
   expect(state.request).toHaveBeenCalledWith("/api/projects/" + projectId + "/live-drive-folders/unlink", "POST", { paths: ["context/references/Drive"] });
   await expect(fs.stat(path.join(root, "projects", projectId, "context/references/Drive"))).rejects.toMatchObject({ code: "ENOENT" });
 });
+
+it("lists, reads and saves Memory files on the device", async () => {
+  const base = "/api/workspaces/" + workspaceId + "/memory/files";
+  const listed = await requestDeviceWorkspaceFiles({ method: "GET", path: base + "?projectId=" + projectId }) as { files: Array<{ path: string }> };
+  expect(listed.files.map((file) => file.path)).toEqual(["MEMORY.md"]);
+  const { file } = await requestDeviceWorkspaceFiles({ method: "GET", path: base + "/content?projectId=" + projectId + "&path=MEMORY.md" }) as { file: { hash: string } };
+  await requestDeviceWorkspaceFiles({ method: "PUT", path: base + "/content", body: { projectId, path: "MEMORY.md", content: "edited", baseHash: file.hash } });
+  expect(await fs.readFile(path.join(root, ".memory", "projects", projectId, "MEMORY.md"), "utf8")).toBe("edited");
+});

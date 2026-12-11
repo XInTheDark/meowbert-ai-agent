@@ -70,6 +70,7 @@ export const RUN_API_CALL_HANDLERS: Record<Exclude<RunApiMethod, "control.heartb
   "platform.setMemoryRecord": platformCall("setMemoryRecord"),
   "platform.retireMemoryRecord": platformCall("retireMemoryRecord"),
   "platform.queryMemoryRecords": platformCall("queryMemoryRecords"),
+  "platform.noteMemoryWrite": platformCall("noteMemoryWrite"),
   "platform.createRecurringTask": platformCall("createRecurringTask"),
   "platform.editCurrentTaskSchedule": platformCall("editCurrentTaskSchedule"),
   "platform.pauseRecurringSchedule": platformCall("pauseRecurringSchedule"),

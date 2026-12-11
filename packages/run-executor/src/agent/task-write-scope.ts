@@ -2,6 +2,7 @@ import {
   resolveWorkspaceEnvironmentReadableMountPaths,
   resolveWorkspaceSandboxRoot
 } from "@meowbert/shared";
+import { resolveMemoryHistoryDir } from "@meowbert/shared/memory-history";
 import type { SandboxMountPath } from "@meowbert/shared/docker-sandbox";
 
 export function resolveApplyPatchWritableRoots(input: {
@@ -58,6 +59,9 @@ export async function buildTaskSandboxMounts(input: {
     })),
     { path: input.taskScratchDir },
     { path: input.taskHistoryDir, readOnly: true },
+    // Inside the writable workspace mount, so a task can't delete Memory history. Device
+    // workspaces keep their history on the server.
+    ...(input.workspaceRootIsStorageUnit ? [] : [{ path: resolveMemoryHistoryDir(input.workspaceRoot), readOnly: true, optional: true }]),
     ...(input.skillsRootDir ? [{ path: input.skillsRootDir, readOnly: true, optional: true }] : [])
   ];
 }

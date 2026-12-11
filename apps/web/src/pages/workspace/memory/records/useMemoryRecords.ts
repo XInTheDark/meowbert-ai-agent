@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MemoryRecord, MemoryRecordScope } from "@meowbert/shared/memory-records";
-import type { ApiClient } from "../../../lib/api";
+import type { ApiClient } from "../../../../lib/api";
 
 // Where a record lives, as the API takes it.
 export interface MemoryRecordLocation {
@@ -83,5 +83,5 @@ export function useMemoryRecords(input: {
     }
   }, [api, basePath, load, onError]);
 
-  return { records, loading, save, retire };
+  return { records, loading, save, retire, reload: load };
 }

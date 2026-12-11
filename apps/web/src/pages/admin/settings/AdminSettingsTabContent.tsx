@@ -7,6 +7,7 @@ import { EmbeddingsTab } from "./EmbeddingsTab";
 import { UtilitiesTab } from "./UtilitiesTab";
 import { ConnectorSettingsTab } from "./ConnectorSettingsTab";
 import { HostStorageSettingsTab } from "./HostStorageSettingsTab";
+import { MemoryHistorySettings } from "./MemoryHistorySettings";
 import { MigrationsSettingsTab } from "./MigrationsSettingsTab";
 import { ModelSettingsTab } from "./ModelSettingsTab";
 import { NewsletterTab } from "./NewsletterTab";
@@ -74,34 +75,37 @@ function AdminStorageAndMigrationContent(props: AdminSettingsTabContentProps) {
   }
 
   return (
-    <StorageSettingsTab
-      storage={storage.storageOverview}
-      defaultBackendIdDraft={storage.defaultStorageBackendDraft}
-      migrateExistingOnDefaultChange={storage.migrateExistingOnDefaultChange}
-      workspaceBackendDrafts={storage.workspaceBackendDrafts}
-      storageUserSearchDraft={storage.storageUserSearchDraft}
-      storageUserSearchResults={storage.storageUserSearchResults}
-      selectedStorageUser={storage.selectedStorageUser}
-      hasSearchedStorageUsers={storage.hasSearchedStorageUsers}
-      isSaving={storage.isStorageSaving}
-      testingStorageBackendId={storage.testingStorageBackendId}
-      isSearchingStorageUsers={storage.isSearchingStorageUsers}
-      isLoadingSelectedStorageUserWorkspaces={storage.isLoadingSelectedStorageUserWorkspaces}
-      error={error}
-      onDefaultBackendIdChange={storage.setDefaultStorageBackendDraft}
-      onMigrateExistingOnDefaultChange={storage.setMigrateExistingOnDefaultChange}
-      onWorkspaceBackendDraftChange={(workspaceId, backendId) => {
-        storage.setWorkspaceBackendDrafts((previous) => ({ ...previous, [workspaceId]: backendId }));
-      }}
-      onStorageUserSearchDraftChange={storage.setStorageUserSearchDraft}
-      onSaveDefault={storage.saveDefaultStorageBackend}
-      onTestBackend={storage.testStorageBackend}
-      onSearchStorageUsers={storage.searchStorageUsers}
-      onClearStorageUserSearch={storage.clearStorageUserSearch}
-      onSelectStorageUser={storage.selectStorageUserForStorage}
-      onClearSelectedStorageUser={storage.clearSelectedStorageUserForStorage}
-      onMigrateWorkspace={storage.migrateWorkspaceStorage}
-    />
+    <>
+      <MemoryHistorySettings />
+      <StorageSettingsTab
+        storage={storage.storageOverview}
+        defaultBackendIdDraft={storage.defaultStorageBackendDraft}
+        migrateExistingOnDefaultChange={storage.migrateExistingOnDefaultChange}
+        workspaceBackendDrafts={storage.workspaceBackendDrafts}
+        storageUserSearchDraft={storage.storageUserSearchDraft}
+        storageUserSearchResults={storage.storageUserSearchResults}
+        selectedStorageUser={storage.selectedStorageUser}
+        hasSearchedStorageUsers={storage.hasSearchedStorageUsers}
+        isSaving={storage.isStorageSaving}
+        testingStorageBackendId={storage.testingStorageBackendId}
+        isSearchingStorageUsers={storage.isSearchingStorageUsers}
+        isLoadingSelectedStorageUserWorkspaces={storage.isLoadingSelectedStorageUserWorkspaces}
+        error={error}
+        onDefaultBackendIdChange={storage.setDefaultStorageBackendDraft}
+        onMigrateExistingOnDefaultChange={storage.setMigrateExistingOnDefaultChange}
+        onWorkspaceBackendDraftChange={(workspaceId, backendId) => {
+          storage.setWorkspaceBackendDrafts((previous) => ({ ...previous, [workspaceId]: backendId }));
+        }}
+        onStorageUserSearchDraftChange={storage.setStorageUserSearchDraft}
+        onSaveDefault={storage.saveDefaultStorageBackend}
+        onTestBackend={storage.testStorageBackend}
+        onSearchStorageUsers={storage.searchStorageUsers}
+        onClearStorageUserSearch={storage.clearStorageUserSearch}
+        onSelectStorageUser={storage.selectStorageUserForStorage}
+        onClearSelectedStorageUser={storage.clearSelectedStorageUserForStorage}
+        onMigrateWorkspace={storage.migrateWorkspaceStorage}
+      />
+    </>
   );
 }
 

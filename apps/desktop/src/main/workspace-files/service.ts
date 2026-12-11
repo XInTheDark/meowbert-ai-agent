@@ -2,13 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { workspaceFilesScope, workspaceFilesRequestSchema, deviceWorkspaceProjectPath, createDefaultProjectSuggestedActions,
   type WorkspaceFileLocation, type WorkspaceFilesRequest } from "@meowbert/shared";
-import { readWorkspaceMemoryMainFile, readProjectMemoryMainFile } from "@meowbert/run-executor/memory/main-files";
 import { readBootstrapData } from "../state";
 import { createDeviceApi } from "../executor/device-api";
 import { resolveDevicePath, verifyDeviceWorkspace } from "./roots";
 import { listDeviceDirectory, previewDeviceFile, writeDeviceFile, deleteDeviceFiles } from "./file-operations";
 import { issueDeviceFileTicket } from "./inline-tickets";
 import { handleDeviceLiveFolders } from "./live-folders";
+import { handleDeviceMemory } from "./memory";
 
 export async function deviceFileContext(requestPath: string) {
   const url = new URL(requestPath, "http://workspace.invalid");
@@ -37,18 +37,6 @@ export async function deviceFileContext(requestPath: string) {
   return { location, workspaceRoot, root, api, settings, url };
 }
 
-async function readDeviceMemory(context: NonNullable<Awaited<ReturnType<typeof deviceFileContext>>>) {
-  if (!context.location.memoryEnabled) return { enabled: false, workspace: null, project: null, actions: createDefaultProjectSuggestedActions(), latestRefresh: null, recentRefreshes: [] };
-  const projectId = context.url.searchParams.get("projectId");
-  if (projectId) {
-    const location = await context.api.request<WorkspaceFileLocation>("/api/workspace-files/location?projectId=" + encodeURIComponent(projectId));
-    if (location.workspaceId !== context.location.workspaceId) throw new Error("Project is not in this workspace.");
-  }
-  const workspace = await readWorkspaceMemoryMainFile(context.workspaceRoot);
-  const project = projectId ? await readProjectMemoryMainFile({ workspaceRoot: context.workspaceRoot, projectId }) : null;
-  return { enabled: true, suggestedActionsEnabled: false, workspace, project, actions: createDefaultProjectSuggestedActions(), latestRefresh: null, recentRefreshes: [] };
-}
-
 async function recordDeletedInputs(context: NonNullable<Awaited<ReturnType<typeof deviceFileContext>>>, deleted: Awaited<ReturnType<typeof deleteDeviceFiles>>) {
   const { location, api, settings } = context;
   if (location.projectId) await api.request("/api/projects/" + location.projectId + "/device-inputs/delete", "POST", {
@@ -66,7 +54,9 @@ export async function requestDeviceWorkspaceFiles(input: WorkspaceFilesRequest):
   const liveFolders = await handleDeviceLiveFolders(context, request);
   if (liveFolders.handled) return url.pathname.endsWith("/delete") && request.method === "POST"
     ? recordDeletedInputs(context, liveFolders.value as Awaited<ReturnType<typeof deleteDeviceFiles>>) : liveFolders.value;
-  if (url.pathname.endsWith("/memory") && request.method === "GET") return readDeviceMemory(context);
+  // Before the file routes below, which would also match /memory/files.
+  const memory = await handleDeviceMemory(context, request);
+  if (memory.handled) return memory.value;
   if (url.pathname.endsWith("/suggested-actions")) return { enabled: false, actions: createDefaultProjectSuggestedActions() };
   if (url.pathname.endsWith("/storage")) return { storage: null };
   if (url.pathname.endsWith("/inline-files/ticket") && request.method === "POST") {

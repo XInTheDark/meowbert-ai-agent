@@ -76,6 +76,11 @@ async function loadCancellableServerRunState(job: TaskExecutionJob, debugLogger:
   }
 }
 
+// A run that never started changed nothing.
+async function saveRunHistory(state: ServerRunState | null): Promise<void> {
+  if (state) (await import("../memory-history/run-steps.js")).saveRunMemoryHistory(state);
+}
+
 // RunControl for an executor inside the control plane: every call goes straight to the database.
 // `state` resumes a run the control plane already bootstrapped.
 export function createDbRunControl(
@@ -138,11 +143,13 @@ export function createDbRunControl(
     platform: createDbPlatformToolHost(serverState),
     async complete(completion) {
       const result = await (await import("./run-completion.js")).completeServerRun(serverState(), completion);
+      await saveRunHistory(state);
       await startRunForQueuedMessagesSafely(job);
       return result;
     },
     async fail(failure) {
       await (await import("./run-failure.js")).failServerRun(job, failure);
+      await saveRunHistory(state);
       await startRunForQueuedMessagesSafely(job);
     }
   };

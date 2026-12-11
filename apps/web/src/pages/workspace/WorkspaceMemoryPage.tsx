@@ -1,207 +1,67 @@
 import { workspaceFileFeatures } from "@meowbert/shared/workspace-file-features";
 import { normalizeWorkspaceFileHost } from "@meowbert/shared/workspace-file-host";
-import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { InlineProgressBar } from "../../components/InlineProgressBar";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
-import { badgeClass, formatDateTime } from "../../lib/utils";
-import { MemoryRecordsSection } from "./memory-records/MemoryRecordsSection";
+import { MemoryBrowser } from "./memory/MemoryBrowser";
+import { MemoryHistoryView } from "./memory/history/MemoryHistoryView";
+import { useMemoryOverview } from "./memory/useMemoryOverview";
+import { useMemoryScope } from "./memory/useMemoryScope";
 
-interface MemoryFile {
-  path: string;
-  content: string;
+// Which workspace is shown, and whether its files can be reached from here.
+function useMemoryWorkspace() {
+  const app = useWorkspaceApp();
+  const workspace = app.workspaces?.find((item) => item.id === app.activeWorkspaceId);
+  const fileHost = normalizeWorkspaceFileHost(workspace?.fileHost);
+  const features = workspaceFileFeatures(fileHost);
+  const filesAvailable = features.serverFiles || Boolean(window.meowbertDesktop?.workspaceFiles);
+  const filesNote = filesAvailable ? null : "Memory files are on the workspace's device. Open it in Meowbert Desktop there to see them.";
+  return { app, features, filesAvailable, filesNote, isOwner: workspace?.role === "owner" };
 }
 
-interface MemoryRefresh {
-  id: string;
-  status: "queued" | "running" | "succeeded" | "failed";
-  task_id: string | null;
-  created_at: string;
-  completed_at: string | null;
-  error_summary: string | null;
-}
-
-interface WorkspaceMemoryResponse {
-  enabled: boolean;
-  workspace: MemoryFile | null;
-  project: MemoryFile | null;
-  latestRefresh: MemoryRefresh | null;
-  recentRefreshes: MemoryRefresh[];
+function MemoryOff({ onOpenSettings }: { onOpenSettings: () => void }) {
+  return (
+    <>
+      <div className="memory-head"><h2>Memory</h2></div>
+      <p className="muted-text">Memory is off for this workspace, so tasks don't read or save it.</p>
+      <div className="memory-actions-end" style={{ justifyContent: "flex-start" }}>
+        <button className="btn primary" type="button" onClick={onOpenSettings}>Open Workspace Settings</button>
+      </div>
+    </>
+  );
 }
 
 export function WorkspaceMemoryPage() {
-  const { api, activeWorkspaceId, activeProjectId, environments, setFlash, workspaces } = useWorkspaceApp();
+  const { app, features, filesAvailable, filesNote, isOwner } = useMemoryWorkspace();
+  const { api, activeWorkspaceId: workspaceId, activeProjectId, environments, setFlash, user, workspaceSettings } = app;
   const navigate = useNavigate();
-  const features = workspaceFileFeatures(normalizeWorkspaceFileHost(workspaces?.find((workspace) => workspace.id === activeWorkspaceId)?.fileHost));
-  const [data, setData] = useState<WorkspaceMemoryResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(activeProjectId ?? "");
-
-  const selectedProject = environments.find((project) => project.id === selectedProjectId) ?? null;
-  const reportError = useCallback((text: string) => setFlash({ tone: "error", text }), [setFlash]);
+  const scope = useMemoryScope(activeProjectId ?? null, environments);
+  const overview = useMemoryOverview({ api, workspaceId, projectId: scope.projectId, filesAvailable });
+  const onError = useCallback((text: string) => setFlash({ tone: "error", text }), [setFlash]);
+  const projectNames = useMemo(() => new Map(environments.map((project) => [project.id, project.name])), [environments]);
 
   useEffect(() => {
-    if (activeProjectId) {
-      setSelectedProjectId(activeProjectId);
-    }
-  }, [activeProjectId]);
+    if (overview.error) onError(overview.error);
+  }, [onError, overview.error]);
 
-  const load = useCallback(async () => {
-    if (!activeWorkspaceId) {
-      return;
-    }
-    setLoading(true);
-    try {
-      const params = selectedProjectId ? `?projectId=${encodeURIComponent(selectedProjectId)}` : "";
-      setData(await api.get<WorkspaceMemoryResponse>(`/api/workspaces/${activeWorkspaceId}/memory${params}`));
-    } catch (error) {
-      setFlash({ tone: "error", text: error instanceof Error ? error.message : "Unable to load Memory." });
-    } finally {
-      setLoading(false);
-    }
-  }, [activeWorkspaceId, api, selectedProjectId, setFlash]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const queueRefresh = useCallback(async () => {
-    if (!activeWorkspaceId || !selectedProjectId) {
-      return;
-    }
-    setRefreshing(true);
-    try {
-      const response = await api.post<{ queued: boolean }>(`/api/workspaces/${activeWorkspaceId}/memory/refresh`, {
-        projectId: selectedProjectId
-      });
-      setFlash({ tone: "success", text: response.queued ? "Memory refresh queued." : "A Memory refresh is already in progress." });
-      await load();
-    } catch (error) {
-      setFlash({ tone: "error", text: error instanceof Error ? error.message : "Unable to refresh Memory." });
-    } finally {
-      setRefreshing(false);
-    }
-  }, [activeWorkspaceId, api, load, selectedProjectId, setFlash]);
-
-  if (loading) {
-    return (
-      <section className="page-content settings-page">
-        <article className="section-card">
-          <div className="section-head">
-            <h3>Memory</h3>
-          </div>
-          <InlineProgressBar pin="top" />
-        </article>
-      </section>
-    );
-  }
-
-  if (!data?.enabled) {
-    return (
-      <section className="page-content settings-page">
-        <article className="section-card stack-form">
-          <div className="section-head">
-            <div>
-              <h3>Memory</h3>
-              <p className="muted-text">Workspace Memory is disabled. Enable it in Workspace Settings to store durable notes and records.</p>
-            </div>
-          </div>
-          <div className="row-actions">
-            <button className="btn primary" type="button" onClick={() => navigate(`/app/${activeWorkspaceId}/settings`)}>Open Workspace Settings</button>
-          </div>
-        </article>
-      </section>
-    );
-  }
+  if (overview.loading) return <section className="page-content memory-page"><InlineProgressBar pin="top" /></section>;
+  const enabled = overview.memory ? overview.memory.enabled : workspaceSettings?.memoryEnabled !== false;
+  if (!enabled) return <section className="page-content memory-page"><MemoryOff onOpenSettings={() => navigate(`/app/${workspaceId}/settings`)} /></section>;
 
   return (
-    <section className="page-content settings-page">
-      <article className="section-card stack-form">
-        <div className="section-head">
-          <h3>Memory</h3>
-          <div className="row-actions">
-            <button className="btn ghost" type="button" onClick={() => navigate(`/app/${activeWorkspaceId}/files?path=.memory`)}>
-              <FolderOpen size={15} /> Open in Files
-            </button>
-            {features.memorySynthesis ? <button className="btn primary" type="button" disabled={!selectedProjectId || refreshing} onClick={() => void queueRefresh()}>
-              <RefreshCw size={15} /> {refreshing ? "Queueing…" : "Refresh memory"}
-            </button> : null}
-          </div>
-        </div>
-
-        <label>
-          <strong>Project</strong>
-          <select
-            className="toolbar-select"
-            value={selectedProjectId}
-            onChange={(event) => setSelectedProjectId(event.target.value)}
-          >
-            <option value="">Select a Project</option>
-            {environments.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
-        </label>
-
-        <MemoryRecordsSection api={api} workspaceId={activeWorkspaceId} projectId={selectedProjectId || null} onError={reportError} />
-
-        <MemoryFileSection title="Workspace MEMORY.md" file={data.workspace} />
-        <MemoryFileSection
-          title={selectedProject ? `${selectedProject.name} MEMORY.md` : "Project MEMORY.md"}
-          file={data.project}
-          emptyText="Choose a Project to view its durable notes and refresh history."
-        />
-
-        {selectedProject ? <RecentSynthesisRuns runs={data.recentRefreshes} workspaceId={activeWorkspaceId} projectId={selectedProject.id} onOpenTask={navigate} /> : null}
-      </article>
-    </section>
-  );
-}
-
-function MemoryFileSection(props: { title: string; file: MemoryFile | null; emptyText?: string }) {
-  return (
-    <section className="memory-section-block">
-      <h4>{props.title}</h4>
-      {props.file ? <pre className="memory-file-preview">{props.file.content}</pre> : <p className="muted-text">{props.emptyText ?? "Memory is unavailable."}</p>}
-    </section>
-  );
-}
-
-function RecentSynthesisRuns(props: {
-  runs: MemoryRefresh[];
-  workspaceId: string | null;
-  projectId: string;
-  onOpenTask: (path: string) => void;
-}) {
-  return (
-    <section className="memory-section-block">
-      <h4>Recent refreshes</h4>
-      {props.runs.length === 0 ? <p className="muted-text">No refreshes for this project yet.</p> : (
-        <div className="table-container">
-          <div className="table-list">
-            {props.runs.map((run) => (
-              <div className="table-row static" key={run.id}>
-                <div>
-                  <strong>Refresh memory</strong>
-                  <p className="hint-text" style={{ margin: "0.2rem 0 0" }}>
-                    {run.completed_at ? `Completed ${formatDateTime(run.completed_at)}` : `Started ${formatDateTime(run.created_at)}`}
-                  </p>
-                </div>
-                <span className={badgeClass(run.status)}>{run.status}</span>
-                <span className="muted-text">{run.error_summary ?? ""}</span>
-                {run.task_id && props.workspaceId ? (
-                  <button
-                    className="btn ghost"
-                    type="button"
-                    onClick={() => props.onOpenTask(`/app/${props.workspaceId}/projects/${props.projectId}/tasks/${run.task_id}`)}
-                  >
-                    Open task
-                  </button>
-                ) : <span className="muted-text">Task pending</span>}
-              </div>
-            ))}
-          </div>
-        </div>
+    <section className="page-content memory-page">
+      {scope.history && overview.historyAvailable ? (
+        <MemoryHistoryView key={scope.projectId ?? "workspace"} api={api} workspaceId={workspaceId} projectId={scope.projectId}
+          scopeName={scope.projectId ? projectNames.get(scope.projectId) ?? "Project" : "workspace"} projectNames={projectNames}
+          userId={user?.id ?? null} onClose={scope.closeHistory} onRestored={() => setFlash({ tone: "success", text: "Memory restored." })} onError={onError} />
+      ) : (
+        <MemoryBrowser key={scope.projectId ?? "workspace"} api={api} workspaceId={workspaceId} projectId={scope.projectId} projects={environments}
+          userId={user?.id ?? null} filesNote={filesNote} canRefresh={Boolean(scope.projectId) && features.memorySynthesis} isOwner={isOwner}
+          historyAvailable={overview.historyAvailable} latestRefresh={overview.memory?.latestRefresh ?? null}
+          onScopeChange={scope.setScope} onOpenHistory={scope.openHistory} onReload={overview.reload}
+          onOpenFiles={() => navigate(`/app/${workspaceId}/files?path=${encodeURIComponent(scope.projectId ? `.memory/projects/${scope.projectId}` : ".memory")}`)}
+          setFlash={setFlash} onError={onError} />
       )}
     </section>
   );

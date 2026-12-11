@@ -363,6 +363,15 @@ async function handleForegroundShell(
   });
 }
 
+// History is a convenience: a failure to note the write never fails the command.
+async function noteMemoryWrite(ctx: ToolDispatchContext): Promise<void> {
+  try {
+    await ctx.control.platform.noteMemoryWrite();
+  } catch (error) {
+    console.warn("Unable to save Memory history after a write", error);
+  }
+}
+
 export async function handleRunShell(
   outputItem: ResponseFunctionToolCall,
   ctx: ToolDispatchContext,
@@ -406,9 +415,11 @@ export async function handleRunShell(
   if (parsed.value.memory_write) {
     if (!ctx.memoryEnabled || ctx.readOnly) return toolErrorResult("Memory writing is unavailable for this run.");
     try {
-      return await withMemoryWriteLock(ctx.workspaceRoot, (cancellationSignal) => handleForegroundShell(
+      const result = await withMemoryWriteLock(ctx.workspaceRoot, (cancellationSignal) => handleForegroundShell(
         outputItem, { ...ctx, cancellationSignal }, state, parsed.value
       ), ctx.cancellationSignal);
+      await noteMemoryWrite(ctx);
+      return result;
     } catch (error) {
       rethrowIfTaskCancelled(error);
       return toolErrorResult(`Memory write failed: ${getErrorMessage(error)}. Reread current Memory and retry the edit.`);

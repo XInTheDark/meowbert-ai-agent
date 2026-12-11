@@ -1671,17 +1671,6 @@
   min-height: var(--control-lg);
 }
 
-.memory-section-block {
-  display: grid;
-  gap: 0.65rem;
-}
-
-.memory-section-block h4 {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-
 .notifications-toolbar {
   margin-top: 0.85rem;
   display: flex;

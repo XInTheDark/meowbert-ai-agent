@@ -38,6 +38,7 @@ export const RUN_API_READ_METHODS = [
   "platform.readOrganizedTaskHistory",
   "platform.searchMemory",
   "platform.queryMemoryRecords",
+  "platform.noteMemoryWrite",
   "platform.liveSyncStatus",
   "platform.liveSyncFolderSearch",
   "platform.liveSyncFileVersions",

@@ -25,7 +25,7 @@ export function workspaceFilesScope(url: string): { workspaceId?: string; projec
   const match = pathname.match(/^\/api\/(workspaces|projects|environments|tasks)\/([a-f0-9-]{36})\/(.+)$/i);
   if (!match) return null;
   const [, kind, id, suffix] = match;
-  const file = suffix === "files" || suffix.startsWith("files/") || suffix === "memory" || suffix.startsWith("inline-files")
+  const file = suffix === "files" || suffix.startsWith("files/") || suffix === "memory" || suffix.startsWith("memory/files") || suffix.startsWith("inline-files")
     || suffix === "context" || suffix.startsWith("context/") || suffix.endsWith("/suggested-actions");
   if (!file) return null;
   return kind === "workspaces" ? { workspaceId: id } : kind === "tasks" ? { taskId: id } : { projectId: id };
