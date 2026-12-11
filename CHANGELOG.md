@@ -1,5 +1,47 @@
 # Changelog
 
+## Dec 11, 2026
+
+### Memory
+
+- **Memory history** — Roll a Project's memory, or the whole workspace's, back to an earlier point. A version is saved when a task starts and ends, and after your edits on the **Memory** page. Open **History** there to see what each version changed, then restore memory to before it. Your current memory is saved first, so you can undo a restore, and the working notes that tasks and Agent Swarms keep for themselves are never restored. History keeps up to 90 days and 1,000 versions per workspace and leaves out files over 1 MB. It stays off until an admin turns on **Memory history** under **Admin Panel → Storage**.
+- **A new Memory page** — Switch between **Workspace** and a Project at the top, pick `MEMORY.md`, another memory file, or **Records** from the list, and read or edit it beside the list. One filter searches files and records, and records are grouped into those loaded into every task and those looked up when needed.
+- **Thought Persistence Checkpoints are off by default** — Tasks no longer keep the `.thinking` checkpoint log unless you turn on **Enable Thought Persistence Checkpoints** in **Workspace Settings**. This also switches it off for workspaces that had it on, so turn it back on if you rely on it.
+
+### AI and agents
+
+- **Long Horizon starts working right away** — Long Horizon, Deep Research, and Quality control tasks no longer begin with a Clarify stage that asks questions and writes `PLAN.md`; reviewers check the finished work against your request. Tasks still in that stage move on to the work.
+- **Agents know their limits** — Every tool result now tells the agent how much of its context window is left and, on runs with a time limit, how many minutes it has used and has left.
+- **Less waiting on tools** — Agents run commands, searches, and file reads that don't depend on each other at the same time, and cut-off command output is saved to a file they can read back.
+- **Fresh Agent Swarm lanes** — A leader can start a lane with only its brief and the swarm's records instead of a copy of the leader's history, which suits self-contained work and lanes on a different model.
+- **No more filler endings** — An agent that has already answered can end its run without adding another line, and Telegram, Discord, and push notifications now receive that answer.
+- **Antigravity account rotation** — With several Antigravity accounts, Meowbert can choose one for each session and move to the next when its quota runs out. Set it up under **Admin Panel → Antigravity**; it is off by default. Antigravity agents also read images and PDFs returned by tools and use Antigravity's own web search when **Web search** is on, and the admin tab has quota meters.
+
+### Files and projects
+
+- **packvcs** — Keep git repositories on Google Drive or another `rclone` remote, with no server, using [packvcs](https://github.com/XInTheDark/packvcs). In the new **packvcs** tab of **Workspace Settings**, add your `rclone.conf` (stored encrypted) and a repository folder, or copy them from another of your workspaces. Task sandboxes come with packvcs set up, and a **packvcs** skill covers its commands.
+
+### Interface
+
+- **New themes** — Themes are now grouped by use, with new Midnight, Reader, Gruvbox, and Rosé Pine themes, light modes for GPT and Trash, and live previews in the picker. USA, OpenAI Pride, Index, Tide, and Signal were removed, and anyone using one now has the closest theme.
+- **A tidier layout** — Memory, Connectors, Workspace Settings, and the Admin Panel are in their own sidebar section, and the account menu is only for personal items. Pages now use one layout, the task list has select-all and a selection bar, the Shells panel was redesigned, and narrow and split-screen views fit better.
+- **Faster and lighter** — The web app loads much less code on first visit and stops polling in hidden tabs. Deleting tasks and opening long shell logs are much faster, and several memory leaks are fixed.
+- **Steadier connections** — Live updates reconnect on their own when a connection stalls, and you can retry a file list that fails to load.
+
+### Desktop
+
+- **New Memory page** — Update Meowbert Desktop to get the new page, including reading and editing memory files for workspaces on your computer.
+- **Bridge fixes** — The external harness bridge now starts with the app once you have set it up, reads arguments that harnesses send as text, and lets ACP agents finish runs when message organization is on.
+- **No more keychain dialog** — On a Mac, local tasks no longer cause a "Keychain Not Found" dialog when git tries to save your GitHub token.
+
+### Self-hosting
+
+- **Migrations** — Run `npm run migrate` for migrations 179 to 189 when running from source; Docker installs apply them when the API starts.
+- **Memory history storage** — Meowbert keeps each workspace's history on the server and copies it with packvcs into that workspace's storage, under `.meowbert/memory-history`. For mounted storage, or a local backend on an `rclone` mount, add `rcloneRemote` to the backend and point `storage.rcloneConfigPath` at your `rclone.conf`. The worker image now runs on Debian trixie and includes `rclone` and packvcs.
+- **Postgres memory settings** — Set `MEOWBERT_POSTGRES_SHARED_BUFFERS` and related variables to give the bundled Postgres more memory on larger servers. It also now gets 256 MB of shared memory and loads `pg_stat_statements`. See **Configuration** in the docs.
+- **Request limits** — The API trusts `X-Forwarded-For` only from a proxy on the same machine or private network, so a forged header can't dodge the sign-in limit, and signed-in users have their own request limit.
+- **Security updates** — Updated vulnerable dependencies, including ws, React Router, DOMPurify, tar, and cross-spawn.
+
 ## Dec 1, 2026
 
 ### Memory
