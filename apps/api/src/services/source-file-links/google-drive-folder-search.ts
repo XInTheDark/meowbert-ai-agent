@@ -1,197 +1,32 @@
-import type {
-  LiveSyncFolderSearchFileType,
-  LiveSyncFolderSearchMatch,
-  LiveSyncFolderSearchOrder
-} from "@meowbert/shared/live-sync-folder-search";
+import { LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS } from "@meowbert/shared/live-sync-folder-search";
 import { SourceFileLinkActionError } from "./provider-errors.js";
 import { buildGoogleDriveResourceKeyHeader, decodeGoogleDriveItemReference } from "./google-drive-remote.js";
+import { createGoogleDriveAncestry } from "./google-drive-ancestry.js";
+import { searchGoogleDriveFolderBatches } from "./google-drive-folder-batch-search.js";
 import {
-  DRIVE_REQUEST_CONCURRENCY,
-  FOLDER_MIME_TYPE,
-  PARENT_CLAUSE_BATCH_SIZE,
-  buildParentsClause,
-  chunk,
-  effectiveMimeType,
-  joinRelativePath,
-  listDriveFiles,
-  quoteDriveLiteral,
-  toMountedEntryName,
-  type DriveItem,
-  type DriveRequestContext
-} from "./google-drive-folder-query.js";
+  DRIVE_ORDER_BY,
+  buildSearchClauses,
+  compareSearchItems,
+  hasNarrowingFilter,
+  type GoogleDriveFolderSearchFilters,
+  type GoogleDriveFolderSearchResult
+} from "./google-drive-search-items.js";
 import { getGoogleDriveSubtreeFolders } from "./google-drive-subtree-folders.js";
+import { searchGoogleDriveWide } from "./google-drive-wide-search.js";
+import { createSearchDeadline, shareOfDeadline } from "./search-deadline.js";
 
-// The subtree's folders are searched with batched `'<id>' in parents` clauses, since Drive
-// matches only direct parents.
-const ITEM_FIELDS = "id,name,mimeType,size,modifiedTime,createdTime,webViewLink,parents,trashed,shortcutDetails";
+export type {
+  GoogleDriveFolderSearchFilters,
+  GoogleDriveFolderSearchItem,
+  GoogleDriveFolderSearchResult
+} from "./google-drive-search-items.js";
 
-export interface GoogleDriveFolderSearchFilters {
-  query: string | null;
-  match: LiveSyncFolderSearchMatch;
-  fileTypes: LiveSyncFolderSearchFileType[];
-  modifiedAfter: string | null;
-  modifiedBefore: string | null;
-  extraQuery: string | null;
-  orderBy: LiveSyncFolderSearchOrder;
-  limit: number;
-}
+// The folder walk may use this share of the search's time; the rest is for the search itself.
+const FOLDER_WALK_TIME_SHARE = 0.75;
 
-export interface GoogleDriveFolderSearchItem {
-  id: string;
-  name: string;
-  path: string;
-  kind: "file" | "folder";
-  mimeType: string | null;
-  sizeBytes: number | null;
-  modifiedAt: string | null;
-  createdAt: string | null;
-  webUrl: string | null;
-}
-
-export interface GoogleDriveFolderSearchResult {
-  items: GoogleDriveFolderSearchItem[];
-  hasMore: boolean;
-  searchedFolderCount: number;
-  folderLimitReached: boolean;
-  incompleteSearch: boolean;
-}
-
-interface BatchSearchResult {
-  items: GoogleDriveFolderSearchItem[];
-  hasMore: boolean;
-  incompleteSearch: boolean;
-}
-
-const FILE_TYPE_CLAUSES: Record<LiveSyncFolderSearchFileType, string> = {
-  folder: `mimeType = '${FOLDER_MIME_TYPE}'`,
-  document: "mimeType = 'application/vnd.google-apps.document'",
-  spreadsheet: "mimeType = 'application/vnd.google-apps.spreadsheet'",
-  presentation: "mimeType = 'application/vnd.google-apps.presentation'",
-  form: "mimeType = 'application/vnd.google-apps.form'",
-  drawing: "mimeType = 'application/vnd.google-apps.drawing'",
-  pdf: "mimeType = 'application/pdf'",
-  image: "mimeType contains 'image/'",
-  video: "mimeType contains 'video/'",
-  audio: "mimeType contains 'audio/'",
-  text: "mimeType contains 'text/'"
-};
-
-const DRIVE_ORDER_BY: Record<Exclude<LiveSyncFolderSearchOrder, "relevance">, string> = {
-  modified_desc: "modifiedTime desc",
-  modified_asc: "modifiedTime",
-  created_desc: "createdTime desc",
-  name: "name_natural"
-};
-
-function buildTextClause(query: string, match: LiveSyncFolderSearchMatch): string {
-  if (match === "exact_name") return `name = ${quoteDriveLiteral(query)}`;
-  if (match === "name") return `name contains ${quoteDriveLiteral(query)}`;
-  return `fullText contains ${quoteDriveLiteral(query)}`;
-}
-
-function buildSearchClauses(filters: GoogleDriveFolderSearchFilters): string[] {
-  const clauses = ["trashed = false"];
-  if (filters.query) clauses.push(buildTextClause(filters.query, filters.match));
-  if (filters.fileTypes.length > 0) {
-    clauses.push(`(${filters.fileTypes.map((type) => FILE_TYPE_CLAUSES[type]).join(" or ")})`);
-  }
-  if (filters.modifiedAfter) clauses.push(`modifiedTime > ${quoteDriveLiteral(filters.modifiedAfter)}`);
-  if (filters.modifiedBefore) clauses.push(`modifiedTime < ${quoteDriveLiteral(filters.modifiedBefore)}`);
-  if (filters.extraQuery) clauses.push(`(${filters.extraQuery})`);
-  return clauses;
-}
-
-function parseSize(value: string | undefined): number | null {
-  const parsed = value ? Number.parseInt(value, 10) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function toSearchItem(item: DriveItem, folderPaths: Map<string, string>): GoogleDriveFolderSearchItem | null {
-  const parentId = item.parents?.find((id) => folderPaths.has(id));
-  // Results are re-checked against the subtree so a crafted extra query cannot widen the scope.
-  if (!item.id || !item.name || parentId === undefined || item.trashed === true) {
-    return null;
-  }
-  return {
-    id: item.id,
-    name: item.name,
-    path: joinRelativePath(folderPaths.get(parentId) ?? "", toMountedEntryName(item)),
-    kind: effectiveMimeType(item) === FOLDER_MIME_TYPE ? "folder" : "file",
-    mimeType: item.mimeType ?? null,
-    sizeBytes: parseSize(item.size),
-    modifiedAt: item.modifiedTime ?? null,
-    createdAt: item.createdTime ?? null,
-    webUrl: item.webViewLink ?? null
-  };
-}
-
-function compareSearchItems(order: LiveSyncFolderSearchOrder) {
-  return (left: GoogleDriveFolderSearchItem, right: GoogleDriveFolderSearchItem): number => {
-    if (order === "name") return left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" });
-    const field = order === "created_desc" ? "createdAt" : "modifiedAt";
-    const difference = Date.parse(left[field] ?? "") - Date.parse(right[field] ?? "");
-    const ascending = Number.isNaN(difference) ? 0 : difference;
-    return order === "modified_asc" ? ascending : -ascending;
-  };
-}
-
-async function searchFolderBatch(context: DriveRequestContext, input: {
-  folderIds: string[];
-  folderPaths: Map<string, string>;
-  clauses: string[];
-  orderBy: string | null;
-  limit: number;
-}): Promise<BatchSearchResult> {
-  const items: GoogleDriveFolderSearchItem[] = [];
-  let pageToken: string | null = null;
-  let incompleteSearch = false;
-  do {
-    const page = await listDriveFiles(context, {
-      q: [...input.clauses, buildParentsClause(input.folderIds)].join(" and "),
-      fields: ITEM_FIELDS,
-      pageSize: Math.min(Math.max(input.limit - items.length, 1), 1000),
-      orderBy: input.orderBy,
-      pageToken
-    });
-    incompleteSearch ||= page.incompleteSearch;
-    items.push(...page.files.flatMap((file) => toSearchItem(file, input.folderPaths) ?? []));
-    pageToken = page.nextPageToken;
-  } while (pageToken && items.length < input.limit);
-  return { items: items.slice(0, input.limit), hasMore: pageToken !== null || items.length > input.limit, incompleteSearch };
-}
-
-// Batches run in parallel waves. Relevance results keep batch order and stop once the limit
-// is filled; ordered results need every batch, then are merged and sorted.
-async function searchFolderBatches(context: DriveRequestContext, input: {
-  folderPaths: Map<string, string>;
-  clauses: string[];
-  orderBy: string | null;
-  limit: number;
-}): Promise<BatchSearchResult> {
-  const batches = chunk([...input.folderPaths.keys()], PARENT_CLAUSE_BATCH_SIZE);
-  const merged: BatchSearchResult = { items: [], hasMore: false, incompleteSearch: false };
-  for (let index = 0; index < batches.length; index += DRIVE_REQUEST_CONCURRENCY) {
-    if (!input.orderBy && merged.items.length >= input.limit) {
-      merged.hasMore = true;
-      break;
-    }
-    const remaining = input.orderBy ? input.limit : input.limit - merged.items.length;
-    const wave = await Promise.all(batches.slice(index, index + DRIVE_REQUEST_CONCURRENCY).map((folderIds) => searchFolderBatch(context, {
-      folderIds,
-      folderPaths: input.folderPaths,
-      clauses: input.clauses,
-      orderBy: input.orderBy,
-      limit: remaining
-    })));
-    for (const batch of wave) {
-      merged.items.push(...batch.items);
-      merged.hasMore ||= batch.hasMore;
-      merged.incompleteSearch ||= batch.incompleteSearch;
-    }
-  }
-  return merged;
-}
-
+// Searches a folder and everything under it. The folder tree is walked first and its folders
+// searched directly. A tree too large to walk in the time given is searched drive-wide
+// instead, keeping the hits that lie under the folder.
 export async function searchGoogleDriveFolderSubtree(input: {
   accessToken: string;
   cacheScope: string;
@@ -199,35 +34,39 @@ export async function searchGoogleDriveFolderSubtree(input: {
   subfolder: string | null;
   depth: number;
   filters: GoogleDriveFolderSearchFilters;
+  timeoutSeconds?: number;
 }): Promise<GoogleDriveFolderSearchResult> {
   const { filters } = input;
   if (filters.query && filters.match === "full_text" && filters.orderBy !== "relevance") {
     throw new SourceFileLinkActionError("Google Drive only sorts full-text results by relevance. Use order_by relevance, or match by name.");
   }
+  const deadline = createSearchDeadline((input.timeoutSeconds ?? LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS) * 1000);
   const rootReference = decodeGoogleDriveItemReference(input.rootItemId);
   const context = { accessToken: input.accessToken, headers: buildGoogleDriveResourceKeyHeader(rootReference) };
-  const { folderPaths, limitReached } = await getGoogleDriveSubtreeFolders(context, {
+  const walk = await getGoogleDriveSubtreeFolders(context, {
     cacheScope: input.cacheScope,
     rootFolderId: rootReference.itemId,
     subfolder: input.subfolder,
-    depth: input.depth
+    depth: input.depth,
+    deadline: shareOfDeadline(deadline, FOLDER_WALK_TIME_SHARE)
   });
 
+  const walkedWholeTree = !walk.limitReached && !walk.timeLimitReached;
+  const searchWide = !walkedWholeTree && hasNarrowingFilter(filters);
   const orderBy = filters.orderBy === "relevance" ? null : DRIVE_ORDER_BY[filters.orderBy];
-  const result = await searchFolderBatches(context, {
-    folderPaths,
-    clauses: buildSearchClauses(filters),
-    orderBy,
-    limit: filters.limit
-  });
-  if (orderBy) {
-    result.items.sort(compareSearchItems(filters.orderBy));
+  const search = { clauses: buildSearchClauses(filters), orderBy, limit: filters.limit, deadline };
+  const pass = searchWide
+    ? await searchGoogleDriveWide(context, { ...search, depth: input.depth, ancestry: createGoogleDriveAncestry(context, walk.folderPaths) })
+    : await searchGoogleDriveFolderBatches(context, { ...search, folderPaths: walk.folderPaths });
+  if (orderBy && !searchWide) {
+    pass.items.sort(compareSearchItems(filters.orderBy));
   }
   return {
-    items: result.items.slice(0, filters.limit),
-    hasMore: result.hasMore || result.items.length > filters.limit,
-    searchedFolderCount: folderPaths.size,
-    folderLimitReached: limitReached,
-    incompleteSearch: result.incompleteSearch
+    items: pass.items.slice(0, filters.limit),
+    hasMore: pass.hasMore || pass.items.length > filters.limit,
+    searchedFolderCount: walk.folderPaths.size,
+    folderLimitReached: !walkedWholeTree && !searchWide,
+    timeLimitReached: pass.timeLimitReached,
+    incompleteSearch: pass.incompleteSearch
   };
 }

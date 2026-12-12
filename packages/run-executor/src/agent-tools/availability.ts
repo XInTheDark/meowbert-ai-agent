@@ -46,7 +46,7 @@ import {
   NOTES_WRITE_FILE_TOOL_NAME,
   PULL_LIVE_SYNC_FILE_TOOL_NAME,
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
-  SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
+  SEARCH_DRIVE_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
   REFRESH_GH_TOKEN_TOOL_NAME,
   RUN_SHELL_TOOL_NAME,
@@ -184,8 +184,8 @@ function isToolEnabled(
     return availability.allowLiveSyncTools === true && availability.allowLiveSyncFileTools !== false;
   }
 
-  if (tool.name === SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME) {
-    return availability.allowLiveSyncFolderSearch === true;
+  if (tool.name === SEARCH_DRIVE_FOLDER_TOOL_NAME) {
+    return availability.allowDriveFolderSearch === true;
   }
 
   if (tool.name === LIVE_SYNC_FILE_VERSIONS_TOOL_NAME) {

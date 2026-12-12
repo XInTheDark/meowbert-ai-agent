@@ -22,7 +22,7 @@ import {
   SEARCH_WEB_TOOL_NAME,
   PULL_LIVE_SYNC_FILE_TOOL_NAME,
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
-  SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
+  SEARCH_DRIVE_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
   REFRESH_GH_TOKEN_TOOL_NAME,
   RUN_SHELL_TOOL_NAME,
@@ -55,7 +55,7 @@ import { handleHarnessSettings } from "./handlers/harness-settings.js";
 import { handleMemorySearch, handleQueryTasks, handleViewTaskHistory } from "./handlers/history.js";
 import { handleHostShell } from "./handlers/host-shell.js";
 import { handleLiveSyncFileVersions } from "./handlers/live-sync-file-versions.js";
-import { handleSearchLiveSyncFolder } from "./handlers/live-sync-folder-search.js";
+import { handleSearchDriveFolder } from "./handlers/live-sync-folder-search.js";
 import {
   handleGetLiveSyncStatus,
   handleListLiveSyncFiles,
@@ -192,7 +192,7 @@ export const FUNCTION_TOOL_ROUTES = buildRouteTable([
   [GET_LIVE_SYNC_STATUS_TOOL_NAME, handleGetLiveSyncStatus],
   [PULL_LIVE_SYNC_FILE_TOOL_NAME, handlePullLiveSyncFile],
   [PUSH_LIVE_SYNC_FILE_TOOL_NAME, handlePushLiveSyncFile],
-  [SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME, handleSearchLiveSyncFolder],
+  [SEARCH_DRIVE_FOLDER_TOOL_NAME, handleSearchDriveFolder],
   [LIVE_SYNC_FILE_VERSIONS_TOOL_NAME, handleLiveSyncFileVersions],
   [LIST_SKILLS_TOOL_NAME, handleListSkills],
   [ENABLE_SKILL_TOOL_NAME, handleEnableSkill],

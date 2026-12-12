@@ -167,6 +167,13 @@ COPY skills skills
 RUN PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/skills/google-workspace \
   python3 -m unittest discover -s /app/skills/google-workspace/tests -p 'test_*.py'
 COPY apps/sandbox-runtime/scripts/verify_typst.py /usr/local/bin/verify-typst
+# grep, rg and find go through a guard that refuses recursive searches over rclone mounts.
+# /usr/local/bin comes before /usr/bin on PATH, where the real tools stay.
+COPY --chmod=755 apps/sandbox-runtime/scripts/remote-storage-guard.sh /usr/local/lib/meowbert/remote-storage-guard
+RUN for tool in grep rg find; do \
+    test -x "/usr/bin/$tool" && ln -s /usr/local/lib/meowbert/remote-storage-guard "/usr/local/bin/$tool"; \
+  done && \
+  test "$(command -v grep)" = /usr/local/bin/grep && echo guard-check | grep -q guard-check
 RUN python3 /usr/local/bin/verify-typst /app/skills/typst
 RUN if [ -f /app/skills/deep-ai-search/package-lock.json ]; then \
     cd /app/skills/deep-ai-search && npm ci --omit=dev --omit=optional; \
@@ -302,6 +309,7 @@ Installed tools and libraries are summarized here for quick shell planning. Use 
 - typst 0.15.1 (embedded fonts; `/app/skills/typst` authoring guide and starter)
 - ocrmypdf, tesseract
 - packvcs (git repositories on rclone remotes; enable the `packvcs` skill), rclone
+- grep, rg and find refuse recursive searches over remote (rclone) storage; `MEOWBERT_SLOW_SEARCH=1` in front of a command runs it anyway
 - make, g++, pkg-config, swig
 - unzip, zip
 

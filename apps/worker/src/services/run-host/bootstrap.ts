@@ -31,6 +31,7 @@ import {
   type TaskExecutionJob
 } from "@meowbert/shared";
 import { findStorageBackendById } from "@meowbert/shared/storage-backends";
+import { resolveDriveStorageSearch } from "./drive-storage-search.js";
 import { assertSafePublicUrl } from "@meowbert/shared/server-security";
 import { query } from "../../lib/db.js";
 import { resolveRuntimeAiProvider } from "../agent/runtime-provider.js";
@@ -839,6 +840,10 @@ export async function loadServerRunState(
       runStartedAt: runStartedAt.toISOString(),
       roots,
       liveSyncFiles: tooling.liveSyncFiles,
+      // A run on someone's own computer sees these files under other paths, which the search cannot map.
+      driveStorageSearch: roots.fileHost.kind === "device" || job.executionTarget?.kind === "local"
+        ? false
+        : await resolveDriveStorageSearch(roots.storageBackendId),
       runtime: runtime.route,
       memoryEnabled,
       memoryRecords: await loadRunPinnedMemoryRecords({

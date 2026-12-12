@@ -1,7 +1,8 @@
+import path from "node:path";
 import type { ResponseFunctionToolCall } from "openai/resources/responses/responses";
 import {
-  SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
-  searchLiveSyncFolderArgumentsSchema
+  SEARCH_DRIVE_FOLDER_TOOL_NAME,
+  searchDriveFolderArgumentsSchema
 } from "../../agent-tools/index.js";
 import type { TaskLiveSyncFileSummary } from "../../agent/live-sync-types.js";
 import { parseToolArguments } from "../../agent/utils.js";
@@ -28,22 +29,43 @@ export function resolveLiveSyncSearchFolder(
   return { link, subfolder: normalized.slice(link.taskRelativePath.length + 1) || null };
 }
 
-export async function handleSearchLiveSyncFolder(
+// A folder of the workspace's own files, when those are stored on Google Drive. Relative paths
+// are taken from the task directory. The control plane checks the folder again.
+export function resolveStorageSearchFolder(
+  ctx: Pick<ToolDispatchContext, "driveStorageSearch" | "taskDir" | "workspaceRoot" | "envRoot">,
+  requestedPath: string
+): string | null {
+  if (ctx.driveStorageSearch !== true) return null;
+  const folder = path.resolve(ctx.taskDir, requestedPath.trim());
+  const isInside = (root: string) => {
+    const relative = path.relative(root, folder);
+    return root !== "" && (relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative)));
+  };
+  return isInside(ctx.workspaceRoot) || isInside(ctx.envRoot) ? folder : null;
+}
+
+export async function handleSearchDriveFolder(
   outputItem: ResponseFunctionToolCall,
   ctx: ToolDispatchContext,
   state: ToolDispatchState
 ): Promise<ToolCallResult> {
   await ctx.assertNotCancelled();
-  const parsed = parseToolArguments(SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME, outputItem.arguments, searchLiveSyncFolderArgumentsSchema);
+  const parsed = parseToolArguments(SEARCH_DRIVE_FOLDER_TOOL_NAME, outputItem.arguments, searchDriveFolderArgumentsSchema);
   if (!parsed.ok) {
     return toolErrorResult(parsed.error);
   }
 
   const args = parsed.value;
-  const target = resolveLiveSyncSearchFolder(ctx.liveSyncFiles, args.path);
-  if (!target) {
-    return toolErrorResult("That path is not inside a linked Google Drive folder. Use list_live_sync_files to see the linked folders.");
+  const link = resolveLiveSyncSearchFolder(ctx.liveSyncFiles, args.path);
+  const storageFolder = link ? null : resolveStorageSearchFolder(ctx, args.path);
+  if (!link && !storageFolder) {
+    return toolErrorResult(ctx.driveStorageSearch === true
+      ? "That path is not inside the workspace, the project, or a linked Google Drive folder."
+      : "That path is not inside a linked Google Drive folder. Use list_live_sync_files to see the linked folders.");
   }
+  const target = link
+    ? { taskRelativePath: link.link.taskRelativePath, subfolder: link.subfolder, scope: "link" as const }
+    : { taskRelativePath: storageFolder!, subfolder: null, scope: "storage" as const };
   const query = args.query?.trim() || null;
   const execution = await startBuiltinToolExecution(ctx, state, outputItem, {
     inputLabel: "Search",
@@ -52,9 +74,9 @@ export async function handleSearchLiveSyncFolder(
 
   try {
     const result = await ctx.control.platform.liveSyncFolderSearch({
-      taskRelativePath: target.link.taskRelativePath,
-      subfolder: target.subfolder,
+      ...target,
       depth: args.depth ?? 0,
+      ...(args.timeout_seconds ? { timeoutSeconds: args.timeout_seconds } : {}),
       filters: {
         query,
         match: args.match ?? "full_text",

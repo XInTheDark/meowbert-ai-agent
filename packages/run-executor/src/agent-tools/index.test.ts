@@ -26,7 +26,7 @@ import {
   shellSessionArgumentsSchema,
   QUERY_TASKS_TOOL_NAME,
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
-  SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
+  SEARCH_DRIVE_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
@@ -565,10 +565,10 @@ describe("buildResponseTools", () => {
       enabledSources: []
     };
     const hasSearch = (tools: ReturnType<typeof buildResponseTools>) =>
-      tools.some((tool) => tool.type === "function" && tool.name === SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME);
+      tools.some((tool) => tool.type === "function" && tool.name === SEARCH_DRIVE_FOLDER_TOOL_NAME);
 
     expect(hasSearch(buildResponseTools(options, [], { allowLiveSyncTools: true }))).toBe(false);
-    expect(hasSearch(buildResponseTools(options, [], { allowLiveSyncTools: true, allowLiveSyncFolderSearch: true }))).toBe(true);
+    expect(hasSearch(buildResponseTools(options, [], { allowLiveSyncTools: true, allowDriveFolderSearch: true }))).toBe(true);
   });
 
   it("offers Drive version history only when a Google Drive item is linked", () => {
@@ -584,10 +584,10 @@ describe("buildResponseTools", () => {
   it("keeps device folder listing and search while disabling server-file sync operations", () => {
     const tools = buildResponseTools({ webSearch: false, memorySearch: false, scheduleTask: false, subtasks: false,
       computerUse: false, enabledSkills: [], enabledSources: [] }, [],
-    { allowLiveSyncTools: true, allowLiveSyncFileTools: false, allowLiveSyncFolderSearch: true });
+    { allowLiveSyncTools: true, allowLiveSyncFileTools: false, allowDriveFolderSearch: true });
     const names = tools.filter((tool) => tool.type === "function").map((tool) => tool.name);
     expect(names).toContain(LIST_LIVE_SYNC_FILES_TOOL_NAME);
-    expect(names).toContain(SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME);
+    expect(names).toContain(SEARCH_DRIVE_FOLDER_TOOL_NAME);
     for (const name of [GET_LIVE_SYNC_STATUS_TOOL_NAME, PULL_LIVE_SYNC_FILE_TOOL_NAME, PUSH_LIVE_SYNC_FILE_TOOL_NAME]) expect(names).not.toContain(name);
   });
 

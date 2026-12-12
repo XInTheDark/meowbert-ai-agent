@@ -385,7 +385,7 @@ The milestone 0 phase 2 table. "Platform host" means the call goes through `RunC
 | `query_tasks`, `view_task_history`, organized history, `memory_search` | Server (read-only) | Platform host. |
 | `search_web` | Server (model call) | `ModelGateway` with purpose `web_search`. |
 | `refresh_gh_token` | Server | `platform.refreshGitHubToken`; returns env for the machine. |
-| Live sync tools, `search_live_sync_folder` | Server | Platform host. |
+| Live sync tools, `search_drive_folder` | Server | Platform host. |
 | `mark_artifact`, `create_project_canvas`, `show_canvas` | Server | Platform host for the records; files are written by the executor. |
 | Computer Use tools | Server (milestone 3 moves them to host tools) | `platform.getDesktopComputerPresence` and `requestDesktopComputerAction`. |
 | `schedule_task`, `edit_current_task_schedule`, `create_subtask`, `start_subtask` | Server (side-effecting) | Platform host. |

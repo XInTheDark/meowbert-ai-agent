@@ -4,8 +4,12 @@ import {
   LIVE_SYNC_FOLDER_SEARCH_FILE_TYPES,
   LIVE_SYNC_FOLDER_SEARCH_MATCHES,
   LIVE_SYNC_FOLDER_SEARCH_MAX_DEPTH,
+  LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS,
   LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT,
-  LIVE_SYNC_FOLDER_SEARCH_ORDERS
+  LIVE_SYNC_FOLDER_SEARCH_MAX_TIMEOUT_SECONDS,
+  LIVE_SYNC_FOLDER_SEARCH_MIN_TIMEOUT_SECONDS,
+  LIVE_SYNC_FOLDER_SEARCH_ORDERS,
+  LIVE_SYNC_FOLDER_SEARCH_SCOPES
 } from "@meowbert/shared/live-sync-folder-search";
 import { LIVE_SYNC_FILE_VERSIONS_DEFAULT_LIMIT, LIVE_SYNC_FILE_VERSIONS_MAX_LIMIT } from "@meowbert/shared/live-sync-file-versions";
 import {
@@ -66,7 +70,11 @@ export const internalLiveSyncSearchBody = z.object({
   modifiedBefore: isoTimestamp.nullable().default(null),
   extraQuery: z.string().trim().max(1000).nullable().default(null).transform((value) => value || null),
   orderBy: z.enum(LIVE_SYNC_FOLDER_SEARCH_ORDERS).default("relevance"),
-  limit: z.number().int().min(1).max(LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT).default(25)
+  limit: z.number().int().min(1).max(LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT).default(25),
+  // With "storage", path is the full path of a folder in the task's workspace or project.
+  scope: z.enum(LIVE_SYNC_FOLDER_SEARCH_SCOPES).default("link"),
+  timeoutSeconds: z.number().int().min(LIVE_SYNC_FOLDER_SEARCH_MIN_TIMEOUT_SECONDS).max(LIVE_SYNC_FOLDER_SEARCH_MAX_TIMEOUT_SECONDS)
+    .default(LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS)
 }).strict();
 
 const liveSyncFileVersionTarget = {

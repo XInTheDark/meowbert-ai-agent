@@ -50,6 +50,8 @@ export interface ToolDispatchContext {
   workspaceRoot: string;
   workspaceRootIsStorageUnit?: boolean;
   liveSyncFiles: TaskLiveSyncFileSummary[];
+  // The workspace's own files are stored on Google Drive, so its folders can be searched there.
+  driveStorageSearch?: boolean;
   sandbox: DockerSandboxHandle;
   shellEnvOverrides: Record<string, string>;
   shellNetworkEnabled: boolean;

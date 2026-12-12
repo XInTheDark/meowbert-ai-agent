@@ -82,11 +82,15 @@ export interface PlatformToolHost {
 
   liveSyncStatus(input: { taskRelativePath: string }): Promise<TaskLiveSyncStatus>;
   liveSyncTransfer(input: { action: "pull" | "push"; taskRelativePath: string; force?: boolean }): Promise<TaskLiveSyncStatus>;
+  // With scope "storage", taskRelativePath is the full path of a folder in the workspace's own
+  // files and subfolder is null. Older executors omit scope and timeoutSeconds.
   liveSyncFolderSearch(input: {
     taskRelativePath: string;
     subfolder: string | null;
     depth: number;
     filters: TaskLiveSyncFolderSearchFilters;
+    scope?: import("@meowbert/shared/live-sync-folder-search").LiveSyncFolderSearchScope;
+    timeoutSeconds?: number;
   }): Promise<TaskLiveSyncFolderSearchResult>;
   // filePath is the file inside a linked folder, or null when the linked item is the file itself.
   liveSyncFileVersions(input: {

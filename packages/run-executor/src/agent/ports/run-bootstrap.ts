@@ -15,6 +15,9 @@ export interface RunBootstrap {
   runStartedAt: string;
   roots: RunRoots;
   liveSyncFiles: TaskLiveSyncFileSummary[];
+  // The workspace's own files are stored on Google Drive and can be searched there. Older
+  // control planes omit it.
+  driveStorageSearch?: boolean;
   runtime: RunRuntimeRoute;
   memoryEnabled: boolean;
   // Pinned Memory records this run can see. Older control planes omit it.

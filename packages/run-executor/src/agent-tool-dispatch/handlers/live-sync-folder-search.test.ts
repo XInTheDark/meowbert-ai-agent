@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TaskLiveSyncFileSummary } from "../../agent/live-sync-types.js";
-import { resolveLiveSyncSearchFolder } from "./live-sync-folder-search.js";
+import { resolveLiveSyncSearchFolder, resolveStorageSearchFolder } from "./live-sync-folder-search.js";
 
 function link(taskRelativePath: string, overrides: Partial<TaskLiveSyncFileSummary> = {}): TaskLiveSyncFileSummary {
   return {
@@ -42,5 +42,28 @@ describe("resolveLiveSyncSearchFolder", () => {
     expect(resolveLiveSyncSearchFolder(files, "inputs/research-old")).toBeNull();
     expect(resolveLiveSyncSearchFolder(files, "inputs/onedrive")).toBeNull();
     expect(resolveLiveSyncSearchFolder(files, "inputs/spec.docx")).toBeNull();
+  });
+});
+
+describe("resolveStorageSearchFolder", () => {
+  const ctx = {
+    driveStorageSearch: true,
+    taskDir: "/storage/environments/ws/env/root/tasks/t-1",
+    workspaceRoot: "/storage/workspaces/ws/root",
+    envRoot: "/storage/environments/ws/env/root"
+  };
+
+  it("takes relative paths from the task directory and accepts workspace and project folders", () => {
+    expect(resolveStorageSearchFolder(ctx, "notes")).toBe("/storage/environments/ws/env/root/tasks/t-1/notes");
+    expect(resolveStorageSearchFolder(ctx, "/storage/workspaces/ws/root/shared/")).toBe("/storage/workspaces/ws/root/shared");
+  });
+
+  it("rejects folders outside the workspace and project", () => {
+    expect(resolveStorageSearchFolder(ctx, "/storage/workspaces/other/root")).toBeNull();
+    expect(resolveStorageSearchFolder(ctx, "../../../../../other")).toBeNull();
+  });
+
+  it("offers nothing when the workspace's files are not on Google Drive", () => {
+    expect(resolveStorageSearchFolder({ ...ctx, driveStorageSearch: false }, "notes")).toBeNull();
   });
 });

@@ -49,7 +49,8 @@ export function builtinRunTools(state: ServerRunState, consent: DeviceToolConsen
       projectMasterTaskRouter: bootstrap.projectMasterTaskAgent?.router ?? null,
       allowLiveSyncTools: bootstrap.liveSyncFiles.length > 0,
       allowLiveSyncFileTools: features.linkedSources,
-      allowLiveSyncFolderSearch: bootstrap.liveSyncFiles.some((file) => file.provider === "google-drive" && file.linkKind === "folder"),
+      allowDriveFolderSearch: bootstrap.driveStorageSearch === true
+        || bootstrap.liveSyncFiles.some((file) => file.provider === "google-drive" && file.linkKind === "folder"),
       allowLiveSyncFileVersions: bootstrap.liveSyncFiles.some((file) => file.provider === "google-drive"),
       allowCanvasTools: features.canvases && !snapshot.task.read_only && options.enabledSkills.includes("html-canvas"),
       allowFileIndexTools: bootstrap.memoryEnabled, allowFileIndexSave: !snapshot.task.read_only,

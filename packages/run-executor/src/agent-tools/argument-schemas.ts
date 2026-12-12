@@ -16,6 +16,8 @@ import {
   LIVE_SYNC_FOLDER_SEARCH_MATCHES,
   LIVE_SYNC_FOLDER_SEARCH_MAX_DEPTH,
   LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT,
+  LIVE_SYNC_FOLDER_SEARCH_MAX_TIMEOUT_SECONDS,
+  LIVE_SYNC_FOLDER_SEARCH_MIN_TIMEOUT_SECONDS,
   LIVE_SYNC_FOLDER_SEARCH_ORDERS
 } from "@meowbert/shared/live-sync-folder-search";
 import { LIVE_SYNC_FILE_VERSIONS_MAX_LIMIT } from "@meowbert/shared/live-sync-file-versions";
@@ -246,7 +248,7 @@ export const liveSyncMutationArgumentsSchema = z.object({
 
 const liveSyncSearchTimestampSchema = z.string().refine((value) => Number.isFinite(Date.parse(value)), "Expected an ISO 8601 timestamp.");
 
-export const searchLiveSyncFolderArgumentsSchema = z.object({
+export const searchDriveFolderArgumentsSchema = z.object({
   path: z.string().min(1),
   depth: z.number().int().min(0).max(LIVE_SYNC_FOLDER_SEARCH_MAX_DEPTH).nullable().optional(),
   query: z.string().max(500).nullable().optional(),
@@ -256,7 +258,8 @@ export const searchLiveSyncFolderArgumentsSchema = z.object({
   modified_before: liveSyncSearchTimestampSchema.nullable().optional(),
   extra_query: z.string().max(1000).nullable().optional(),
   order_by: z.enum(LIVE_SYNC_FOLDER_SEARCH_ORDERS).nullable().optional(),
-  limit: z.number().int().min(1).max(LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT).nullable().optional()
+  limit: z.number().int().min(1).max(LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT).nullable().optional(),
+  timeout_seconds: z.number().int().min(LIVE_SYNC_FOLDER_SEARCH_MIN_TIMEOUT_SECONDS).max(LIVE_SYNC_FOLDER_SEARCH_MAX_TIMEOUT_SECONDS).nullable().optional()
 });
 
 export const liveSyncFileVersionsArgumentsSchema = z.object({

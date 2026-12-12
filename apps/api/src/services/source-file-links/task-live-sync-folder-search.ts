@@ -26,6 +26,7 @@ export async function searchTaskLiveSyncFolderByTaskPath(input: {
   subfolder: string | null;
   depth: number;
   filters: GoogleDriveFolderSearchFilters;
+  timeoutSeconds?: number;
 }): Promise<GoogleDriveFolderSearchResult & { folder: string }> {
   const { link } = await getTaskLiveSyncLinkMetadata(input);
   if (link.provider !== "google-drive" || link.linkKind !== "folder") {
@@ -43,7 +44,8 @@ export async function searchTaskLiveSyncFolderByTaskPath(input: {
     rootItemId: link.remoteItemId,
     subfolder,
     depth: input.depth,
-    filters: input.filters
+    filters: input.filters,
+    timeoutSeconds: input.timeoutSeconds
   });
   const folder = subfolder ? `${input.taskRelativePath}/${subfolder}` : input.taskRelativePath;
   return {

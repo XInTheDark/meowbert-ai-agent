@@ -76,6 +76,7 @@ export interface PreparedAgentRunContext {
   taskDir: string;
   taskScratchDir: string;
   liveSyncFiles: TaskLiveSyncFileSummary[];
+  driveStorageSearch: boolean;
   runStartedAt: Date;
   baseEnvironmentJsonPayload: Record<string, unknown>;
   networkRequestLoggingEnabled: boolean;
@@ -547,6 +548,7 @@ function assemblePreparedContext(
     taskDir: state.taskDir,
     taskScratchDir: state.taskScratchDir,
     liveSyncFiles: bootstrap.liveSyncFiles,
+    driveStorageSearch: bootstrap.driveStorageSearch === true,
     runStartedAt: new Date(bootstrap.runStartedAt),
     baseEnvironmentJsonPayload: runtime.baseEnvironmentJsonPayload,
     networkRequestLoggingEnabled: runtime.networkRequestLoggingEnabled,

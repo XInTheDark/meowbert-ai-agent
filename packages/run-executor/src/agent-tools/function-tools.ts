@@ -8,7 +8,10 @@ import {
   LIVE_SYNC_FOLDER_SEARCH_FILE_TYPES,
   LIVE_SYNC_FOLDER_SEARCH_MATCHES,
   LIVE_SYNC_FOLDER_SEARCH_MAX_DEPTH,
+  LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS,
   LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT,
+  LIVE_SYNC_FOLDER_SEARCH_MAX_TIMEOUT_SECONDS,
+  LIVE_SYNC_FOLDER_SEARCH_MIN_TIMEOUT_SECONDS,
   LIVE_SYNC_FOLDER_SEARCH_ORDERS
 } from "@meowbert/shared/live-sync-folder-search";
 import { LIVE_SYNC_FILE_VERSIONS_DEFAULT_LIMIT, LIVE_SYNC_FILE_VERSIONS_MAX_LIMIT } from "@meowbert/shared/live-sync-file-versions";
@@ -44,7 +47,7 @@ import {
   INDEX_SAVE_TOOL_NAME,
   PULL_LIVE_SYNC_FILE_TOOL_NAME,
   PUSH_LIVE_SYNC_FILE_TOOL_NAME,
-  SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
+  SEARCH_DRIVE_FOLDER_TOOL_NAME,
   LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
   REFRESH_GH_TOKEN_TOOL_NAME,
   RUN_SHELL_MAX_TIMEOUT_SECONDS,
@@ -673,20 +676,20 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
   },
   {
     type: "function",
-    name: SEARCH_LIVE_SYNC_FOLDER_TOOL_NAME,
+    name: SEARCH_DRIVE_FOLDER_TOOL_NAME,
     description:
-      "Search a linked Google Drive folder and everything under it with Google Drive search, including the text inside files. Faster than reading the folder, since files stream on demand. Returns matching items with their local paths.",
+      "Search a folder kept on Google Drive and everything under it with Google Drive search, including the text inside files. Works on linked Google Drive folders and, when the workspace's own files are stored on Google Drive, on any workspace or project folder. Far faster there than grep or find, which download every file. Returns matching items with their local paths. Drive matches words, not regular expressions, and can miss files written in the last few minutes.",
     strict: true,
     parameters: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "A listed Google Drive folder path, or a folder inside it, such as `inputs/research` or `inputs/research/2024`."
+          description: "A listed Google Drive folder path, or a folder inside it, such as `inputs/research` or `inputs/research/2024`. When the workspace's files are stored on Google Drive, also the full path of any workspace or project folder."
         },
         depth: {
           type: ["integer", "null"],
-          description: `How many folder levels to search: 1 is the folder alone, 2 adds its subfolders, and so on up to ${LIVE_SYNC_FOLDER_SEARCH_MAX_DEPTH}. 0 or null searches every level (up to 1000 folders).`
+          description: `How many folder levels to search: 1 is the folder alone, 2 adds its subfolders, and so on up to ${LIVE_SYNC_FOLDER_SEARCH_MAX_DEPTH}. 0 or null searches every level.`
         },
         query: {
           type: ["string", "null"],
@@ -722,9 +725,13 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
         limit: {
           type: ["integer", "null"],
           description: `Maximum results, 1-${LIVE_SYNC_FOLDER_SEARCH_MAX_LIMIT}. Defaults to 25.`
+        },
+        timeout_seconds: {
+          type: ["integer", "null"],
+          description: `Seconds the search may take, ${LIVE_SYNC_FOLDER_SEARCH_MIN_TIMEOUT_SECONDS}-${LIVE_SYNC_FOLDER_SEARCH_MAX_TIMEOUT_SECONDS}. Defaults to ${LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS}. A very large folder tree needs more time to be searched completely; the result says when time ran out.`
         }
       },
-      required: ["path", "depth", "query", "match", "file_types", "modified_after", "modified_before", "extra_query", "order_by", "limit"],
+      required: ["path", "depth", "query", "match", "file_types", "modified_after", "modified_before", "extra_query", "order_by", "limit", "timeout_seconds"],
       additionalProperties: false
     }
   },

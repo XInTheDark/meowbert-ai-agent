@@ -261,6 +261,7 @@ function buildRunSystemPrompt(input: {
       allowMemorySearch: input.prepared.runToolOptions.memorySearch === true,
       allowTaskHistoryTools: input.prepared.memoryEnabled || input.prepared.isProjectMaster === true,
       allowLiveSyncTools: input.prepared.liveSyncFiles.length > 0,
+      driveStorageSearch: input.prepared.driveStorageSearch,
       allowCanvasTools: input.prepared.snapshot.task.read_only !== true
         && input.prepared.runToolOptions.enabledSkills.includes(CANVAS_SKILL_ID),
       taskFilesystemReadOnly: input.prepared.snapshot.task.read_only,

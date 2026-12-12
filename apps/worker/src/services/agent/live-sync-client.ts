@@ -1,4 +1,5 @@
 import { resolveInternalApiBaseUrl, signInternalScopedAccessTicket } from "./internal-api-proxy.js";
+import type { LiveSyncFolderSearchScope } from "@meowbert/shared/live-sync-folder-search";
 import type { LiveSyncFileVersionContent, LiveSyncFileVersionList } from "@meowbert/shared/live-sync-file-versions";
 import type { TaskLiveSyncFolderSearchFilters, TaskLiveSyncFolderSearchResult, TaskLiveSyncStatus } from "@meowbert/run-executor/agent/live-sync-types";
 
@@ -68,6 +69,8 @@ export async function searchTaskLiveSyncFolder(input: {
   subfolder: string | null;
   depth: number;
   filters: TaskLiveSyncFolderSearchFilters;
+  scope?: LiveSyncFolderSearchScope;
+  timeoutSeconds?: number;
 }): Promise<TaskLiveSyncFolderSearchResult> {
   const response = await fetch(`${resolveInternalApiBaseUrl()}/api/internal/live-sync/tasks/${encodeURIComponent(input.taskId)}/search`, {
     method: "POST",
@@ -79,6 +82,8 @@ export async function searchTaskLiveSyncFolder(input: {
       path: input.taskRelativePath,
       subfolder: input.subfolder,
       depth: input.depth,
+      ...(input.scope ? { scope: input.scope } : {}),
+      ...(input.timeoutSeconds ? { timeoutSeconds: input.timeoutSeconds } : {}),
       ...input.filters
     })
   });

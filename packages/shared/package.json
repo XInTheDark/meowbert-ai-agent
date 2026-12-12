@@ -177,6 +177,10 @@
       "types": "./dist/antigravity-usage-probe.d.ts",
       "default": "./dist/antigravity-usage-probe.js"
     },
+    "./storage-rclone-remote": {
+      "types": "./dist/storage-rclone-remote.d.ts",
+      "default": "./dist/storage-rclone-remote.js"
+    },
     "./memory-history": {
       "types": "./dist/memory-history.d.ts",
       "default": "./dist/memory-history.js"

@@ -480,7 +480,8 @@ async function requestModelTurn(input: {
       projectMasterTaskRouter: execution.prepared.projectMasterTaskAgent?.router ?? null,
       allowLiveSyncTools: execution.prepared.liveSyncFiles.length > 0,
       allowLiveSyncFileTools: workspaceFileFeatures(normalizeWorkspaceFileHost(execution.prepared.fileHost)).linkedSources,
-      allowLiveSyncFolderSearch: execution.prepared.liveSyncFiles.some((file) => file.provider === "google-drive" && file.linkKind === "folder"),
+      allowDriveFolderSearch: execution.prepared.driveStorageSearch
+        || execution.prepared.liveSyncFiles.some((file) => file.provider === "google-drive" && file.linkKind === "folder"),
       allowLiveSyncFileVersions: execution.prepared.liveSyncFiles.some((file) => file.provider === "google-drive"),
       allowCanvasTools: workspaceFileFeatures(normalizeWorkspaceFileHost(execution.prepared.fileHost)).canvases
         && execution.prepared.snapshot.task.read_only !== true
@@ -711,6 +712,7 @@ function buildDispatchContext(execution: AgentExecutionContext, turn: ModelTurnR
     publishMidRunMessages: () => publishMidRunMessages(execution),
     deliverPlainText: canMessageUserMidRun(execution) && !isSwarmLane(execution),
     liveSyncFiles: execution.prepared.liveSyncFiles,
+    driveStorageSearch: execution.prepared.driveStorageSearch,
     sandbox: execution.prepared.sandbox,
     shellEnvOverrides: execution.prepared.shellEnvOverrides,
     shellNetworkEnabled: getSandboxNetworkEnabled(execution.prepared.baseEnvironmentJsonPayload),

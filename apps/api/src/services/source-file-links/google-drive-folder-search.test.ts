@@ -33,6 +33,14 @@ function installFakeDrive(files: FakeDriveFile[], extraSearchHits: FakeDriveFile
   const queries: string[] = [];
   const fetchMock = vi.fn(async (input: URL | string) => {
     const url = new URL(String(input));
+    const fileId = /\/files\/([^/]+)$/.exec(url.pathname)?.[1];
+    if (fileId) {
+      const file = files.find((candidate) => candidate.id === fileId);
+      return new Response(JSON.stringify(file ?? { error: { message: "File not found" } }), {
+        status: file ? 200 : 404,
+        headers: { "content-type": "application/json" }
+      });
+    }
     const q = url.searchParams.get("q") ?? "";
     queries.push(q);
     const parentIds = [...q.matchAll(/'([^']+)' in parents/g)].map((match) => match[1]);
@@ -202,5 +210,56 @@ describe("searchGoogleDriveFolderSubtree", () => {
       filters: filters({ orderBy: "name" })
     })).rejects.toThrow("relevance");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("searches the whole drive and keeps hits under the folder when there is no time to walk the tree", async () => {
+    const { queries } = installFakeDrive(tree, [
+      tree.find((file) => file.id === "doc-1")!,
+      tree.find((file) => file.id === "pdf-2")!
+    ]);
+
+    const result = await searchGoogleDriveFolderSubtree({
+      accessToken: "token", cacheScope: "link-1", depth: 0, rootItemId: "root-folder", subfolder: null, filters: filters(), timeoutSeconds: 0
+    });
+
+    expect(queries.at(-1)).not.toContain("in parents");
+    expect(result.items.map((item) => item.path)).toEqual(["2024/Q1/Budget plan.url"]);
+    expect(result.folderLimitReached).toBe(false);
+  });
+
+  it("applies the depth limit to whole-drive hits", async () => {
+    installFakeDrive(tree, [tree.find((file) => file.id === "doc-1")!]);
+
+    const result = await searchGoogleDriveFolderSubtree({
+      accessToken: "token", cacheScope: "link-1", depth: 2, rootItemId: "root-folder", subfolder: null, filters: filters(), timeoutSeconds: 0
+    });
+
+    expect(result.items).toEqual([]);
+  });
+
+  it("reports a partly searched tree when nothing narrows the search and time runs out", async () => {
+    installFakeDrive(tree);
+
+    const result = await searchGoogleDriveFolderSubtree({
+      accessToken: "token", cacheScope: "link-1", depth: 0, rootItemId: "root-folder", subfolder: null,
+      filters: filters({ query: null }), timeoutSeconds: 0
+    });
+
+    expect(result.folderLimitReached).toBe(true);
+    expect(result.items.map((item) => item.path)).toEqual(["a／b report.pdf"]);
+  });
+
+  it("walks the whole tree on a later search after one that ran out of time", async () => {
+    installFakeDrive(tree);
+    const search = (timeoutSeconds: number) => searchGoogleDriveFolderSubtree({
+      accessToken: "token", cacheScope: "link-1", depth: 0, rootItemId: "root-folder", subfolder: null,
+      filters: filters({ query: null }), timeoutSeconds
+    });
+
+    await search(0);
+    const result = await search(30);
+
+    expect(result.folderLimitReached).toBe(false);
+    expect(result.searchedFolderCount).toBe(4);
   });
 });

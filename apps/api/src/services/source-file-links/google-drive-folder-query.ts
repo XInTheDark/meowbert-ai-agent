@@ -2,7 +2,7 @@ import { buildSourceBearerHeaders } from "../sources/provider-http.js";
 import { isPlainObject } from "./remote-http-utils.js";
 import { fetchGoogleDriveWithRetry, throwGoogleDriveHttpError } from "./google-drive-remote.js";
 
-const GOOGLE_DRIVE_API_BASE_URL = "https://www.googleapis.com/drive/v3";
+export const GOOGLE_DRIVE_API_BASE_URL = "https://www.googleapis.com/drive/v3";
 export const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
 export const SHORTCUT_MIME_TYPE = "application/vnd.google-apps.shortcut";
 const GOOGLE_APPS_MIME_PREFIX = "application/vnd.google-apps.";

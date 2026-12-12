@@ -12,6 +12,7 @@ import {
   releaseTaskSourceFolderMounts
 } from "../services/source-file-links/service.js";
 import { searchTaskLiveSyncFolderByTaskPath } from "../services/source-file-links/task-live-sync-folder-search.js";
+import { searchTaskStorageFolder } from "../services/source-file-links/task-storage-folder-search.js";
 import { listTaskLiveSyncFileVersions, readTaskLiveSyncFileVersion } from "../services/source-file-links/task-live-sync-file-versions.js";
 import {
   browseWorkspaceSource,
@@ -155,16 +156,20 @@ function registerInternalLiveSyncRoutes(fastify: Parameters<FastifyPluginAsync>[
 
   fastify.post("/api/internal/live-sync/tasks/:taskId/search", async (request) => {
     const params = internalLiveSyncTaskParams.parse(request.params);
-    const { path, subfolder, depth, ...filters } = internalLiveSyncSearchBody.parse(request.body ?? {});
+    const { path, subfolder, depth, scope, timeoutSeconds, ...filters } = internalLiveSyncSearchBody.parse(request.body ?? {});
     const ticket = extractBearerToken(request.headers.authorization);
     await requireLiveSyncProxyAccess({ fastify, ticket, taskId: params.taskId });
 
+    if (scope === "storage") {
+      return searchTaskStorageFolder({ taskId: params.taskId, folderPath: path, depth, filters, timeoutSeconds });
+    }
     return searchTaskLiveSyncFolderByTaskPath({
       taskId: params.taskId,
       taskRelativePath: path,
       subfolder,
       depth,
-      filters
+      filters,
+      timeoutSeconds
     });
   });
 

@@ -24,6 +24,8 @@ export interface SystemPromptRuntimeOptions {
   allowMemorySearch?: boolean;
   allowTaskHistoryTools?: boolean;
   allowLiveSyncTools?: boolean;
+  // The workspace's own files are stored on Google Drive and can be searched there.
+  driveStorageSearch?: boolean;
   allowCanvasTools?: boolean;
   taskFilesystemReadOnly?: boolean;
   taskInputDir?: string;
@@ -336,7 +338,7 @@ function buildLiveSyncSection(options: SystemPromptRuntimeOptions): string {
     "",
     "- These links are limited to the files listed below. Do **not** assume you have general provider write access beyond them unless the matching source is explicitly enabled for this run.",
     "- Google Drive folders stream files on demand and upload local file changes automatically. List and read the local folder directly; manual status, pull, and push tools do not apply to these folders. Native Google Docs, Sheets, and Slides appear as `.url` links: pass the link path to Google Workspace tools to read or edit the original, or export an Office copy. Use the connected tools, not a browser sign-in.",
-    "- To find files in a Google Drive folder by name or contents, use `search_live_sync_folder` rather than grepping or walking the folder, which downloads every file.",
+    "- To find files in a Google Drive folder by name or contents, use `search_drive_folder` rather than grepping or walking the folder, which downloads every file.",
     "- For other linked items, call `get_live_sync_status` before editing if you need to check remote changes. Pull first if the remote changed, unless the user explicitly wants to overwrite it.",
     "- After editing those manually synced items, call `push_live_sync_file` for the same listed path. For manually synced folders this also creates, updates, and removes remote children to match the local folder.",
     "- Use `force` only when you intentionally want to discard local changes on pull or overwrite newer remote changes on push.",
@@ -396,6 +398,9 @@ function buildWorkspaceFilesystemSection(paths: SystemPromptPaths, options: Syst
     "",
     "A file the user mentions that isn't in the working directory is likely in the environment or workspace root.",
     "Don't run `find` or similar recursive searches over large directories such as the project or workspace: storage is mounted, so walking many files is slow.",
+    ...(options.driveStorageSearch
+      ? ["These files are stored on Google Drive. To find files there by name or contents, use `search_drive_folder` with the folder's full path, then read or grep the files it returns."]
+      : []),
     "",
     "The workspace, project and task directories can be on network storage, where creating or deleting lots of files and folders is very slow: a `git clone` there can take minutes. Do that kind of work in `$TASK_SCRATCH_DIR` instead: cloning repos, installing dependencies such as `node_modules` or virtualenvs, builds, and unpacking large archives.",
     "Everything else, including documents and normal working files, belongs in `$TASK_DIR` as usual. Scratch isn't shown in the user's file browser and may be cleared while the task is idle, so copy anything the user should keep into `$TASK_DIR`. If writes to scratch fail with a disk quota error, its space is full; delete what you no longer need there.",

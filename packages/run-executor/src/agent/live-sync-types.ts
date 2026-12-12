@@ -110,5 +110,7 @@ export interface TaskLiveSyncFolderSearchResult {
   hasMore: boolean;
   searchedFolderCount: number;
   folderLimitReached: boolean;
+  // Older control planes omit it.
+  timeLimitReached?: boolean;
   incompleteSearch: boolean;
 }
