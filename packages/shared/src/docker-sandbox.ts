@@ -117,7 +117,7 @@ export interface SandboxContainerOptions {
   signal?: AbortSignal;
   onLifecycleEvent?: (event: {
     stage: string;
-    phase: "start" | "success";
+    phase: "start" | "success" | "error";
     message: string;
     payload?: Record<string, unknown>;
   }) => Promise<void> | void;
@@ -269,11 +269,18 @@ function reportSandboxRemoveFailure(containerId: string, error: unknown): void {
   console.warn(`[sandbox] Failed to remove sandbox container ${containerId}: ${message}`);
 }
 
+const START_PROGRESS_INTERVAL_MS = 10_000;
+const START_INSPECT_TIMEOUT_MS = 5_000;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 async function emitSandboxLifecycleEvent(
   options: SandboxContainerOptions,
   event: {
     stage: string;
-    phase: "start" | "success";
+    phase: "start" | "success" | "error";
     message: string;
     payload?: Record<string, unknown>;
   }
@@ -953,21 +960,7 @@ export class DockerSandboxManager {
     }
 
     const container = await this.createSandboxContainer(options, resolvedMounts, sandboxIdentity);
-    await emitSandboxLifecycleEvent(options, {
-      stage: "sandbox.container_start",
-      phase: "start",
-      message: "Starting sandbox container."
-    });
-    await withTimeout(
-      container.start(),
-      this.config.startTimeoutMs,
-      "Timed out while starting sandbox container"
-    );
-    await emitSandboxLifecycleEvent(options, {
-      stage: "sandbox.container_start",
-      phase: "success",
-      message: "Started sandbox container."
-    });
+    await this.startContainerWithProgress(container, options, resolvedMounts);
 
     return new DockerSandboxHandle({
       docker: this.docker,
@@ -975,6 +968,35 @@ export class DockerSandboxManager {
       container,
       baseWorkingDir: options.workingDir
     });
+  }
+
+  // Docker can hang while starting, for example on a slow storage mount. Report the wait so the
+  // task shows where it is stuck, and on failure what was mounted and the container's state.
+  private async startContainerWithProgress(container: Container, options: SandboxContainerOptions, mounts: ResolvedSandboxMount[]): Promise<void> {
+    const stage = "sandbox.container_start";
+    const startedAt = performance.now();
+    const waitedMs = () => Math.round(performance.now() - startedAt);
+    const mountList = mounts.map((mount) => `${mount.readOnly ? "ro" : "rw"} ${mount.source} -> ${mount.destination}`);
+    await emitSandboxLifecycleEvent(options, { stage, phase: "start", message: "Starting sandbox container.", payload: { mounts: mountList } });
+    const progress = setInterval(() => {
+      void emitSandboxLifecycleEvent(options, {
+        stage, phase: "start", message: `Still starting sandbox container after ${Math.round(waitedMs() / 1_000)} s.`, payload: { waitedMs: waitedMs() }
+      });
+    }, START_PROGRESS_INTERVAL_MS);
+    try {
+      await withTimeout(container.start(), this.config.startTimeoutMs, "Timed out while starting sandbox container");
+    } catch (error) {
+      const state = await withTimeout(container.inspect(), START_INSPECT_TIMEOUT_MS, "Docker did not answer an inspect request")
+        .then((info) => info.State as unknown, (inspectError) => ({ inspectError: errorText(inspectError) }));
+      await emitSandboxLifecycleEvent(options, {
+        stage, phase: "error", message: `Sandbox container did not start: ${errorText(error)}`, payload: { waitedMs: waitedMs(), state, mounts: mountList }
+      });
+      void container.remove({ force: true }).catch((removeError) => reportSandboxRemoveFailure(container.id, removeError));
+      throw error;
+    } finally {
+      clearInterval(progress);
+    }
+    await emitSandboxLifecycleEvent(options, { stage, phase: "success", message: "Started sandbox container.", payload: { waitedMs: waitedMs() } });
   }
 
   // Holds this process's gate only across each capacity check and container creation,

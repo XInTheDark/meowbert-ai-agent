@@ -787,7 +787,7 @@ export async function loadServerRunState(
   githubPromise.catch(() => undefined);
   const embeddingFeatures = await readEmbeddingFeatures(query);
   const memoryFiles = roots.fileHost.kind === "device" ? { memoryMainFile: null, projectMemoryMainFile: null } : await readRoutingMemoryFiles(snapshot, roots.workspaceRoot, embeddingFeatures);
-  if (snapshot.environment.workspace_memory_enabled === true) await saveHistoryBeforeRun(snapshot);
+  if (snapshot.environment.workspace_memory_enabled === true) saveHistoryBeforeRun(snapshot);
   const runtime = await debugLogger.stage({
     stage: "startup.runtime_config",
     startMessage: "Resolving runtime configuration.",

@@ -26,7 +26,9 @@ async function copyWorkspaceHistory(push: PendingHistoryPush, target: MemoryHist
   if (!(await hasHistoryRepo(target.repo))) {
     await saveMemoryHistory({ db: context.db, target, meta: { source: "outside", title: "Other changes" }, restoreFromStorage });
   }
+  const startedAt = performance.now();
   await copyHistoryToStorage(target, push.force);
+  console.info(`[memory-history] Copied workspace ${target.workspaceId} to ${target.remoteUrl} in ${Math.round(performance.now() - startedAt)} ms`);
   const trimmed = await withHistoryLock(target.dir, "repo", () => trimHistory(target.repo));
   await finishHistoryPush(context.db, push);
   if (trimmed) await markHistoryPush(context.db, target.workspaceId, true);
