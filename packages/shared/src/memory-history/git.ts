@@ -55,6 +55,9 @@ export async function runGit(repo: HistoryRepo, args: string[], options: GitOpti
       if (code === 0 || (code !== null && options.okCodes?.includes(code))) resolve({ stdout, code });
       else reject(new GitError(args, stderr || error?.message || "", code));
     });
+    // git may exit before reading its input, and writing to it then fails with EPIPE. Unhandled,
+    // that error would take the whole process down; git's exit status already reports the outcome.
+    child.stdin?.on("error", () => undefined);
     // Without input, close stdin so no command waits for it.
     child.stdin?.end(options.input ?? "");
   });
