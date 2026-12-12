@@ -15,6 +15,7 @@ coverage
 .impeccable.md
 config/global.json
 config/global.docker.json
+config/rclone.conf
 apps/desktop/dist-packages
 apps/desktop/dist
 apps/web/dist
