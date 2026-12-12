@@ -37,7 +37,7 @@ import { startTaskCancellationMonitor, type TaskCancellationMonitor } from "./ca
 import { ensureTaskWorkspace } from "../runtime/shell.js";
 import type { ProjectMasterTaskAgent } from "../project-master/task-agent.js";
 import { buildSkillRuntimeEnv } from "./skill-runtime.js";
-import { planRunPackvcs, type PackvcsRuntime } from "./packvcs-runtime.js";
+import { packvcsShellEnvironment, planRunPackvcs, type PackvcsRuntime } from "./packvcs-runtime.js";
 import type { TaskLiveSyncFileSummary } from "./live-sync-types.js";
 import { createRunDebugLogger, type TaskDebugLogger } from "./run-debug-logger.js";
 import {
@@ -680,7 +680,7 @@ export async function prepareAgentRunContext(
   });
   const shellEnvOverrides = {
     ...buildInitialShellEnvironment(snapshot, roots.envRoot, roots.workspaceRoot, taskScratchDir, taskHistoryDir),
-    ...packvcs?.env,
+    ...packvcsShellEnvironment({ runtime: packvcs, hostMode: env.settings.hostMode === true, taskScratchDir }),
     ...bootstrap.github.env
   };
   const cancellationMonitor = startPreparedCancellationMonitor(env.control, snapshot);

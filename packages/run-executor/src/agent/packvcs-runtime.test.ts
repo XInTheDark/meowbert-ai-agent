@@ -5,7 +5,7 @@ import path from "node:path";
 import type { PackvcsRunSettings } from "@meowbert/shared";
 import type { MachineHandle, SandboxExecCommandInput } from "@meowbert/shared/docker-sandbox";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPackvcsRuntime, planRunPackvcs } from "./packvcs-runtime.js";
+import { createPackvcsRuntime, packvcsShellEnvironment, planRunPackvcs } from "./packvcs-runtime.js";
 import type { RunBootstrap } from "./ports/run-bootstrap.js";
 
 // Runs the setup with a real shell, standing in for the sandbox.
@@ -97,5 +97,22 @@ describe("packvcs run planning", () => {
     expect(plan(bootstrap({ readOnly: true }))).toBeNull();
     expect(plan(bootstrap({}), true)).toBeNull();
     expect(plan(bootstrap({ packvcs: null }))).toBeNull();
+  });
+});
+
+describe("packvcs shell variables", () => {
+  it("keeps the installation id and cache in scratch space when the workspace has no setup", () => {
+    expect(packvcsShellEnvironment({ runtime: null, hostMode: false, taskScratchDir: "/scratch/t-1" })).toEqual({
+      PACKVCS_CONFIG_DIR: "/scratch/t-1/packvcs-config",
+      PACKVCS_CACHE_DIR: "/scratch/t-1/packvcs-cache"
+    });
+    expect(packvcsShellEnvironment({ runtime: runtime(settings(1, null)), hostMode: false, taskScratchDir: "/scratch/t-1" }).PACKVCS_CONFIG_DIR)
+      .toBe("/scratch/t-1/packvcs-config");
+  });
+
+  it("uses the workspace's setup when there is one, and leaves a host run's own packvcs alone", () => {
+    const setup = runtime(settings(1, "[gdrive]\ntype = drive\n"));
+    expect(packvcsShellEnvironment({ runtime: setup, hostMode: false, taskScratchDir: "/scratch/t-1" })).toEqual(setup.env);
+    expect(packvcsShellEnvironment({ runtime: null, hostMode: true, taskScratchDir: "/scratch/t-1" })).toEqual({});
   });
 });

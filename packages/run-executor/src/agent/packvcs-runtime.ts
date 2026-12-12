@@ -98,6 +98,23 @@ export function createPackvcsRuntime(input: PackvcsRuntimeInput): PackvcsRuntime
   };
 }
 
+// packvcs otherwise keeps its installation id and cache under $HOME, which in a sandbox is the
+// project folder. That folder can be an rclone mount, where packvcs cannot create the id file
+// (it is put in place without overwriting, which such mounts do not support), and a download
+// cache does not belong in project files either. Without a workspace setup both go to scratch.
+export function packvcsShellEnvironment(input: {
+  runtime: PackvcsRuntime | null;
+  hostMode: boolean;
+  taskScratchDir: string;
+}): Record<string, string> {
+  if (input.hostMode) return {};
+  return {
+    PACKVCS_CONFIG_DIR: path.join(input.taskScratchDir, "packvcs-config"),
+    PACKVCS_CACHE_DIR: path.join(input.taskScratchDir, "packvcs-cache"),
+    ...input.runtime?.env
+  };
+}
+
 export function planRunPackvcs(input: {
   bootstrap: RunBootstrap;
   hostMode: boolean;
