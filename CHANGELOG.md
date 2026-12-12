@@ -37,7 +37,7 @@
 ### Self-hosting
 
 - **Migrations** — Run `npm run migrate` for migrations 179 to 189 when running from source; Docker installs apply them when the API starts.
-- **Memory history storage** — Meowbert keeps each workspace's history on the server and copies it with packvcs into that workspace's storage, under `.meowbert/memory-history`. For mounted storage, or a local backend on an `rclone` mount, add `rcloneRemote` to the backend and point `storage.rcloneConfigPath` at your `rclone.conf`. The worker image now runs on Debian trixie and includes `rclone` and packvcs.
+- **Memory history storage** — Each workspace's history is a packvcs repository among its files, under `.meowbert/memory-history`. It works on mounted storage as is; the server keeps only a working copy for workspaces used in the last 7 days. To have old history compacted on an `rclone` mount, add `rcloneRemote` to the backend and point `storage.rcloneConfigPath` at your `rclone.conf`. The worker image now runs on Debian trixie and includes `rclone` and packvcs.
 - **Postgres memory settings** — Set `MEOWBERT_POSTGRES_SHARED_BUFFERS` and related variables to give the bundled Postgres more memory on larger servers. It also now gets 256 MB of shared memory and loads `pg_stat_statements`. See **Configuration** in the docs.
 - **Request limits** — The API trusts `X-Forwarded-For` only from a proxy on the same machine or private network, so a forged header can't dodge the sign-in limit, and signed-in users have their own request limit.
 - **Security updates** — Updated vulnerable dependencies, including ws, React Router, DOMPurify, tar, and cross-spawn.

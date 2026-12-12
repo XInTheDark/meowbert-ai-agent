@@ -1,7 +1,7 @@
 import path from "node:path";
 import { PROJECT_MEMORY_PARENT_DIRNAME } from "../memory.js";
 
-// Where history is kept inside a workspace (read-only in task sandboxes), and where each step
+// Where history is kept inside a workspace, as a packvcs repository, and where each step
 // keeps its snapshot of the Memory records. Records are never written into the .memory folder.
 export const MEMORY_HISTORY_DIRNAME = ".meowbert/memory-history";
 export const MEMORY_HISTORY_RECORDS_DIR = ".meowbert/records";

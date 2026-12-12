@@ -7,8 +7,10 @@ import type { HistoryRepo } from "./git.js";
 import { isOnRcloneMount } from "./rclone-mount.js";
 import { resolveMemoryHistoryDir } from "./paths.js";
 
-// Where one workspace's history lives: the repository on this server, and the copy kept with the
-// workspace's files on storage (null for device workspaces, which keep records only).
+// Where one workspace's history lives: the packvcs repository kept with the workspace's files on
+// storage, and this server's working copy of it, which is only a cache and is rebuilt from
+// storage when missing. Device workspaces have no storage here, so theirs stays on the server
+// (remoteDir and remoteUrl are null) and holds records only.
 export interface MemoryHistoryTarget {
   workspaceId: string;
   workspaceRoot: string | null;
@@ -18,7 +20,7 @@ export interface MemoryHistoryTarget {
   remoteUrl: string | null;
 }
 
-export type MemoryHistoryUnavailable = "off" | "memory_off" | "needs_remote" | "outside_storage" | "not_found";
+export type MemoryHistoryUnavailable = "off" | "memory_off" | "outside_storage" | "not_found";
 
 export type MemoryHistoryResolution =
   | { target: MemoryHistoryTarget; unavailable: null }
@@ -60,9 +62,8 @@ export async function resolveMemoryHistoryTarget(context: MemoryHistoryContext, 
   if (!backend) return unavailable("not_found");
   const rootPath = typeof row.root_path === "string" && path.isAbsolute(row.root_path) ? row.root_path : null;
   const workspaceRoot = rootPath ?? resolveWorkspaceStorageRootForBackend(backend, workspaceId);
-  const remote = resolveHistoryRemote(backend, workspaceRoot);
+  const remote = resolveHistoryRemote(backend, workspaceRoot, !backend.rcloneRemote && await isOnRcloneMount(workspaceRoot));
   if (typeof remote === "string") return unavailable(remote);
-  if (!backend.rcloneRemote && await isOnRcloneMount(workspaceRoot)) return unavailable("needs_remote");
   return {
     target: { ...target, ...remote, workspaceRoot, repo: { ...target.repo, workTree: path.join(workspaceRoot, WORKSPACE_MEMORY_DIRNAME) } },
     unavailable: null
@@ -74,14 +75,29 @@ export function backendRoot(backend: StorageBackendConfig): string {
   return backend.type === "local" ? backend.workspacesRoot : backend.mountPath;
 }
 
-// packvcs compacts only over rclone: mounted storage through the remote mounted there, local disks
-// through rclone's local backend.
-export function resolveHistoryRemote(backend: StorageBackendConfig, workspaceRoot: string): { remoteDir: string; remoteUrl: string } | "needs_remote" | "outside_storage" {
+// How packvcs reaches the history folder:
+// - over rclone, when the backend names the remote behind it: uploads are confirmed and old
+//   pushes are compacted;
+// - through rclone's local backend, for a disk or file server;
+// - by its path, for a mount with no remote named: works as is, but nothing compacts it.
+export function resolveHistoryRemote(
+  backend: StorageBackendConfig,
+  workspaceRoot: string,
+  onRcloneMount = false
+): { remoteDir: string; remoteUrl: string } | "outside_storage" {
   const remoteDir = resolveMemoryHistoryDir(workspaceRoot);
   const remote = backend.rcloneRemote;
-  if (!remote) return backend.type === "local" ? { remoteDir, remoteUrl: `rclone://:local:${remoteDir}` } : "needs_remote";
+  if (!remote) {
+    const throughMount = backend.type === "mounted" || onRcloneMount;
+    return { remoteDir, remoteUrl: throughMount ? remoteDir : `rclone://:local:${remoteDir}` };
+  }
   const relative = path.relative(backendRoot(backend), remoteDir);
   if (relative.startsWith("..") || path.isAbsolute(relative)) return "outside_storage";
   const joined = remote.endsWith(":") || remote.endsWith("/") ? `${remote}${relative}` : `${remote}/${relative}`;
   return { remoteDir, remoteUrl: `rclone://${joined.split(path.sep).join("/")}` };
+}
+
+// Whether packvcs can compact at this address. A plain path can't be.
+export function historyRemoteCompacts(remoteUrl: string): boolean {
+  return remoteUrl.startsWith("rclone://");
 }

@@ -1,5 +1,4 @@
 import fs from "node:fs/promises";
-import path from "node:path";
 import type { MemoryRecordsQuery } from "../memory-records-store.js";
 import { commitMemoryState } from "./commit.js";
 import type { MemoryHistoryTarget } from "./location.js";
@@ -8,16 +7,17 @@ import type { HistoryStepMeta } from "./message.js";
 import { markHistoryPush } from "./pending.js";
 import { loadRecordsSnapshot } from "./records-snapshot.js";
 import { ensureHistoryRepo, hasHistoryRepo } from "./repo.js";
+import { hasStorageHistory, markWorkingCopyUsed } from "./working-copy.js";
 
 export interface SaveHistoryInput {
   db: MemoryRecordsQuery;
   target: MemoryHistoryTarget;
   meta: HistoryStepMeta;
-  // Recreates a lost server repository from the copy on storage; only the worker can.
+  // Fetches the working copy again from the history on storage; only the worker can.
   restoreFromStorage?: (target: MemoryHistoryTarget) => Promise<void>;
 }
 
-// deferred: the server repository was lost and only the worker can bring it back.
+// deferred: the working copy is gone and only the worker can fetch it again.
 export type SaveHistoryResult = { status: "saved"; commit: string } | { status: "unchanged" } | { status: "deferred" };
 
 export async function saveMemoryHistory(input: SaveHistoryInput): Promise<SaveHistoryResult> {
@@ -30,6 +30,7 @@ export async function saveMemoryHistoryLocked(input: SaveHistoryInput): Promise<
     await markHistoryPush(db, target.workspaceId);
     return { status: "deferred" };
   }
+  await markWorkingCopyUsed(target.dir);
   if (target.repo.workTree) await fs.mkdir(target.repo.workTree, { recursive: true });
   const commit = await commitMemoryState(target.repo, await loadRecordsSnapshot(db, target.workspaceId), input.meta);
   if (!commit) return { status: "unchanged" };
@@ -38,14 +39,10 @@ export async function saveMemoryHistoryLocked(input: SaveHistoryInput): Promise<
 }
 
 // A new repository would clash with history already on storage, so that one is fetched first.
-// A packvcs repository has a config.toml; an empty folder is not history.
 async function prepareRepo(input: SaveHistoryInput): Promise<boolean> {
   const { target } = input;
   if (await hasHistoryRepo(target.repo)) return true;
-  const onStorage = target.remoteDir
-    ? await fs.stat(path.join(target.remoteDir, "config.toml")).then(() => true, () => false)
-    : false;
-  if (!onStorage) {
+  if (!(await hasStorageHistory(target))) {
     await ensureHistoryRepo(target.repo);
     return true;
   }

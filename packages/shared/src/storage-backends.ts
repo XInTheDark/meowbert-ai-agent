@@ -10,7 +10,8 @@ const backendBaseSchema = z.object({
   id: z.string().trim().min(1).max(120),
   label: z.string().trim().min(1).max(160).optional(),
   // The rclone remote path mounted at this backend's folder (mountPath, or workspacesRoot for a
-  // local backend), such as "gdrive:meowbert-data". Memory history is copied through it.
+  // local backend), such as "gdrive:meowbert-data". Optional: with it, Memory history goes over rclone, which
+  // confirms uploads and compacts old pushes. Without it, history is written through the mount.
   rcloneRemote: z.string().trim().min(1).max(400).optional()
 });
 

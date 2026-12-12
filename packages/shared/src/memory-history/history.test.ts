@@ -190,13 +190,14 @@ describe("Memory history", () => {
     expect(await listHistorySteps(target.repo, { projectId: null, limit: 10 })).toEqual([]);
   });
 
-  it("copies mounted storage through its remote and never treats an rclone mount as a disk", async () => {
+  it("reaches history through the mount, its remote, or a disk, and never treats an rclone mount as a disk", async () => {
     const mounted = { id: "drive", type: "mounted" as const, mountPath: "/mnt/drive" };
-    expect(resolveHistoryRemote(mounted, "/mnt/drive/workspaces/w/root")).toBe("needs_remote");
+    expect(resolveHistoryRemote(mounted, "/mnt/drive/workspaces/w/root")).toMatchObject({ remoteUrl: "/mnt/drive/workspaces/w/root/.meowbert/memory-history" });
     expect(resolveHistoryRemote({ ...mounted, rcloneRemote: "gdrive:meowbert-data" }, "/mnt/drive/workspaces/w/root"))
       .toMatchObject({ remoteUrl: "rclone://gdrive:meowbert-data/workspaces/w/root/.meowbert/memory-history" });
     const local = { id: "local", type: "local" as const, workspacesRoot: "/srv/workspaces", environmentsRoot: "/srv/environments" };
     expect(resolveHistoryRemote(local, "/srv/workspaces/w/root")).toMatchObject({ remoteUrl: "rclone://:local:/srv/workspaces/w/root/.meowbert/memory-history" });
+    expect(resolveHistoryRemote(local, "/srv/workspaces/w/root", true)).toMatchObject({ remoteUrl: "/srv/workspaces/w/root/.meowbert/memory-history" });
 
     const mountInfo = path.join(root, "mountinfo");
     await fs.writeFile(mountInfo, "20 1 0:1 / / rw - ext4 /dev/sda rw\n36 20 0:44 / /srv rw - fuse.rclone gdrive:data rw\n");

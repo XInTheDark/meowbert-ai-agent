@@ -1,6 +1,6 @@
 import type { MemoryRecordsQuery } from "../memory-records-store.js";
 
-// Workspaces whose history still has to be copied to storage, so a restart loses no copy.
+// Workspaces with steps not yet pushed to storage, so a restart loses none.
 export interface PendingHistoryPush {
   workspaceId: string;
   requestedAt: string;
@@ -41,6 +41,11 @@ export async function deferHistoryPush(db: MemoryRecordsQuery, workspaceId: stri
     `UPDATE memory_history_pushes SET attempt_after = now() + interval '5 minutes', last_error = $2 WHERE workspace_id = $1`,
     [workspaceId, error.slice(0, 2_000)]
   );
+}
+
+export async function hasPendingHistoryPush(db: MemoryRecordsQuery, workspaceId: string): Promise<boolean> {
+  const result = await db("SELECT 1 FROM memory_history_pushes WHERE workspace_id = $1", [workspaceId]);
+  return result.rows.length > 0;
 }
 
 export async function dropHistoryPush(db: MemoryRecordsQuery, workspaceId: string): Promise<void> {

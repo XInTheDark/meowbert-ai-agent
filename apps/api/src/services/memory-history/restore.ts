@@ -14,8 +14,9 @@ import {
 } from "@meowbert/shared/memory-history";
 import { withMemoryWriteLock } from "@meowbert/shared/memory-write-lock";
 import { query, withTransaction } from "../../lib/db.js";
-import { memoryHistoryContext, memoryHistoryError, requireMemoryHistoryTarget } from "./context.js";
-import { announceMemoryHistory } from "./save.js";
+import { memoryHistoryContext, memoryHistoryError } from "./context.js";
+import { openMemoryHistory } from "./working-copy.js";
+import { announceMemoryHistory } from "./announce.js";
 
 // Restoring undoes one step and everything after it: the target is the step before it.
 export interface RestoreRequest {
@@ -54,7 +55,7 @@ async function countRunningTasks(workspaceId: string, projectId: string | null):
 }
 
 export async function previewMemoryRestore(workspaceId: string, request: RestoreRequest): Promise<MemoryRestorePlan> {
-  const target = await requireMemoryHistoryTarget(workspaceId);
+  const target = await openMemoryHistory(workspaceId);
   const { changes } = await withHistoryLock(target.dir, "repo", () => prepare(target, request));
   announceMemoryHistory(workspaceId);
   return { ...changes, runningTasks: await countRunningTasks(workspaceId, request.projectId) };
@@ -81,7 +82,7 @@ async function apply(prepared: PreparedRestore): Promise<void> {
 }
 
 export async function restoreMemory(workspaceId: string, request: RestoreRequest): Promise<MemoryRestorePlan> {
-  const target = await requireMemoryHistoryTarget(workspaceId);
+  const target = await openMemoryHistory(workspaceId);
   const changes = await withHistoryLock(target.dir, "repo", async () => {
     const prepared = await prepare(target, request);
     await apply(prepared);

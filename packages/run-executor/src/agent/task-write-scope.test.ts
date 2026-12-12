@@ -46,9 +46,6 @@ afterEach(() => {
   }
 });
 
-// Memory history sits inside the writable workspace, mounted read-only.
-const historyMount = (workspaceRoot: string) => ({ path: path.join(workspaceRoot, ".meowbert", "memory-history"), readOnly: true, optional: true });
-
 describe("task write scope", () => {
   it.each(["Meowbert", "root"])("keeps a device workspace named %s inside the chosen folder", async (name) => {
     const parent = createTempDir("meowbert-device-scope-");
@@ -93,18 +90,8 @@ describe("task write scope", () => {
     ]);
   });
 
-  it("leaves the Memory history folder out until it exists", async () => {
-    const { storageUnitRoot, envRoot, workspaceRoot } = createWorkspaceLayout("meowbert-write-scope-");
-    const input = { envRoot, workspaceRoot, taskScratchDir, taskHistoryDir, readOnly: false, skillsRootDir: null };
-    const base = [{ path: storageUnitRoot }, { path: taskScratchDir }, { path: taskHistoryDir, readOnly: true }];
-
-    expect(await buildTaskSandboxMounts(input)).toEqual(base);
-    expect(fs.existsSync(path.join(workspaceRoot, ".meowbert"))).toBe(false);
-  });
-
   it("keeps the full workspace storage unit writable for non-thread tasks", async () => {
     const { storageUnitRoot, envRoot, workspaceRoot } = createWorkspaceLayout("meowbert-write-scope-");
-    fs.mkdirSync(path.join(workspaceRoot, ".meowbert", "memory-history"), { recursive: true });
 
     const mounts = await buildTaskSandboxMounts({
       envRoot,
@@ -118,8 +105,7 @@ describe("task write scope", () => {
     expect(mounts).toEqual([
       { path: storageUnitRoot },
       { path: taskScratchDir },
-      { path: taskHistoryDir, readOnly: true },
-      historyMount(workspaceRoot)
+      { path: taskHistoryDir, readOnly: true }
     ]);
   });
 

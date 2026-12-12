@@ -7,7 +7,8 @@ import { storageBackendRegistry } from "./backend-registry.js";
 export interface AdminMemoryHistoryBackend {
   id: string;
   label: string;
-  ready: boolean;
+  // False where history works but nothing can compact it: a mount whose remote isn't named.
+  compacts: boolean;
   mountPath: string | null;
   rcloneRemote: string | null;
 }
@@ -19,15 +20,15 @@ export interface AdminMemoryHistory {
 
 const db: MemoryRecordsQuery = (sql, params) => query<Record<string, unknown>>(sql, params);
 
-// Local disks are reached through rclone's local backend; mounted storage, including a local
-// backend on an rclone mount, needs the remote behind it.
+// History is written through a mount as is. packvcs can only compact it over rclone, so that
+// needs the remote behind the mount; a local disk goes through rclone's local backend.
 async function describeBackend(backend: StorageBackendConfig): Promise<AdminMemoryHistoryBackend> {
-  const needsRemote = backend.type === "mounted" || await isOnRcloneMount(backendRoot(backend));
+  const onMount = backend.type === "mounted" || await isOnRcloneMount(backendRoot(backend));
   return {
     id: backend.id,
     label: getStorageBackendLabel(backend),
-    ready: !needsRemote || Boolean(backend.rcloneRemote),
-    mountPath: needsRemote ? backendRoot(backend) : null,
+    compacts: !onMount || Boolean(backend.rcloneRemote),
+    mountPath: onMount ? backendRoot(backend) : null,
     rcloneRemote: backend.rcloneRemote ?? null
   };
 }

@@ -4,7 +4,7 @@ import { useWorkspaceApp } from "../../../contexts/WorkspaceContext";
 interface MemoryHistoryBackend {
   id: string;
   label: string;
-  ready: boolean;
+  compacts: boolean;
   mountPath: string | null;
   rcloneRemote: string | null;
 }
@@ -46,8 +46,8 @@ function useMemoryHistorySettings() {
 }
 
 function backendDetail(backend: MemoryHistoryBackend): string {
-  if (backend.rcloneRemote) return `Copied to ${backend.rcloneRemote}`;
-  if (backend.mountPath) return `Mounted at ${backend.mountPath}. Add rcloneRemote to this backend in the config JSON.`;
+  if (backend.rcloneRemote) return `Saved to ${backend.rcloneRemote}`;
+  if (backend.mountPath) return `Saved through the mount at ${backend.mountPath}. To let old history be compacted, add rcloneRemote to this backend in the config JSON.`;
   return "Disk on this server";
 }
 
@@ -69,7 +69,7 @@ export function MemoryHistorySettings() {
             <strong>{backend.label}</strong>
             <p className="muted-text" style={{ margin: 0, overflowWrap: "anywhere" }}>{backendDetail(backend)}</p>
           </div>
-          <span className={`badge ${backend.ready ? "good" : "warning"}`}>{backend.ready ? "Ready" : "No history"}</span>
+          <span className={`badge ${backend.compacts ? "good" : "warning"}`}>{backend.compacts ? "Ready" : "Not compacted"}</span>
         </div>
       )) : null}
       {error ? <p className="error-text" role="alert">{error}</p> : null}

@@ -8,7 +8,8 @@ import {
   type MemoryHistoryUnavailable
 } from "@meowbert/shared/memory-history";
 import { query } from "../../lib/db.js";
-import { memoryHistoryContext, memoryHistoryError, requireMemoryHistoryTarget } from "./context.js";
+import { memoryHistoryContext, memoryHistoryError } from "./context.js";
+import { openMemoryHistory } from "./working-copy.js";
 import { saveMemoryHistoryQuietly } from "./save.js";
 
 const PAGE_SIZE = 50;
@@ -20,7 +21,7 @@ export async function getMemoryHistoryStatus(workspaceId: string): Promise<{ ava
 
 // Opening history saves anything changed since the last step first, such as edits made in Files.
 export async function listMemoryHistory(workspaceId: string, input: { projectId: string | null; before: string | null }): Promise<{ steps: MemoryHistoryStep[]; hasMore: boolean }> {
-  const target = await requireMemoryHistoryTarget(workspaceId);
+  const target = await openMemoryHistory(workspaceId);
   if (!input.before) await saveMemoryHistoryQuietly(workspaceId, { source: "outside", title: "Other changes" });
   if (input.before && !(await isHistoryStep(target.repo, input.before))) throw memoryHistoryError("That point in history no longer exists.", 404);
   const steps = await listHistorySteps(target.repo, { projectId: input.projectId, before: input.before, limit: PAGE_SIZE + 1 });
@@ -28,7 +29,7 @@ export async function listMemoryHistory(workspaceId: string, input: { projectId:
 }
 
 export async function getMemoryHistoryStep(workspaceId: string, stepId: string, projectId: string | null): Promise<MemoryHistoryStepDetail> {
-  const target = await requireMemoryHistoryTarget(workspaceId);
+  const target = await openMemoryHistory(workspaceId);
   const detail = await readHistoryStep(target.repo, stepId, projectId);
   if (!detail) throw memoryHistoryError("That point in history no longer exists.", 404);
   const [step] = await withUserNames([detail.step]);
