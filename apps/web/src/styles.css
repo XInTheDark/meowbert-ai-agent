@@ -2045,32 +2045,6 @@ a.landing-footer-link:hover {
   width: auto;
 }
 
-.task-column-resize-handle {
-  position: absolute;
-  top: -0.55rem;
-  right: -0.65rem;
-  width: 0.8rem;
-  height: calc(100% + 1.1rem);
-  border: none;
-  background: transparent;
-  cursor: col-resize;
-  padding: 0;
-  z-index: 4;
-}
-
-.task-column-resize-handle::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 0.25rem;
-  bottom: 0.25rem;
-  width: 1px;
-  transform: translateX(-50%);
-  background: var(--border);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
 .task-main-col {
   display: flex;
   flex-direction: column;
@@ -2768,11 +2742,6 @@ a.landing-footer-link:hover {
   display: grid;
   align-content: start;
   gap: 0.6rem;
-}
-
-.events-pane-toolbar {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .events-copy-btn {
@@ -5378,19 +5347,6 @@ a.managed-task-card:hover {
 
 /* Keep chat/mobile overrides at the end so they win over base chat rules */
 @media (max-width: 1120px) {
-  .workflow-panel-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .workflow-panel-header-meta {
-    justify-content: flex-start;
-  }
-
-  .workflow-metric {
-    white-space: normal;
-  }
-
   .compaction-card {
     align-items: stretch;
     flex-wrap: wrap;

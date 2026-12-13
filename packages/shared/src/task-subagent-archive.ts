@@ -29,10 +29,31 @@ export async function stubTaskSubagentArchive(client: TaskHistoryArchiveQueryabl
 
 export async function restoreTaskSubagentArchive(client: TaskHistoryArchiveQueryable, archive?: TaskSubagentArchive): Promise<void> {
   if (!archive) return;
-  for (const session of archive.sessions) await client.query(
-    "UPDATE task_subagent_sessions SET runtime_json = $2::jsonb WHERE task_id = $1", [session.task_id, JSON.stringify(session.runtime_json)]);
-  for (const message of archive.mail) await client.query(
-    "UPDATE task_subagent_mail SET body = $2 WHERE id = $1", [message.id, message.body]);
-  for (const wait of archive.waits) await client.query(
-    "UPDATE task_subagent_waits SET resume_job_json = $2::jsonb WHERE task_id = $1", [wait.task_id, JSON.stringify(wait.resume_job_json)]);
+  if (archive.sessions.length > 0) {
+    await client.query(
+      `UPDATE task_subagent_sessions AS target
+          SET runtime_json = src.runtime_json::jsonb
+         FROM unnest($1::uuid[], $2::text[]) AS src(task_id, runtime_json)
+        WHERE target.task_id = src.task_id`,
+      [archive.sessions.map((s) => s.task_id), archive.sessions.map((s) => JSON.stringify(s.runtime_json))]
+    );
+  }
+  if (archive.mail.length > 0) {
+    await client.query(
+      `UPDATE task_subagent_mail AS target
+          SET body = src.body
+         FROM unnest($1::uuid[], $2::text[]) AS src(id, body)
+        WHERE target.id = src.id`,
+      [archive.mail.map((m) => m.id), archive.mail.map((m) => m.body)]
+    );
+  }
+  if (archive.waits.length > 0) {
+    await client.query(
+      `UPDATE task_subagent_waits AS target
+          SET resume_job_json = src.resume_job_json::jsonb
+         FROM unnest($1::uuid[], $2::text[]) AS src(task_id, resume_job_json)
+        WHERE target.task_id = src.task_id`,
+      [archive.waits.map((w) => w.task_id), archive.waits.map((w) => JSON.stringify(w.resume_job_json))]
+    );
+  }
 }

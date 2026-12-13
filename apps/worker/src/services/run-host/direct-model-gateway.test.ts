@@ -131,4 +131,23 @@ describe("createDirectModelGateway", () => {
 
     await expect(gatewayFor({ billing }).isQuotaExceeded()).resolves.toBe(false);
   });
+
+  it("caches quota headroom across steps and re-queries once local headroom is spent", async () => {
+    vi.mocked(getUserMonthlySubscriptionQuotaStatus)
+      .mockResolvedValueOnce({ used: 90, limit: 100, exceeded: false } as never)
+      .mockResolvedValueOnce({ used: 105, limit: 100, exceeded: true } as never);
+    vi.mocked(platformUsageRecorder.computeCost).mockResolvedValueOnce({ weightedTokens: 15 } as never);
+    respondWith({ usage: { input_tokens: 10, output_tokens: 5 } });
+
+    const gateway = gatewayFor({ billing });
+
+    await expect(gateway.isQuotaExceeded()).resolves.toBe(false);
+    await expect(gateway.isQuotaExceeded()).resolves.toBe(false);
+    expect(getUserMonthlySubscriptionQuotaStatus).toHaveBeenCalledTimes(1);
+
+    await gateway.create({ purpose: "turn", body: {}, timeoutMs: 1000 });
+
+    await expect(gateway.isQuotaExceeded()).resolves.toBe(true);
+    expect(getUserMonthlySubscriptionQuotaStatus).toHaveBeenCalledTimes(2);
+  });
 });

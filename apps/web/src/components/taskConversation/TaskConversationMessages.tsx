@@ -1,9 +1,8 @@
-import { memo, type ReactNode, type RefObject } from "react";
-import "katex/dist/katex.min.css";
+import { memo, useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import { buildDefaultTaskAssistantMessageDisplayPreferences, normalizeTaskAssistantMessageDisplayPreferences } from "../../task/taskPagePreferences";
 import type { LiveToolCall, TaskAssistantMessageDisplayPreferences, TaskConversationSearchMatch, TaskMessage, TaskThreadSummary } from "../../lib/types";
 import { ConversationSearchMatchMarker } from "./ConversationSearchMatchMarker";
-import { HistoricalConversationItems } from "./HistoricalConversationItems";
+import { MemoizedHistoricalConversationItems } from "./HistoricalConversationItems";
 import type { ConversationMessageAccessory } from "./conversationMessageAccessories";
 import { LiveToolCallsBubble } from "./LiveToolCallsBubble";
 import { MarkdownInlineFileContext } from "./MarkdownInlineFileContext";
@@ -57,39 +56,65 @@ export interface TaskConversationMessagesProps {
 }
 
 
+const EMPTY_LIVE_TOOL_CALLS: LiveToolCall[] = [];
+const EMPTY_HYDRATED_MESSAGE_IDS = new Set<string>();
+const EMPTY_STRING_ARRAY: string[] = [];
+const DEFAULT_ASSISTANT_MESSAGE_DISPLAY_PREFERENCES = buildDefaultTaskAssistantMessageDisplayPreferences();
+
 function TaskConversationMessagesComponent(props: TaskConversationMessagesProps) {
   const {
     messages,
-    liveToolCalls = [],
-    hydratedMessageIds = new Set<string>(),
-    interruptingLiveToolCallIds = [],
+    liveToolCalls = EMPTY_LIVE_TOOL_CALLS,
+    hydratedMessageIds = EMPTY_HYDRATED_MESSAGE_IDS,
+    interruptingLiveToolCallIds = EMPTY_STRING_ARRAY,
     renderToolInspector = true
   } = props;
-  const defaultAssistantMessageDisplayPreferences = buildDefaultTaskAssistantMessageDisplayPreferences();
-  const resolvedAssistantMessageDisplayPreferences = normalizeTaskAssistantMessageDisplayPreferences(
-    props.assistantMessageDisplayPreferences
+  const resolvedAssistantMessageDisplayPreferences = useMemo(
+    () => normalizeTaskAssistantMessageDisplayPreferences(props.assistantMessageDisplayPreferences),
+    [props.assistantMessageDisplayPreferences]
   );
   const historicalToolGroupDescriptorsByStartIndex = useStableHistoricalToolGroupDescriptors(messages);
   const {
     resolvedInspectorSelection, toolDisclosureState, setSelectedInspector, handleToolDisclosureChange,
     handleToolGroupInspectorRequested, handleLiveToolInspectorRequested
   } = useConversationActivityInspector({ ...props, liveToolCalls });
+  const handleCloseInspector = useCallback(() => setSelectedInspector(null), [setSelectedInspector]);
   const historicalSelection = resolvedInspectorSelection?.kind === "historical" ? resolvedInspectorSelection : null;
 
   return (
     <MarkdownInlineFileContext.Provider value={props.buildInlineArtifactUrl ?? null}>
-      <HistoricalConversationItems
-        {...props}
+      <MemoizedHistoricalConversationItems
+        messages={messages}
+        taskId={props.taskId}
         showMessageActions={props.showMessageActions ?? false}
+        showMessageAuthors={props.showMessageAuthors}
+        onConversationChanged={props.onConversationChanged}
+        onEditRequested={props.onEditRequested}
+        renderBranchSwitcher={props.renderBranchSwitcher}
+        threadCountsByParentMessageId={props.threadCountsByParentMessageId}
+        threadSummariesByParentMessageId={props.threadSummariesByParentMessageId}
+        onThreadComposerRequested={props.onThreadComposerRequested}
+        onAssistantSelectionChange={props.onAssistantSelectionChange}
+        onQuoteSelection={props.onQuoteSelection}
+        onAskSelectionInThread={props.onAskSelectionInThread}
+        onOpenSelectionThreads={props.onOpenSelectionThreads}
+        onSubmitSelectionThread={props.onSubmitSelectionThread}
+        onThreadListRequested={props.onThreadListRequested}
         enableThreadSelectionPopup={props.enableThreadSelectionPopup ?? true}
         hydratedMessageIds={hydratedMessageIds}
         onToolGroupExpandRequested={props.onToolGroupExpandRequested}
         onToolGroupInspectorRequested={handleToolGroupInspectorRequested}
         selectedToolGroupKey={historicalSelection?.view !== "notices" ? historicalSelection?.groupKey : null}
         selectedNoticeGroupKey={historicalSelection?.view === "notices" ? historicalSelection.groupKey : null}
-        defaultAssistantMessageDisplayPreferences={defaultAssistantMessageDisplayPreferences}
+        defaultAssistantMessageDisplayPreferences={DEFAULT_ASSISTANT_MESSAGE_DISPLAY_PREFERENCES}
         resolvedAssistantMessageDisplayPreferences={resolvedAssistantMessageDisplayPreferences}
         historicalToolGroupDescriptorsByStartIndex={historicalToolGroupDescriptorsByStartIndex}
+        buildInlineArtifactUrl={props.buildInlineArtifactUrl}
+        searchSelectedMessageId={props.searchSelectedMessageId}
+        searchForceExpandedMessageIds={props.searchForceExpandedMessageIds}
+        isTaskRunning={props.isTaskRunning}
+        foldFinishedTurns={props.foldFinishedTurns}
+        messageAccessories={props.messageAccessories}
       />
       {props.conversationContainerRef ? (
         <ConversationSearchMatchMarker
@@ -111,7 +136,7 @@ function TaskConversationMessagesComponent(props: TaskConversationMessagesProps)
           hydratedMessageIds={hydratedMessageIds}
           toolDisclosureState={toolDisclosureState}
           interruptingLiveToolCallIds={interruptingLiveToolCallIds}
-          onClose={() => setSelectedInspector(null)}
+          onClose={handleCloseInspector}
           onToolDisclosureChange={handleToolDisclosureChange}
           onInterruptLiveToolCall={props.onInterruptLiveToolCall}
           onExpandRequested={props.onToolGroupExpandRequested}

@@ -3,10 +3,6 @@ import type { TaskMessage } from "../lib/types";
 
 export type TaskInlineArtifact = InlineArtifact;
 
-export function parseTaskInlineArtifactOutput(output: unknown): TaskInlineArtifact | null {
-  return parseInlineArtifact(output);
-}
-
 export function getTaskInlineArtifact(message: TaskMessage): TaskInlineArtifact | null {
   const directArtifact = parseInlineArtifact(message.content_json.inline_artifact);
   if (directArtifact) {

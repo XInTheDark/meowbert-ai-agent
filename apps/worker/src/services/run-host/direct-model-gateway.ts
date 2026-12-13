@@ -219,8 +219,19 @@ async function settleUsage(
   }
 }
 
+const QUOTA_RECHECK_TTL_MS = 30_000;
+
+interface CachedQuotaHeadroom {
+  userId: string;
+  checkedAtMs: number;
+  // null means no active monthly cap (unlimited / no plan).
+  remainingTokens: number | null;
+}
+
 // Model calls straight to the run's provider, from inside the control plane.
 export function createDirectModelGateway(options: DirectModelGatewayOptions): ModelGateway {
+  let quotaHeadroom: CachedQuotaHeadroom | null = null;
+
   return {
     async create(request) {
       const run = options.requireRun();
@@ -237,13 +248,39 @@ export function createDirectModelGateway(options: DirectModelGatewayOptions): Mo
         attempt,
         call: () => streamProviderResponse({ provider, model, body, request, onNetworkRequest: options.onNetworkRequest, attempt })
       });
-      return { response, weightedTokens: await settleUsage(run, request.purpose, model, response, options.reportTurnUsageError) };
+      const weightedTokens = await settleUsage(run, request.purpose, model, response, options.reportTurnUsageError);
+      if (weightedTokens !== null && quotaHeadroom && quotaHeadroom.remainingTokens !== null) {
+        quotaHeadroom.remainingTokens -= weightedTokens;
+      }
+      return { response, weightedTokens };
     },
     async isQuotaExceeded() {
       const run = options.requireRun();
       if (!run.billing || run.quotaExempt) return false;
+      const now = Date.now();
+      if (
+        quotaHeadroom
+        && quotaHeadroom.userId === run.billing.userId
+        && now - quotaHeadroom.checkedAtMs < QUOTA_RECHECK_TTL_MS
+        && (quotaHeadroom.remainingTokens === null || quotaHeadroom.remainingTokens > 0)
+      ) {
+        return false;
+      }
       const quota = await getUserMonthlySubscriptionQuotaStatus(run.billing.userId);
-      return quota?.exceeded === true;
+      if (!quota) {
+        quotaHeadroom = { userId: run.billing.userId, checkedAtMs: now, remainingTokens: null };
+        return false;
+      }
+      if (quota.exceeded) {
+        quotaHeadroom = null;
+        return true;
+      }
+      quotaHeadroom = {
+        userId: run.billing.userId,
+        checkedAtMs: now,
+        remainingTokens: Math.max(0, quota.limit - quota.used)
+      };
+      return false;
     }
   };
 }

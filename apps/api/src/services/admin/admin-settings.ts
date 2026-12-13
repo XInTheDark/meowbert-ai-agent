@@ -9,9 +9,6 @@ import {
   normalizePlatformSpecializedModels,
   normalizeModelSliderAgentIds,
   normalizeTaskSchedulerSettings,
-  findPlatformModelRouterById,
-  resolvePlatformModelRouterDefaultRuntimeModel,
-  resolveContextWindowForModel,
   normalizeUsageRateMultiplier,
   normalizeCachebeatSettings,
   resolveInternalModel,
@@ -25,6 +22,30 @@ import { query } from "../../lib/db.js";
 import { config } from "../../lib/config.js";
 
 const REGISTRATION_GUARD_LOCK = 819205017;
+const ADMIN_SETTINGS_CACHE_TTL_MS = 5_000;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAtMs: number;
+}
+
+let adminSettingsCache: CacheEntry<AdminSettings> | null = null;
+let debugModeCache: CacheEntry<boolean> | null = null;
+let inFlightAdminSettings: Promise<AdminSettings> | null = null;
+let inFlightDebugMode: Promise<boolean> | null = null;
+
+function setAdminSettingsCache(settings: AdminSettings): void {
+  const expiresAtMs = Date.now() + ADMIN_SETTINGS_CACHE_TTL_MS;
+  adminSettingsCache = { value: settings, expiresAtMs };
+  debugModeCache = { value: settings.debugMode, expiresAtMs };
+}
+
+export function invalidateAdminSettingsCache(): void {
+  adminSettingsCache = null;
+  debugModeCache = null;
+  inFlightAdminSettings = null;
+  inFlightDebugMode = null;
+}
 
 class InvalidAdminSettingsError extends Error {
   readonly statusCode = 400;
@@ -141,7 +162,7 @@ export async function acquireRegistrationGuardLock(client: PoolClient): Promise<
   await client.query("SELECT pg_advisory_xact_lock($1)", [REGISTRATION_GUARD_LOCK]);
 }
 
-export async function getAdminSettings(client?: PoolClient): Promise<AdminSettings> {
+async function fetchAdminSettingsRow(client?: PoolClient): Promise<AdminSettings> {
   const result = await runQuery<AdminSettingsRow>(
     `SELECT
        allow_user_signup,
@@ -171,11 +192,59 @@ export async function getAdminSettings(client?: PoolClient): Promise<AdminSettin
   return mapAdminSettings(result.rows[0]);
 }
 
-// Task routes check this on every page and stream they serve; the full settings carry every model,
-// router and preset definition, so read the one flag alone.
+export async function getAdminSettings(client?: PoolClient): Promise<AdminSettings> {
+  if (client) {
+    return fetchAdminSettingsRow(client);
+  }
+  const now = Date.now();
+  if (adminSettingsCache && adminSettingsCache.expiresAtMs > now) {
+    return adminSettingsCache.value;
+  }
+  if (!inFlightAdminSettings) {
+    const pending = fetchAdminSettingsRow()
+      .then((settings) => {
+        if (inFlightAdminSettings === pending) {
+          setAdminSettingsCache(settings);
+        }
+        return settings;
+      })
+      .finally(() => {
+        if (inFlightAdminSettings === pending) {
+          inFlightAdminSettings = null;
+        }
+      });
+    inFlightAdminSettings = pending;
+  }
+  return inFlightAdminSettings;
+}
+
+// Task routes check this on every page and stream they serve; serve from the short-TTL cache when
+// warm, and otherwise read only the single boolean column.
 export async function getDebugMode(): Promise<boolean> {
-  const result = await query<{ debug_mode: boolean }>("SELECT debug_mode FROM platform_settings WHERE id = 1");
-  return result.rows[0]?.debug_mode ?? false;
+  const now = Date.now();
+  if (debugModeCache && debugModeCache.expiresAtMs > now) {
+    return debugModeCache.value;
+  }
+  if (adminSettingsCache && adminSettingsCache.expiresAtMs > now) {
+    return adminSettingsCache.value.debugMode;
+  }
+  if (!inFlightDebugMode) {
+    const pending = query<{ debug_mode: boolean }>("SELECT debug_mode FROM platform_settings WHERE id = 1")
+      .then((result) => {
+        const value = result.rows[0]?.debug_mode ?? false;
+        if (inFlightDebugMode === pending) {
+          debugModeCache = { value, expiresAtMs: Date.now() + ADMIN_SETTINGS_CACHE_TTL_MS };
+        }
+        return value;
+      })
+      .finally(() => {
+        if (inFlightDebugMode === pending) {
+          inFlightDebugMode = null;
+        }
+      });
+    inFlightDebugMode = pending;
+  }
+  return inFlightDebugMode;
 }
 
 export async function getInternalModel(): Promise<string> {
@@ -375,14 +444,11 @@ async function insertPlatformSettingsRow(params: unknown[]): Promise<AdminSettin
 export async function updateAdminSettings(input: AdminSettings): Promise<AdminSettings> {
   const params = buildAdminSettingsParams(input);
   const updated = await updatePlatformSettingsRow(params);
-  return mapAdminSettings(updated ?? await insertPlatformSettingsRow(params));
-}
-
-export async function resolveContextWindowTokensForModel(model: string, client?: PoolClient): Promise<number> {
-  const settings = await getAdminSettings(client);
-  const router = findPlatformModelRouterById(settings.modelRouters, model);
-  const resolvedModel = router ? resolvePlatformModelRouterDefaultRuntimeModel(router) : model;
-  return resolveContextWindowForModel(resolvedModel, settings.modelMetadata);
+  const saved = mapAdminSettings(updated ?? await insertPlatformSettingsRow(params));
+  inFlightAdminSettings = null;
+  inFlightDebugMode = null;
+  setAdminSettingsCache(saved);
+  return saved;
 }
 
 export async function isSuperAdmin(userId: string): Promise<boolean> {

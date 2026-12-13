@@ -19,6 +19,7 @@
       "node"
     ],
     "baseUrl": "./src",
+    "tsBuildInfoFile": "./tsconfig.app.tsbuildinfo",
     "noEmit": true
   },
   "include": [

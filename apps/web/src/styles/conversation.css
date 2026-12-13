@@ -547,300 +547,6 @@
   color: var(--text);
 }
 
-.workflow-panel {
-  display: grid;
-  gap: 0;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: var(--radius-xl);
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface) 90%, var(--brand) 4%) 0%,
-      color-mix(in srgb, var(--surface) 96%, transparent) 100%
-    );
-}
-
-.workflow-panel-header {
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 0.8rem 0.95rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.workflow-panel-title-block {
-  min-width: 0;
-  display: grid;
-  gap: 0.16rem;
-}
-
-.workflow-panel-title-block h3 {
-  margin: 0;
-  font-size: var(--fs-lg);
-  line-height: 1.2;
-  letter-spacing: 0;
-  color: var(--text);
-}
-
-.workflow-section-label {
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.workflow-panel-title-block .workflow-section-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workflow-panel-header-meta {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-
-.workflow-metric {
-  min-height: var(--control-md);
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.36rem;
-  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: var(--radius-pill);
-  padding: 0.28rem 0.58rem;
-  background: color-mix(in srgb, var(--surface) 74%, transparent);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.workflow-metric strong {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.workflow-metric-good {
-  border-color: color-mix(in srgb, var(--success) 38%, var(--border));
-  color: color-mix(in srgb, var(--success) 78%, var(--text-muted));
-}
-
-.workflow-metric-good strong {
-  color: color-mix(in srgb, var(--success) 82%, var(--text));
-}
-
-.workflow-metric-warning {
-  border-color: color-mix(in srgb, var(--warning) 36%, var(--border));
-  color: color-mix(in srgb, var(--warning) 82%, var(--text-muted));
-}
-
-.workflow-metric-warning strong {
-  color: color-mix(in srgb, var(--warning) 86%, var(--text));
-}
-
-.workflow-metric-danger {
-  border-color: color-mix(in srgb, var(--danger) 36%, var(--border));
-  color: color-mix(in srgb, var(--danger) 82%, var(--text-muted));
-}
-
-.workflow-metric-danger strong {
-  color: color-mix(in srgb, var(--danger) 86%, var(--text));
-}
-
-.workflow-panel-chevron {
-  width: var(--control-md);
-  height: var(--control-md);
-  flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: var(--radius-pill);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-}
-
-.workflow-panel-body {
-  display: grid;
-  gap: 0.95rem;
-  min-height: 0;
-  padding: 0 0.95rem 0.95rem;
-  border-top: 1px solid color-mix(in srgb, var(--border) 64%, transparent);
-}
-
-.workflow-long-horizon-body {
-  display: grid;
-  gap: 0.95rem;
-  min-height: 0;
-  padding-top: 0.9rem;
-}
-
-.workflow-preview-grid {
-  display: grid;
-  gap: 0.85rem;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-
-.workflow-preview-card,
-.workflow-review-card {
-  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  border-radius: var(--radius-lg);
-  padding: 0.9rem;
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-}
-
-.workflow-preview-card {
-  display: grid;
-  gap: 0.65rem;
-}
-
-.workflow-preview-text,
-.workflow-review-text {
-  white-space: pre-wrap;
-  word-break: break-word;
-  line-height: 1.5;
-}
-
-.workflow-preview-text {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-}
-
-.workflow-preview-footer,
-.workflow-review-card-meta,
-.workflow-review-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.workflow-inline-action {
-  padding: 0.3rem 0.65rem;
-  font-size: var(--fs-sm);
-}
-
-.workflow-review-section {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.workflow-review-list {
-  display: grid;
-  gap: 0.7rem;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  align-items: stretch;
-}
-
-.workflow-review-text {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-}
-
-.workflow-review-card-button {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  min-height: 100%;
-  text-align: left;
-  cursor: pointer;
-  display: grid;
-  align-content: start;
-  gap: 0.65rem;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.workflow-review-card-button:hover {
-  border-color: color-mix(in srgb, var(--brand) 30%, var(--border));
-  background: var(--surface-muted);
-}
-
-.workflow-review-summary-chips {
-  display: flex;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-}
-
-.workflow-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.58);
-}
-
-.workflow-modal {
-  width: min(760px, 100%);
-  max-height: min(82vh, 920px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-}
-
-.workflow-modal.wide {
-  width: min(1100px, 100%);
-}
-
-.workflow-modal-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.2rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.workflow-modal-header h2 {
-  margin: 0;
-  font-size: var(--fs-lg);
-}
-
-.workflow-modal-header p {
-  margin: 0.25rem 0 0;
-  color: var(--text-muted);
-  font-size: var(--fs-base);
-}
-
-.workflow-modal-body {
-  min-height: 0;
-  overflow: auto;
-  padding: 1rem 1.2rem 1.2rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.workflow-modal-preformatted {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: inherit;
-  line-height: 1.55;
-}
-
 .source-file-picker-search .chat-tools-search-input {
   font-size: var(--fs-sm);
 }
@@ -1149,35 +855,6 @@
   padding-right: 0.2rem;
 }
 
-.message-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 0.66rem;
-  background: var(--surface-muted);
-  display: grid;
-  gap: 0.45rem;
-}
-
-.message-card header {
-  display: flex;
-  justify-content: space-between;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-}
-
-.message-card.user {
-  border-color: color-mix(in srgb, var(--brand) 36%, var(--border));
-}
-
-.message-card.assistant {
-  border-color: color-mix(in srgb, var(--success) 34%, var(--border));
-}
-
-.message-card.tool {
-  border-color: color-mix(in srgb, var(--warning) 34%, var(--border));
-}
-
-.message-card pre,
 .event-row pre {
   margin: 0;
   border: 1px solid var(--border);
@@ -1338,8 +1015,7 @@
 
 .chat-task-topbar .icon-btn-subtle,
 .task-topbar-mobile-nav-btn,
-.task-topbar-icon-btn,
-.task-topbar-toggle-btn {
+.task-topbar-icon-btn {
   width: var(--control-sm);
   height: var(--control-sm);
   padding: 0;
@@ -1361,16 +1037,14 @@
 
 .chat-task-topbar .icon-btn-subtle svg,
 .task-topbar-mobile-nav-btn svg,
-.task-topbar-icon-btn svg,
-.task-topbar-toggle-btn svg {
+.task-topbar-icon-btn svg {
   width: 0.92rem;
   height: 0.92rem;
 }
 
 .chat-task-topbar .icon-btn-subtle:hover:not(:disabled),
 .task-topbar-mobile-nav-btn:hover:not(:disabled),
-.task-topbar-icon-btn:hover:not(:disabled),
-.task-topbar-toggle-btn:hover:not(:disabled) {
+.task-topbar-icon-btn:hover:not(:disabled) {
   transform: none;
   border-color: color-mix(in srgb, var(--border) 70%, var(--brand) 30%);
   background: var(--hover-bg);
@@ -1389,15 +1063,13 @@
 
 .chat-task-topbar .icon-btn-subtle:focus-visible,
 .task-topbar-mobile-nav-btn:focus-visible,
-.task-topbar-icon-btn:focus-visible,
-.task-topbar-toggle-btn:focus-visible {
+.task-topbar-icon-btn:focus-visible {
   outline: none;
   border-color: color-mix(in srgb, var(--border) 68%, var(--brand) 32%);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 10%, transparent);
 }
 
-.chat-task-topbar .icon-btn-subtle.active,
-.task-topbar-toggle-btn.active {
+.chat-task-topbar .icon-btn-subtle.active {
   border-color: color-mix(in srgb, var(--border) 64%, var(--brand) 36%);
   background: color-mix(in srgb, var(--surface-soft) 78%, var(--brand) 22%);
   color: var(--text);
@@ -1446,15 +1118,6 @@
   min-width: 0;
 }
 
-.task-topbar-workflow-slot .workflow-panel {
-  margin: 0;
-}
-
-.task-topbar-toggle-btn-tab {
-  flex: 0 0 auto;
-  margin-left: auto;
-  background: color-mix(in srgb, var(--surface-muted) 52%, transparent);
-}
 .chat-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1466,24 +1129,6 @@
   margin: 0 auto;
   position: relative;
   background: transparent;
-}
-
-.task-detail-chat-layout.has-workflow-panel {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-}
-
-.task-detail-chat-layout.has-workflow-panel .workflow-panel {
-  min-height: 0;
-  margin-top: 0.45rem;
-  max-height: min(42vh, 440px);
-  justify-self: center;
-  width: 100%;
-  max-width: min(100%, var(--task-detail-main-content-width));
-}
-
-.task-detail-chat-layout.has-workflow-panel .workflow-panel-body {
-  overflow-y: auto;
-  padding-right: 0.1rem;
 }
 
 .chat-feed {

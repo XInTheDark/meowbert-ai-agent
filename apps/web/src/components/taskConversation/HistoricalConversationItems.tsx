@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
 import { MessageActions } from "./MessageActions";
 import { buildTaskMessageExpansionKey } from "../../task/taskMessageExpansionPreferences";
 import type {
@@ -530,15 +530,16 @@ function renderEntryItem(
   );
 }
 
-export function HistoricalConversationItems(props: HistoricalConversationItemsProps): JSX.Element[] {
-  const entries = insertMessageAccessories(buildConversationDisplayEntries(props.messages), props.messageAccessories);
-  const footerPlan = buildConversationTurnFooterPlan(props.messages, entries);
-  const items = buildConversationRenderItems(entries, {
-    foldFinishedTurns: props.foldFinishedTurns ?? false,
-    isTaskRunning: props.isTaskRunning ?? false
-  });
-  const searchMessageIds = new Set([...(props.searchForceExpandedMessageIds ?? []),
-    ...(props.searchSelectedMessageId ? [props.searchSelectedMessageId] : [])]);
+function buildHistoricalConversationElements(
+  props: HistoricalConversationItemsProps,
+  computed: {
+    entries: ConversationDisplayEntry[];
+    footerPlan: ReturnType<typeof buildConversationTurnFooterPlan>;
+    items: ReturnType<typeof buildConversationRenderItems>;
+    searchMessageIds: Set<string>;
+  }
+): JSX.Element[] {
+  const { entries, footerPlan, items, searchMessageIds } = computed;
   const rendered: JSX.Element[] = [];
   let spanIndex = 0;
   const pushFallbackFooter = (index: number): void => {
@@ -561,3 +562,41 @@ export function HistoricalConversationItems(props: HistoricalConversationItemsPr
   pushFallbackFooter(spanIndex);
   return rendered;
 }
+
+export function HistoricalConversationItems(props: HistoricalConversationItemsProps): JSX.Element[] {
+  const entries = insertMessageAccessories(buildConversationDisplayEntries(props.messages), props.messageAccessories);
+  const footerPlan = buildConversationTurnFooterPlan(props.messages, entries);
+  const items = buildConversationRenderItems(entries, {
+    foldFinishedTurns: props.foldFinishedTurns ?? false,
+    isTaskRunning: props.isTaskRunning ?? false
+  });
+  const searchMessageIds = new Set([...(props.searchForceExpandedMessageIds ?? []),
+    ...(props.searchSelectedMessageId ? [props.searchSelectedMessageId] : [])]);
+  return buildHistoricalConversationElements(props, { entries, footerPlan, items, searchMessageIds });
+}
+
+function MemoizedHistoricalConversationItemsComponent(props: HistoricalConversationItemsProps): JSX.Element {
+  const entries = useMemo(
+    () => insertMessageAccessories(buildConversationDisplayEntries(props.messages), props.messageAccessories),
+    [props.messages, props.messageAccessories]
+  );
+  const footerPlan = useMemo(
+    () => buildConversationTurnFooterPlan(props.messages, entries),
+    [props.messages, entries]
+  );
+  const items = useMemo(
+    () => buildConversationRenderItems(entries, {
+      foldFinishedTurns: props.foldFinishedTurns ?? false,
+      isTaskRunning: props.isTaskRunning ?? false
+    }),
+    [entries, props.foldFinishedTurns, props.isTaskRunning]
+  );
+  const searchMessageIds = useMemo(
+    () => new Set([...(props.searchForceExpandedMessageIds ?? []),
+      ...(props.searchSelectedMessageId ? [props.searchSelectedMessageId] : [])]),
+    [props.searchForceExpandedMessageIds, props.searchSelectedMessageId]
+  );
+  return <>{buildHistoricalConversationElements(props, { entries, footerPlan, items, searchMessageIds })}</>;
+}
+
+export const MemoizedHistoricalConversationItems = memo(MemoizedHistoricalConversationItemsComponent);

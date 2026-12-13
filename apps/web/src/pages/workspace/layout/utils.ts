@@ -1,6 +1,4 @@
 export const LAST_WORKSPACE_KEY = "meowbert_last_workspace";
-export const WORKSPACE_NOTIFICATION_POLL_MS = 10_000;
-
 export function loadLastWorkspaceId(): string | null {
   try {
     const value = localStorage.getItem(LAST_WORKSPACE_KEY);
@@ -24,11 +22,6 @@ export function clearLastWorkspaceId(): void {
   } catch {
     // Nothing to clear when storage is unavailable.
   }
-}
-
-export function extractTaskIdFromPath(pathname: string): string | null {
-  const match = pathname.match(/\/tasks\/([0-9a-fA-F-]{36})(?:$|[/?#])/);
-  return match?.[1] ?? null;
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {

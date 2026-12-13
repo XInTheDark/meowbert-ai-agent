@@ -1,11 +1,5 @@
-import {
-  toSafeInteger,
-  type ModelUsageCounts,
-  type PlatformUsageBilling,
-  type PlatformUsageCost
-} from "@meowbert/shared";
+import { toSafeInteger } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
-import { platformUsageRecorder } from "./platform-usage.js";
 
 interface UsageLimit {
   weightedTokens: number;
@@ -34,13 +28,6 @@ function normalizeUsageLimits(value: unknown): UsageLimit[] {
   }
 
   return Array.from(byDuration.entries()).map(([durationDays, weightedTokens]) => ({ durationDays, weightedTokens }));
-}
-
-export async function computeEstimatedCostUsageForModel(
-  input: ModelUsageCounts & { model: string }
-): Promise<PlatformUsageCost> {
-  const { model, ...counts } = input;
-  return platformUsageRecorder.computeCost(model, counts);
 }
 
 // A plan's monthly quota counts as a 30-day limit when the plan sets no limits of its own, so a
@@ -119,10 +106,3 @@ export async function getUserUsageHeadroom(userId: string): Promise<number | nul
   return Math.min(...usageLimits.map((usageLimit, index) => usageLimit.weightedTokens - rollingUsed[index]));
 }
 
-export async function recordPlatformTokenUsageEvent(
-  billing: PlatformUsageBilling,
-  counts: ModelUsageCounts,
-  cost: PlatformUsageCost
-): Promise<void> {
-  await platformUsageRecorder.recordEvent(billing, counts, cost);
-}

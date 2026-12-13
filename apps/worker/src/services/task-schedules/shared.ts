@@ -11,7 +11,7 @@ import {
   type TaskSource
 } from "@meowbert/shared";
 import { config } from "../../lib/config.js";
-import { query, withTransaction } from "../../lib/db.js";
+import { query } from "../../lib/db.js";
 import { taskQueue } from "../../lib/queue.js";
 import { insertTaskRunDispatchWithClient } from "../tasks/task-run-dispatch.js";
 
@@ -336,10 +336,6 @@ export function recurringRunMode(mode: "scheduled" | "infinite"): "scheduled_aut
   return mode === "scheduled" ? "scheduled_auto" : "infinite_auto";
 }
 
-export function computeRunDeadlineAtIso(seconds: number, fromDate: Date = new Date()): string {
-  return new Date(fromDate.getTime() + seconds * 1000).toISOString();
-}
-
 export async function queuePreparedRun(prepared: PreparedRun): Promise<void> {
   if (prepared.schedulerManaged) {
     return;
@@ -442,20 +438,6 @@ export async function prepareRunWithClient(
     payload,
     schedulerManaged
   };
-}
-
-export async function prepareRunInTransaction(input: {
-  taskId: string;
-  workspaceId: string;
-  environmentId: string;
-  source: TaskSource;
-  mode: "scheduled_auto" | "infinite_auto";
-  toolOptionsOverride?: TaskRunToolOptions;
-  priorityActorUserId?: string | null;
-  dispatchCategory?: TaskRunDispatchCategory;
-  eligibleAt?: string | Date | null;
-}): Promise<PreparedRun> {
-  return withTransaction((client) => prepareRunWithClient(client, input));
 }
 
 export function buildToolOptionsFromCurrent(input: CreateRecurringTaskInput): TaskRunToolOptions {

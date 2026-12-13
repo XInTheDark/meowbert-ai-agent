@@ -4,7 +4,7 @@ import type { ResponseInputItem } from "openai/resources/responses/responses";
 import type { ContextHistoryWindow, ContextWindowRef, StoredContextHistoryItem } from "@meowbert/run-executor/agent/ports/run-control";
 import type { ContextNoteRow } from "@meowbert/run-executor/context-management-v2/types";
 import { boundNoteSearchResults, type NoteSearchFileResult } from "@meowbert/run-executor/context-management-v2/window";
-import { accessibleNodesCte, writeContextNote } from "./service.js";
+import { accessibleNodesCte } from "./service.js";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -108,6 +108,3 @@ export async function searchContextNotes(state: ContextWindowRef, input: { query
   return boundNoteSearchResults(files.filter((file): file is NoteSearchFileResult => file !== null));
 }
 
-export async function mutateContextNote(state: ContextWindowRef, input: { path: string; text: string; append: boolean }) {
-  return writeContextNote({ state, path: input.path, text: input.text, append: input.append });
-}

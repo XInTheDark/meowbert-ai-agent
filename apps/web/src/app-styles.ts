@@ -1,5 +1,4 @@
 import "@fontsource-variable/google-sans/opsz.css";
-import "katex/dist/katex.min.css";
 import "./styles/foundation.css";
 import "./styles/themes.css";
 import "./styles/theme-picker.css";

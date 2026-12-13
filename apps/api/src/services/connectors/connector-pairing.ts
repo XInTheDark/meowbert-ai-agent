@@ -289,37 +289,6 @@ export async function consumeConnectorPairCodeForConnectorIfPresent(input: {
   });
 }
 
-export async function isConnectorExternalUserPaired(input: {
-  bindingId: string;
-  externalUserId: string;
-  includeExternalGrants?: boolean;
-}): Promise<boolean> {
-  const pairingRes = await query(
-    input.includeExternalGrants
-      ? `SELECT 1
-           FROM (
-             SELECT 1
-               FROM connector_pairings
-              WHERE binding_id = $1
-                AND external_user_id = $2
-             UNION ALL
-             SELECT 1
-               FROM connector_external_grants
-              WHERE binding_id = $1
-                AND external_user_id = $2
-           ) matches
-          LIMIT 1`
-      : `SELECT 1
-           FROM connector_pairings
-          WHERE binding_id = $1
-            AND external_user_id = $2
-          LIMIT 1`,
-    [input.bindingId, input.externalUserId]
-  );
-
-  return (pairingRes.rowCount ?? 0) > 0;
-}
-
 export async function resolveConnectorPairedUserId(input: {
   bindingId: string;
   externalUserId: string;

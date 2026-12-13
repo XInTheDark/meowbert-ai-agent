@@ -1,34 +1,35 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import { preloadCodeHighlighter } from "./components/taskConversation/useHighlightedCode";
-import { preloadMarkdownRehypePlugins } from "./components/taskConversation/useMarkdownRehypePlugins";
 
 // Every page past the workspace shell loads on demand, so the first load only downloads what it
-// shows. Once the app is idle they, and the larger message renderers, are fetched in the background,
-// so opening one later does not wait on the network.
-const loaders: Array<() => Promise<unknown>> = [];
+// shows. Once the app is idle only the core workspace/task routes and code highlighter warm up in
+// the background; admin, desktop, public, and math/HTML kits stay strictly on-demand.
+const corePreloadLoaders: Array<() => Promise<unknown>> = [];
 
 function lazyPage<M extends Record<K, ComponentType<any>>, K extends keyof M>(
   load: () => Promise<M>,
-  name: K
+  name: K,
+  options?: { preloadOnIdle?: boolean }
 ): LazyExoticComponent<M[K]> {
-  loaders.push(load);
+  if (options?.preloadOnIdle) {
+    corePreloadLoaders.push(load);
+  }
   return lazy(async () => ({ default: (await load())[name] }));
 }
 
 export function preloadDeferredModules(): void {
   const run = () => {
-    for (const load of loaders) void load().catch(() => undefined);
-    void preloadMarkdownRehypePlugins().catch(() => undefined);
+    for (const load of corePreloadLoaders) void load().catch(() => undefined);
     void preloadCodeHighlighter().catch(() => undefined);
   };
   if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 4_000 });
   else window.setTimeout(run, 2_000);
 }
 
-export const ProjectEntryPage = lazyPage(() => import("./pages/environment/ProjectEntryPage"), "ProjectEntryPage");
-export const EnvironmentOverviewPage = lazyPage(() => import("./pages/environment/EnvironmentOverviewPage"), "EnvironmentOverviewPage");
-export const TaskComposerPage = lazyPage(() => import("./pages/task/TaskComposerPage"), "TaskComposerPage");
-export const TaskDetailPage = lazyPage(() => import("./pages/task/TaskDetailPage"), "TaskDetailPage");
+export const ProjectEntryPage = lazyPage(() => import("./pages/environment/ProjectEntryPage"), "ProjectEntryPage", { preloadOnIdle: true });
+export const EnvironmentOverviewPage = lazyPage(() => import("./pages/environment/EnvironmentOverviewPage"), "EnvironmentOverviewPage", { preloadOnIdle: true });
+export const TaskComposerPage = lazyPage(() => import("./pages/task/TaskComposerPage"), "TaskComposerPage", { preloadOnIdle: true });
+export const TaskDetailPage = lazyPage(() => import("./pages/task/TaskDetailPage"), "TaskDetailPage", { preloadOnIdle: true });
 export const EnvironmentIndexPage = lazyPage(() => import("./pages/environment/EnvironmentIndexPage"), "EnvironmentIndexPage");
 export const EnvironmentSettingsPage = lazyPage(() => import("./pages/environment/EnvironmentSettingsPage"), "EnvironmentSettingsPage");
 export const EnvironmentFilesPage = lazyPage(() => import("./pages/environment/EnvironmentFilesPage"), "EnvironmentFilesPage");

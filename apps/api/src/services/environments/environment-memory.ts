@@ -13,21 +13,3 @@ export async function isEnvironmentMemoryEnabled(environmentId: string): Promise
   return result.rows[0]?.memory_enabled ?? DEFAULT_MEMORY_ENABLED;
 }
 
-export function buildDefaultConnectorToolOptions(memoryEnabled: boolean): {
-  webSearch: true;
-  memorySearch?: true;
-  scheduleTask: true;
-} {
-  if (memoryEnabled) {
-    return {
-      webSearch: true,
-      memorySearch: true,
-      scheduleTask: true
-    };
-  }
-
-  return {
-    webSearch: true,
-    scheduleTask: true
-  };
-}

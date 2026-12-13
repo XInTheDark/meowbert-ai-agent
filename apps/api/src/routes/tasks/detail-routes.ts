@@ -621,15 +621,23 @@ async function handleGetTaskDetail(request: FastifyRequest, reply: FastifyReply)
     loadTaskMessages(params.taskId, queryInput.messageDetail),
     query<ContextUsageRow>(
       `SELECT id, payload_json, created_at
-         FROM task_events
-        WHERE task_id = $1
-          AND type = 'context_usage'
-        ORDER BY CASE
-                   WHEN payload_json ->> 'source' = 'actual' THEN 0
-                   ELSE 1
-                 END ASC,
-                 created_at DESC,
-                 id DESC
+         FROM (
+           (SELECT id, payload_json, created_at, 0 AS priority
+              FROM task_events
+             WHERE task_id = $1
+               AND type = 'context_usage'
+               AND (payload_json ->> 'source') = 'actual'
+             ORDER BY created_at DESC, id DESC
+             LIMIT 1)
+           UNION ALL
+           (SELECT id, payload_json, created_at, 1 AS priority
+              FROM task_events
+             WHERE task_id = $1
+               AND type = 'context_usage'
+             ORDER BY created_at DESC, id DESC
+             LIMIT 1)
+         ) latest_usage
+        ORDER BY priority ASC
         LIMIT 1`,
       [params.taskId]
     ),

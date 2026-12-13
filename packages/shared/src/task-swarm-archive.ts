@@ -40,11 +40,39 @@ export async function stubTaskSwarmArchive(client: TaskHistoryArchiveQueryable, 
 
 export async function restoreTaskSwarmArchive(client: TaskHistoryArchiveQueryable, archive?: TaskSwarmArchive): Promise<void> {
   if (!archive) return;
-  for (const seed of archive.fork_seeds) await client.query(
-    "UPDATE task_swarm_fork_seeds SET envelope_json = $2::jsonb, tools_json = $3::jsonb, items_json = $4::jsonb WHERE id = $1",
-    [seed.id, JSON.stringify(seed.envelope_json), JSON.stringify(seed.tools_json), JSON.stringify(seed.items_json)]);
-  for (const note of archive.notes) await client.query(
-    "UPDATE task_swarm_notes SET content = $2 WHERE seq = $1::bigint", [note.seq, note.content]);
-  for (const lane of archive.lane_results) await client.query(
-    "UPDATE task_swarm_lanes SET result_json = $2::jsonb WHERE task_id = $1", [lane.task_id, JSON.stringify(lane.result_json)]);
+  if (archive.fork_seeds.length > 0) {
+    await client.query(
+      `UPDATE task_swarm_fork_seeds AS target
+          SET envelope_json = src.envelope_json::jsonb,
+              tools_json = src.tools_json::jsonb,
+              items_json = src.items_json::jsonb
+         FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[])
+           AS src(id, envelope_json, tools_json, items_json)
+        WHERE target.id = src.id`,
+      [
+        archive.fork_seeds.map((s) => s.id),
+        archive.fork_seeds.map((s) => JSON.stringify(s.envelope_json)),
+        archive.fork_seeds.map((s) => JSON.stringify(s.tools_json)),
+        archive.fork_seeds.map((s) => JSON.stringify(s.items_json))
+      ]
+    );
+  }
+  if (archive.notes.length > 0) {
+    await client.query(
+      `UPDATE task_swarm_notes AS target
+          SET content = src.content
+         FROM unnest($1::bigint[], $2::text[]) AS src(seq, content)
+        WHERE target.seq = src.seq`,
+      [archive.notes.map((n) => n.seq), archive.notes.map((n) => n.content)]
+    );
+  }
+  if (archive.lane_results.length > 0) {
+    await client.query(
+      `UPDATE task_swarm_lanes AS target
+          SET result_json = src.result_json::jsonb
+         FROM unnest($1::uuid[], $2::text[]) AS src(task_id, result_json)
+        WHERE target.task_id = src.task_id`,
+      [archive.lane_results.map((l) => l.task_id), archive.lane_results.map((l) => JSON.stringify(l.result_json))]
+    );
+  }
 }

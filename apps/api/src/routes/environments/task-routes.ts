@@ -73,8 +73,10 @@ export async function registerEnvironmentTaskRoutes(fastify: FastifyInstance): P
               AND ($3::uuid[] IS NULL OR t.id = ANY($3::uuid[]))`,
           [params.envId, request.user.id, body.taskIds ?? null]
         );
-        for (const task of cancelledRes.rows) {
-          await cancelTaskAndSchedules(task.id);
+        const BULK_CANCEL_CONCURRENCY = 8;
+        for (let i = 0; i < cancelledRes.rows.length; i += BULK_CANCEL_CONCURRENCY) {
+          const batch = cancelledRes.rows.slice(i, i + BULK_CANCEL_CONCURRENCY);
+          await Promise.all(batch.map((task) => cancelTaskAndSchedules(task.id)));
         }
 
         return {

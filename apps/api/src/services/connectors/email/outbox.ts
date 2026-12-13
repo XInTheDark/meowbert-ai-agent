@@ -1,7 +1,6 @@
 import { buildEmailDeliveryQueueJobId } from "@meowbert/shared";
 import type { PoolClient } from "pg";
 import { config } from "../../../lib/config.js";
-import { query } from "../../../lib/db.js";
 import { emailQueue } from "../../../lib/queue.js";
 import type { OutboundEmailDraft } from "./outbound-types.js";
 
@@ -65,17 +64,3 @@ export async function enqueueOutboxEmails(outboxEmailIds: string[]): Promise<voi
   }
 }
 
-export async function getOutboxEmailStatus(outboxEmailId: string): Promise<EmailOutboxRow | null> {
-  const result = await query<EmailOutboxRow>(
-    `SELECT id, status
-       FROM email_outbox
-      WHERE id = $1`,
-    [outboxEmailId]
-  );
-
-  if ((result.rowCount ?? 0) === 0) {
-    return null;
-  }
-
-  return result.rows[0];
-}

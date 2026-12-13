@@ -1,5 +1,5 @@
 import { createPrivateKey } from "node:crypto";
-import { buildGitHubRuntimeEnv, normalizeGitHubAppPrivateKeyPem } from "@meowbert/shared";
+import { normalizeGitHubAppPrivateKeyPem } from "@meowbert/shared";
 import { query, withTransaction } from "../../../lib/db.js";
 import {
   listGitHubAppInstallations,
@@ -132,39 +132,6 @@ export async function getWorkspaceGitHubApp(workspaceId: string): Promise<Worksp
   );
 
   return result.rows[0] ?? null;
-}
-
-export async function buildWorkspaceGitHubShellEnvFromApp(
-  workspaceId: string
-): Promise<Record<string, string>> {
-  const appConfig = await getWorkspaceGitHubApp(workspaceId);
-  if (!appConfig || !appConfig.installation_id) {
-    return {};
-  }
-
-  const appId = Number.parseInt(appConfig.app_id, 10);
-  const installationId = Number.parseInt(appConfig.installation_id, 10);
-  if (!Number.isInteger(appId) || appId <= 0 || !Number.isInteger(installationId) || installationId <= 0) {
-    return {};
-  }
-
-  try {
-    const token = await mintGitHubInstallationToken({
-      appId,
-      privateKeyPem: appConfig.private_key_pem,
-      installationId
-    });
-    return buildGitHubRuntimeEnv({
-      accessToken: token.token,
-      login: appConfig.app_slug,
-      name: `${appConfig.app_slug}[bot]`,
-      defaultOrg: appConfig.default_org,
-      contentsPermission: token.contentsPermission,
-      repositorySelection: token.repositorySelection
-    });
-  } catch {
-    return {};
-  }
 }
 
 export async function inspectWorkspaceGitHubAppInstallationAccess(appConfig: WorkspaceGitHubApp): Promise<{
@@ -461,19 +428,6 @@ export async function connectWorkspaceGitHubExistingInstallation(workspaceId: st
   }
 
   return updated;
-}
-
-export async function clearWorkspaceGitHubAppInstallation(workspaceId: string): Promise<void> {
-  await query(
-    `UPDATE workspace_github_apps
-        SET installation_id = NULL,
-            installation_account_login = NULL,
-            installation_account_type = NULL,
-            installation_connected_at = NULL,
-            updated_at = now()
-      WHERE workspace_id = $1`,
-    [workspaceId]
-  );
 }
 
 export async function deleteWorkspaceGitHubApp(workspaceId: string): Promise<void> {

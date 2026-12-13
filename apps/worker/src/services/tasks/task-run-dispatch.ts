@@ -165,24 +165,6 @@ async function loadPriorityActorIsSuperAdmin(
   return actorRes.rows[0]?.is_super_admin === true;
 }
 
-function taskRunDispatchSelectSql(): string {
-  return `SELECT run_id,
-                 task_id,
-                 workspace_id,
-                 environment_id,
-                 dispatch_class,
-                 queue_state,
-                 payload_json,
-                 eligible_at::text,
-                 priority_actor_user_id,
-                 priority_actor_is_super_admin,
-                 queued_at::text,
-                 admitted_at::text,
-                 started_at::text,
-                 finished_at::text
-            FROM task_run_dispatches`;
-}
-
 export async function insertTaskRunDispatchWithClient(
   client: PoolClient,
   input: InsertTaskRunDispatchInput
@@ -225,26 +207,6 @@ export async function insertTaskRunDispatchWithClient(
     dispatchClass,
     priorityActorIsSuperAdmin
   };
-}
-
-export async function getTaskRunDispatchWithClient(client: PoolClient, runId: string): Promise<TaskRunDispatchRow | null> {
-  const result = await client.query<TaskRunDispatchRow>(
-    `${taskRunDispatchSelectSql()}
-      WHERE run_id = $1`,
-    [runId]
-  );
-
-  return result.rows[0] ?? null;
-}
-
-export async function getTaskRunDispatch(runId: string): Promise<TaskRunDispatchRow | null> {
-  const result = await query<TaskRunDispatchRow>(
-    `${taskRunDispatchSelectSql()}
-      WHERE run_id = $1`,
-    [runId]
-  );
-
-  return result.rows[0] ?? null;
 }
 
 export async function markTaskRunDispatchPending(runId: string): Promise<void> {
