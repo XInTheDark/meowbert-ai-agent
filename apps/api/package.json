@@ -17,6 +17,7 @@
     "@fastify/multipart": "9.4.0",
     "@fastify/rate-limit": "10.3.0",
     "@fastify/websocket": "11.2.0",
+    "@meowbert/backend-core": "0.1.0",
     "@meowbert/shared": "0.1.0",
     "archiver": "8.0.0",
     "bcryptjs": "2.4.3",

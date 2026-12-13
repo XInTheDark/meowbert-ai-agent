@@ -33,14 +33,17 @@ RUN bash /tmp/install-agy.sh /usr/local/bin && rm -f /tmp/install-agy.sh
 ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/backend-core/package.json packages/backend-core/package.json
 COPY apps/api/package.json apps/api/package.json
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
-  npm ci --workspace packages/shared --workspace apps/api --include-workspace-root=false
+  npm ci --workspace packages/shared --workspace packages/backend-core --workspace apps/api --include-workspace-root=false
 COPY packages/shared/tsconfig.json packages/shared/tsconfig.json
 COPY packages/shared/src packages/shared/src
+COPY packages/backend-core/tsconfig.json packages/backend-core/tsconfig.json
+COPY packages/backend-core/src packages/backend-core/src
 COPY apps/api/tsconfig.json apps/api/tsconfig.json
 COPY apps/api/src apps/api/src
-RUN npm run build --workspace packages/shared && npm run build --workspace apps/api
+RUN npm run build --workspace packages/shared && npm run build --workspace packages/backend-core && npm run build --workspace apps/api
 COPY db/migrations db/migrations
 COPY prompt-texts prompt-texts
 COPY skills skills

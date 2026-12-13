@@ -18,7 +18,7 @@ export const MAX_OWN_LINES = 120;
 export const MAX_HOOK_CALLS = 20;
 const DECLARATIVE_MARKER = "function-size: declarative";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE_ROOTS = ["apps/web/src", "apps/api/src", "apps/worker/src", "apps/desktop/src", "packages/shared/src", "packages/run-executor/src"];
+const SOURCE_ROOTS = ["apps/web/src", "apps/api/src", "apps/worker/src", "apps/desktop/src", "packages/shared/src", "packages/backend-core/src", "packages/run-executor/src"];
 const BASELINE_PATH = path.join(REPO_ROOT, "scripts/function-size-baseline.json");
 
 function isFunctionNode(node) {

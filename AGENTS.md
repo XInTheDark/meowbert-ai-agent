@@ -5,6 +5,7 @@
 - `apps/worker`: BullMQ worker that runs the OpenAI Responses loop and shell-first task execution.
 - `apps/web`: React + Vite frontend (workspace, project, task, and shell UI).
 - `packages/shared`: shared constants, schemas, and helpers used by API + worker + web.
+- `packages/backend-core`: server-only modules the API and worker both use (PostgreSQL pool, task events, storage roots, quotas). Each app binds them to its own config and connections.
 - `db/migrations`: SQL migrations (apply with `npm run migrate`).
 - `config`: JSON runtime configs (`global.example.json`, local `global.json`, and `global.docker.json`).
 - `runtime/`: local runtime directories for environment/task filesystem state.

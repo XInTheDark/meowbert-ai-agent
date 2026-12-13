@@ -1,0 +1,27 @@
+{
+  "name": "@meowbert/backend-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@meowbert/shared": "0.1.0",
+    "pg": "8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.11",
+    "@types/pg": "8.16.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

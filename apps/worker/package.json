@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@lancedb/lancedb": "0.40.0",
+    "@meowbert/backend-core": "0.1.0",
     "@meowbert/run-executor": "0.1.0",
     "@meowbert/shared": "0.1.0",
     "@playwright/mcp": "0.0.68",

@@ -3,7 +3,10 @@ import { spawn } from "node:child_process";
 const MODES = {
   build: [
     [{ label: "shared", args: ["run", "build", "--workspace", "packages/shared"] }],
-    [{ label: "run-executor", args: ["run", "build", "--workspace", "packages/run-executor"] }],
+    [
+      { label: "backend-core", args: ["run", "build", "--workspace", "packages/backend-core"] },
+      { label: "run-executor", args: ["run", "build", "--workspace", "packages/run-executor"] }
+    ],
     [
       { label: "api", args: ["run", "build", "--workspace", "apps/api"] },
       { label: "worker", args: ["run", "build", "--workspace", "apps/worker"] },
@@ -12,7 +15,10 @@ const MODES = {
   ],
   lint: [
     [{ label: "shared", args: ["run", "build", "--workspace", "packages/shared"] }],
-    [{ label: "run-executor", args: ["run", "build", "--workspace", "packages/run-executor"] }],
+    [
+      { label: "backend-core", args: ["run", "build", "--workspace", "packages/backend-core"] },
+      { label: "run-executor", args: ["run", "build", "--workspace", "packages/run-executor"] }
+    ],
     [
       { label: "api", args: ["run", "lint", "--workspace", "apps/api"] },
       { label: "worker", args: ["run", "lint", "--workspace", "apps/worker"] },
