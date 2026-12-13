@@ -16,6 +16,7 @@ describe("skills container bundle", () => {
     const compose = fs.readFileSync(composePath, "utf-8");
 
     expect(dockerfile).toMatch(/COPY skills skills/);
+    expect(dockerfile).toMatch(/COPY --from=deep-ai-search-builder \/build\/dist skills\/deep-ai-search\/dist/);
     expect(dockerfile).toMatch(/cd \/app\/skills\/deep-ai-search && npm ci --omit=dev --omit=optional/);
     expect(compose).not.toMatch(/source:\s*\.\/skills\s*\n\s*target:\s*\/app\/skills/);
   });

@@ -1,4 +1,13 @@
 # syntax=docker/dockerfile:1.7
+# deep-ai-search ships as TypeScript; compile it here so only its output reaches the image.
+FROM node:22.23.4-trixie-slim AS deep-ai-search-builder
+WORKDIR /build
+COPY skills/deep-ai-search/package.json skills/deep-ai-search/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --omit=optional
+COPY skills/deep-ai-search/tsconfig.json ./
+COPY skills/deep-ai-search/src ./src
+RUN npm run build
+
 # trixie: packvcs needs git 2.40 or later, and bookworm has 2.39.
 FROM node:22.23.4-trixie-slim
 WORKDIR /app
@@ -78,9 +87,8 @@ COPY apps/worker/src apps/worker/src
 RUN npm run build --workspace packages/shared && npm run build --workspace packages/backend-core && npm run build --workspace packages/run-executor && npm run build --workspace apps/worker
 COPY prompt-texts prompt-texts
 COPY skills skills
-RUN if [ -f /app/skills/deep-ai-search/package-lock.json ]; then \
-    cd /app/skills/deep-ai-search && npm ci --omit=dev --omit=optional; \
-  fi
+COPY --from=deep-ai-search-builder /build/dist skills/deep-ai-search/dist
+RUN cd /app/skills/deep-ai-search && npm ci --omit=dev --omit=optional
 COPY apps/worker/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 ENTRYPOINT ["docker-entrypoint.sh"]

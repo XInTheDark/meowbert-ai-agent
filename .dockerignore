@@ -12,8 +12,6 @@ config/*.json
 **/node_modules
 dist
 **/dist
-!skills/deep-ai-search/dist
-!skills/deep-ai-search/dist/**
 **/.vite
 apps/docs/docs/.vitepress/dist
 apps/desktop/dist-packages

@@ -2,8 +2,6 @@ node_modules
 npm-debug.log*
 *.tsbuildinfo
 dist
-!skills/deep-ai-search/dist/
-!skills/deep-ai-search/dist/**
 *.env
 runtime/*
 !runtime/.gitkeep
