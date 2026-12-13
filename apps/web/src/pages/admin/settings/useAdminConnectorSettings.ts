@@ -1,7 +1,8 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { apiBaseUrl, type ApiClient } from "../../../lib/api";
 import type { FlashMessage } from "../../../lib/types";
-import { buildEmailInboundWebhookEndpoint, copyTextToClipboard } from "./adminSettingsDrafts";
+import { copyTextToClipboard } from "../../../lib/clipboard";
+import { buildEmailInboundWebhookEndpoint } from "./adminSettingsDrafts";
 import type {
   EmailInboundDebugEvent,
   EmailInboundDebugEventsResponse,

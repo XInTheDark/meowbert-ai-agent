@@ -15,6 +15,7 @@ import { TaskMessage } from "../../lib/types";
 import { getMessageText } from "../../lib/utils";
 import { TaskForkDialog, type TaskForkOptions } from "../tasks/TaskForkDialog";
 import { MessageMetadataDialog } from "./MessageMetadataDialog";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 
 interface MessageActionsProps {
   taskId: string;
@@ -39,7 +40,7 @@ export function MessageActions({
   const navigate = useNavigate();
   const location = useLocation();
   const [isBusy, setIsBusy] = useState(false);
-  const [isCopied, setIsCopied] = useState(false);
+  const { copied: isCopied, copy } = useCopyFeedback(1800);
   const [isForking, setIsForking] = useState(false);
   const [isForkDialogOpen, setIsForkDialogOpen] = useState(false);
   const [isMetadataOpen, setIsMetadataOpen] = useState(false);
@@ -50,20 +51,7 @@ export function MessageActions({
   const hasCopyableText = getMessageText(message).trim().length > 0;
   const hasThreads = threadCount > 0;
 
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(getMessageText(message));
-      setIsCopied(true);
-      setTimeout(() => {
-        setIsCopied(false);
-      }, 1800);
-    } catch {
-      setIsCopied(true);
-      setTimeout(() => {
-        setIsCopied(false);
-      }, 1800);
-    }
-  }, [message]);
+  const handleCopy = useCallback(() => copy(getMessageText(message)), [copy, message]);
 
   const handleForkTask = async (options: TaskForkOptions) => {
     try {

@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { Check, ChevronRight, Copy, FileText, Folder, Search } from "lucide-react";
 import type { SourceFileEntry } from "../../sources/sourceTypes";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 
 export interface SourceBreadcrumbItem {
   id?: string | null;
@@ -99,7 +100,7 @@ function buildSelectedEntrySegments(
 }
 
 export function SourceFilePickerPathRibbon(props: SourceFilePickerPathRibbonProps) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback(2000);
 
   const { segments, icon } = useMemo(
     () => buildRibbonSegments(
@@ -121,14 +122,8 @@ export function SourceFilePickerPathRibbon(props: SourceFilePickerPathRibbonProp
 
   const handleCopy = useCallback(async () => {
     if (!fullPathText) return;
-    try {
-      await navigator.clipboard.writeText(fullPathText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Ignore clipboard write failures in unsupported browser contexts
-    }
-  }, [fullPathText]);
+    await copy(fullPathText);
+  }, [copy, fullPathText]);
 
   const renderIcon = (): ReactNode => {
     if (icon === "file") return <FileText size={14} />;

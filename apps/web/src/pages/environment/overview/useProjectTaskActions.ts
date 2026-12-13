@@ -3,7 +3,8 @@ import type { NavigateFunction } from "react-router-dom";
 import type { ApiClient } from "../../../lib/api";
 import type { FlashMessage, TaskFolderSummary, TaskSummary } from "../../../lib/types";
 import type { TaskForkOptions } from "../../../components/tasks/TaskForkDialog";
-import { buildPublicTaskShareUrl, copyTextToClipboard } from "./projectOverviewUtils";
+import { copyTextToClipboard } from "../../../lib/clipboard";
+import { buildPublicTaskShareUrl } from "./projectOverviewUtils";
 import type { TaskFolderFilter } from "./projectOverviewTypes";
 
 export type TaskFolderMoveTarget =

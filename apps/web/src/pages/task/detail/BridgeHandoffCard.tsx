@@ -3,6 +3,7 @@ import { Check, Copy, Plug, Unplug } from "lucide-react";
 import type { BridgeHandoffInfo, BridgeServerStatus } from "@meowbert/shared";
 import { platform } from "../../../desktop/platform";
 import { buildBridgeMcpConfigJson } from "../../desktop/bridgeConfigSnippet";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 function BridgeSetupSnippet(props: {
   serverStatus: BridgeServerStatus | null;
@@ -33,8 +34,8 @@ export function BridgeHandoffCard(props: { taskId: string }) {
   const [handoff, setHandoff] = useState<BridgeHandoffInfo | null>(null);
   const [serverStatus, setServerStatus] = useState<BridgeServerStatus | null>(null);
   const [showSetup, setShowSetup] = useState(false);
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const [copiedConfig, setCopiedConfig] = useState(false);
+  const promptCopy = useCopyFeedback(1800);
+  const configCopy = useCopyFeedback(1800);
   const [parking, setParking] = useState(false);
 
   useEffect(() => {
@@ -71,17 +72,13 @@ export function BridgeHandoffCard(props: { taskId: string }) {
 
   async function handleCopyPrompt() {
     if (!handoff) return;
-    await navigator.clipboard.writeText(handoff.prompt);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 1800);
+    await promptCopy.copy(handoff.prompt);
   }
 
   async function handleCopyConfig() {
     const status = serverStatus ?? await platform.getBridgeStatus();
     setServerStatus(status);
-    await navigator.clipboard.writeText(buildBridgeMcpConfigJson(status));
-    setCopiedConfig(true);
-    setTimeout(() => setCopiedConfig(false), 1800);
+    await configCopy.copy(buildBridgeMcpConfigJson(status));
   }
 
   async function handleDisconnect() {
@@ -120,8 +117,8 @@ export function BridgeHandoffCard(props: { taskId: string }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
           <button type="button" className={`btn ${isWaiting ? "primary" : "ghost"}`} style={{ padding: "0.25rem 0.6rem", fontSize: "0.8rem" }} onClick={() => void handleCopyPrompt()}>
-            {copiedPrompt ? <Check size={14} /> : <Copy size={14} />}
-            {copiedPrompt ? "Copied" : "Copy prompt"}
+            {promptCopy.copied ? <Check size={14} /> : <Copy size={14} />}
+            {promptCopy.copied ? "Copied" : "Copy prompt"}
           </button>
           {isWaiting ? (
             <button type="button" className="btn ghost" style={{ padding: "0.25rem 0.55rem", fontSize: "0.8rem" }} onClick={() => setShowSetup((v) => !v)}>
@@ -147,7 +144,7 @@ export function BridgeHandoffCard(props: { taskId: string }) {
         </pre>
       ) : null}
       {isWaiting && showSetup ? (
-        <BridgeSetupSnippet serverStatus={serverStatus} copiedConfig={copiedConfig} onCopyConfig={() => void handleCopyConfig()} />
+        <BridgeSetupSnippet serverStatus={serverStatus} copiedConfig={configCopy.copied} onCopyConfig={() => void handleCopyConfig()} />
       ) : null}
     </div>
   );

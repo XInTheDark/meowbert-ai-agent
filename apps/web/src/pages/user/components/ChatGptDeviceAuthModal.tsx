@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, X } from "lucide-react";
 import type { ApiClient } from "../../../lib/api";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 interface ChatGptDeviceAuthModalProps {
   api: ApiClient;
@@ -16,7 +17,7 @@ export function ChatGptDeviceAuthModal(props: ChatGptDeviceAuthModalProps) {
   const [pollInterval, setPollInterval] = useState(5);
   const [verificationUri, setVerificationUri] = useState<string>("https://auth.openai.com/codex/device");
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback(2000);
 
   useEffect(() => {
     let cancelled = false;
@@ -96,9 +97,7 @@ export function ChatGptDeviceAuthModal(props: ChatGptDeviceAuthModalProps) {
 
   async function copyUserCode() {
     if (!userCode) return;
-    await navigator.clipboard.writeText(userCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    await copy(userCode);
   }
 
   return (

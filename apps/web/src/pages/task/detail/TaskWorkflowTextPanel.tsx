@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { badgeClass } from "../../../lib/utils";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 interface TaskWorkflowTextPanelProps {
   content: string | null | undefined;
@@ -10,18 +10,12 @@ interface TaskWorkflowTextPanelProps {
 }
 
 export function TaskWorkflowTextPanel(props: TaskWorkflowTextPanelProps) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback(1500);
   const normalized = typeof props.content === "string" ? props.content.trim() : "";
 
   const handleCopy = async () => {
     if (!normalized) return;
-    try {
-      await navigator.clipboard.writeText(normalized);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Ignore clipboard errors
-    }
+    await copy(normalized);
   };
 
   return (

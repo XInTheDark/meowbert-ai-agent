@@ -1,86 +1,15 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { CodeBlockFrame } from "./CodeBlockFrame";
 import { renderMermaidSvg } from "../../lib/mermaid";
 import { isThemeDark } from "../../lib/theme";
 
-function writeWithFallbackClipboard(text: string): boolean {
-  if (typeof document === "undefined") {
-    return false;
-  }
-
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.opacity = "0";
-  document.body.appendChild(textarea);
-  textarea.select();
-
-  try {
-    return document.execCommand("copy");
-  } finally {
-    document.body.removeChild(textarea);
-  }
-}
-
-async function copyCodeToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return writeWithFallbackClipboard(text);
-    }
-  }
-
-  return writeWithFallbackClipboard(text);
-}
-
-function MermaidDiagramToolbar(props: {
-  source: string;
-}): JSX.Element {
-  const [isCopied, setIsCopied] = useState(false);
-
-  const handleCopy = useCallback(async (): Promise<void> => {
-    const copied = await copyCodeToClipboard(props.source);
-    setIsCopied(copied);
-  }, [props.source]);
-
-  useEffect(() => {
-    if (!isCopied) {
-      return undefined;
-    }
-
-    const timeoutId = window.setTimeout(() => setIsCopied(false), 1400);
-    return () => window.clearTimeout(timeoutId);
-  }, [isCopied]);
-
-  return (
-    <div className="markdown-code-toolbar">
-      <span className="markdown-code-language">Mermaid</span>
-      <div className="markdown-code-actions">
-        <button
-          type="button"
-          className="markdown-code-action"
-          title={isCopied ? "Copied" : "Copy source"}
-          aria-label={isCopied ? "Copied source" : "Copy source"}
-          onClick={() => void handleCopy()}
-        >
-          {isCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function MermaidDiagramLoading(): JSX.Element {
   return (
-    <div className="markdown-code-block mermaid-diagram-block">
-      <MermaidDiagramToolbar source="" />
+    <CodeBlockFrame className="mermaid-diagram-block" label="Mermaid" copyText="" copyNoun="source">
       <div className="mermaid-diagram-content">
         <div className="mermaid-diagram-loading" />
       </div>
-    </div>
+    </CodeBlockFrame>
   );
 }
 
@@ -122,8 +51,7 @@ function MermaidDiagramInner(props: { source: string }): JSX.Element {
   }, [props.source]);
 
   return (
-    <div className="markdown-code-block mermaid-diagram-block">
-      <MermaidDiagramToolbar source={props.source} />
+    <CodeBlockFrame className="mermaid-diagram-block" label="Mermaid" copyText={props.source} copyNoun="source">
       <div className="mermaid-diagram-content" ref={containerRef}>
         {svg ? (
           <div dangerouslySetInnerHTML={{ __html: svg }} />
@@ -136,6 +64,6 @@ function MermaidDiagramInner(props: { source: string }): JSX.Element {
           <div className="mermaid-diagram-loading" />
         )}
       </div>
-    </div>
+    </CodeBlockFrame>
   );
 }

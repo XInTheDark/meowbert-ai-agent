@@ -4,11 +4,12 @@ import type { BridgeServerStatus, BridgeToolMode } from "@meowbert/shared";
 import { platform } from "../../desktop/platform";
 import { DesktopPreferenceRow, DesktopPreferenceSection } from "./DesktopPreferenceFields";
 import { buildBridgeMcpConfigJson } from "./bridgeConfigSnippet";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 
 export function BridgePreferencesSection() {
   const [status, setStatus] = useState<BridgeServerStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback(1800);
 
   useEffect(() => {
     let cancelled = false;
@@ -23,9 +24,7 @@ export function BridgePreferencesSection() {
   const configJson = buildBridgeMcpConfigJson(status);
 
   async function handleCopyConfig() {
-    await navigator.clipboard.writeText(configJson);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    await copy(configJson);
   }
 
   async function handleToolModeChange(toolMode: BridgeToolMode) {

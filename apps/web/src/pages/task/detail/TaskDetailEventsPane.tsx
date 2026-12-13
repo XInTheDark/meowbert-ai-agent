@@ -3,7 +3,7 @@ import { Check, Copy } from "lucide-react";
 import type { LiveEvent } from "../../../lib/types";
 import { InlineProgressBar } from "../../../components/InlineProgressBar";
 import { badgeClass, formatRelative } from "../../../lib/utils";
-import { copyTextToClipboard } from "../../environment/overview/environmentOverviewUtils";
+import { copyTextToClipboard } from "../../../lib/clipboard";
 import {
   eventTitle,
   formatCommandDuration,
