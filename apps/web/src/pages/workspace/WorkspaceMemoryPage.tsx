@@ -8,6 +8,7 @@ import { MemoryBrowser } from "./memory/MemoryBrowser";
 import { MemoryHistoryView } from "./memory/history/MemoryHistoryView";
 import { useMemoryOverview } from "./memory/useMemoryOverview";
 import { useMemoryScope } from "./memory/useMemoryScope";
+import "../../styles/memory.css";
 
 // Which workspace is shown, and whether its files can be reached from here.
 function useMemoryWorkspace() {

@@ -17,6 +17,8 @@ import {
   getCanvasViewTitle,
   type CanvasView
 } from "./canvasViews";
+import "../../styles/canvas.css";
+import "../../styles/mobile/canvas.css";
 
 function CanvasCommentsButton(props: { open: boolean; count: number; onClick: () => void }) {
   return (

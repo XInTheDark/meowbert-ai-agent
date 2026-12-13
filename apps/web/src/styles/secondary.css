@@ -990,7 +990,6 @@
 }
 
 .files-toolbar {
-  padding: 0.8rem 1rem;
   border-bottom: 1px solid var(--border);
   min-width: 0;
 }
@@ -1447,13 +1446,8 @@
     flex-wrap: wrap;
   }
 
-  .files-toolbar-left {
-    width: 100%;
-  }
-
   .files-path-form {
     width: 100%;
-    flex-wrap: wrap;
   }
 
   .files-scope-select {
@@ -1464,12 +1458,6 @@
   .files-scope-select.icon-only {
     width: 2.35rem;
     min-width: 2.35rem;
-  }
-
-  .files-toolbar-actions {
-    width: 100%;
-    justify-content: flex-end;
-    flex-wrap: wrap;
   }
 
   .file-browser-area {

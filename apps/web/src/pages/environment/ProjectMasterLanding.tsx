@@ -8,6 +8,7 @@ import type { Project } from "../../lib/types";
 import { TaskDetailPage } from "../task/TaskDetailPage";
 import { ProjectSidePane } from "./ProjectSidePane";
 import { useProjectTaskPaneWidth } from "./useProjectTaskPaneWidth";
+import "../../styles/project-master.css";
 
 interface ProjectMasterLandingProps {
   workspaceId: string;

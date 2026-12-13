@@ -8,6 +8,8 @@ import { buildProjectCanvasPreviewUrl, fetchProjectCanvasPreviewTicket } from ".
 import type { ProjectCanvasResponse, ProjectCanvasSummary } from "../../lib/types";
 import { joinTaskMessage } from "../../lib/utils";
 import { buildTaskRoutePath } from "../../task/taskRouteContext";
+import "../../styles/canvas.css";
+import "../../styles/mobile/canvas.css";
 
 function buildCanvasAttachment(canvas: ProjectCanvasSummary) {
   return {

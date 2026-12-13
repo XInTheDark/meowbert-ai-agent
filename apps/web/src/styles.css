@@ -238,7 +238,6 @@ a.landing-footer-link:hover {
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: rgba(0, 0, 0, 0.55);
 }
 
 .environment-file-picker-modal {
@@ -246,7 +245,6 @@ a.landing-footer-link:hover {
   height: min(82vh, 900px);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
@@ -367,10 +365,8 @@ a.landing-footer-link:hover {
 
 .environment-file-picker-header {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 1.2rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -515,13 +511,11 @@ a.landing-footer-link:hover {
 
 .environment-file-picker-header h2 {
   margin: 0;
-  font-size: var(--fs-lg);
 }
 
 .environment-file-picker-subtitle {
   margin: 0.3rem 0 0;
   color: var(--text-muted);
-  font-size: var(--fs-sm);
 }
 
 .environment-file-picker-body {
@@ -1418,37 +1412,9 @@ a.landing-footer-link:hover {
 }
 
 @media (max-width: 720px) {
-  .workspace-manage-page {
-    padding: 0.75rem;
-  }
-
-  .workspace-manage-header,
-  .workspace-manage-toolbar,
-  .workspace-row,
-  .workspace-member-row {
-    grid-template-columns: 1fr;
-  }
-
-  .workspace-create-inline {
-    grid-template-columns: 1fr;
-  }
 
   .segmented-control {
     width: 100%;
-  }
-
-  .segmented-control button {
-    flex: 1 1 0;
-    justify-content: center;
-  }
-
-  .workspace-row-actions {
-    justify-content: flex-start;
-  }
-
-  .workspace-member-meta {
-    align-items: flex-start;
-    text-align: left;
   }
 
   .public-task-shell {
@@ -2666,21 +2632,7 @@ a.landing-footer-link:hover {
   font-weight: 500;
 }
 
-.attachment-force-include-btn {
-  flex: 0 0 auto;
-  width: var(--control-xs);
-  height: var(--control-xs);
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
+.attachment-force-include-btn,
 .attachment-chip-remove-btn {
   flex: 0 0 auto;
   width: var(--control-xs);
@@ -3342,7 +3294,6 @@ a.landing-footer-link:hover {
 
   /* Two-line list rows: title on top, status and time underneath, actions at the edge. */
   .task-item {
-    grid-template-columns: 1.75rem auto minmax(0, 1fr) 2.75rem;
     grid-template-areas:
       "select title title actions"
       "select status updated actions";
@@ -3378,8 +3329,6 @@ a.landing-footer-link:hover {
 
   .task-select-cell {
     grid-area: select;
-    align-self: start;
-    padding-top: 0.15rem;
   }
 
   .task-main-col {
@@ -3583,12 +3532,7 @@ a.landing-footer-link:hover {
   }
 
   .table-container {
-    overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-  }
-
-  .admin-table {
-    min-width: 760px;
   }
 
   .users-pagination {
@@ -4640,7 +4584,6 @@ a.managed-task-card:hover {
 .selected-text-quote-list {
   display: flex;
   align-items: stretch;
-  gap: 0.75rem;
   margin-bottom: 0.55rem;
 }
 
@@ -6135,25 +6078,8 @@ a.managed-task-card:hover {
     padding: 0;
   }
 
-  .workbench-panel.padded,
-  .section-card {
-    padding: var(--space-md);
-  }
-
   .task-command-panel {
     gap: var(--space-sm);
-  }
-
-  .task-command-panel.workbench-panel.padded {
-    padding: var(--space-md);
-  }
-
-  .project-command-header {
-    gap: var(--space-md);
-  }
-
-  .project-command-title h2 {
-    font-size: var(--fs-2xl);
   }
 
   .project-card-meta {
@@ -6167,7 +6093,6 @@ a.managed-task-card:hover {
   }
 
   .project-command-header .workbench-actions .btn {
-    min-height: var(--control-xl);
     padding-inline: var(--space-sm);
   }
 
@@ -6340,16 +6265,8 @@ a.managed-task-card:hover {
     height: auto;
   }
 
-  .main-column.task-detail-route .task-detail-conversation-shell {
-    border-radius: var(--radius-md);
-  }
-
   .task-topbar-mobile-nav-btn {
     flex: 0 0 auto;
-  }
-
-  .task-topbar-title-row {
-    flex-wrap: nowrap;
   }
 }
 

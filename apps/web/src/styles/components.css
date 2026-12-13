@@ -76,11 +76,6 @@
   background: var(--hover-bg);
 }
 
-.btn.ghost.active {
-  border-color: color-mix(in srgb, var(--brand) 26%, var(--border));
-  background: color-mix(in srgb, var(--surface-muted) 84%, var(--brand) 16%);
-}
-
 .btn.full {
   width: 100%;
 }

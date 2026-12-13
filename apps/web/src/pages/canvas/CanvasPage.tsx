@@ -8,6 +8,8 @@ import { CanvasViewportControls, type PanelViewport } from "../../components/can
 import { getCanvasStorageKey, getCanvasViewKey, getCanvasViewTitle } from "../../components/canvas/canvasViews";
 import { useDocumentTitle } from "../../lib/documentTitle";
 import { useCanvasPageSource } from "./useCanvasPageSource";
+import "../../styles/canvas.css";
+import "../../styles/mobile/canvas.css";
 
 function useCanvasPageTarget(kind: CanvasPageTarget["kind"]): CanvasPageTarget | null {
   const params = useParams();

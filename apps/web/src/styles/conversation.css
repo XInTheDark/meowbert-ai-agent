@@ -880,7 +880,6 @@
   box-shadow: none;
   backdrop-filter: none;
   border: 0;
-  border-bottom: 1px solid var(--border-subtle);
   border-radius: 0;
   padding: .65rem 1rem .4rem;
   margin-bottom: 0;
@@ -1108,10 +1107,6 @@
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
-}
-
-.chat-task-topbar .context-usage-pill {
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
 }
 
 .task-topbar-workflow-slot {
@@ -3415,13 +3410,6 @@ a.citation-pill:hover {
   font-size: var(--fs-base);
 }
 
-.markdown-content th,
-.markdown-content td {
-  padding: 0.45rem 0.7rem;
-  border-bottom: 1px solid var(--border-subtle);
-  text-align: left;
-}
-
 .markdown-content th {
   font-weight: 600;
   color: var(--text);
@@ -3506,15 +3494,12 @@ a.citation-pill:hover {
 
 .chat-bubble:hover .message-actions,
 .chat-bubble:focus-within .message-actions,
-.chat-bubble.message-actions-visible .message-actions {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
+.chat-bubble.message-actions-visible .message-actions,
 .chat-bubble:hover .branch-switcher,
 .chat-bubble:focus-within .branch-switcher,
-.chat-bubble.message-actions-visible .branch-switcher {
+.chat-bubble.message-actions-visible .branch-switcher,
+.chat-bubble.assistant-footer-only .branch-switcher,
+.chat-bubble.assistant-footer-only .message-actions {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
@@ -3526,13 +3511,6 @@ a.citation-pill:hover {
 
 .chat-bubble.assistant-footer-only .bubble-footer {
   margin-top: 0;
-}
-
-.chat-bubble.assistant-footer-only .branch-switcher,
-.chat-bubble.assistant-footer-only .message-actions {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
 }
 
 .thread-icon-btn {
@@ -4239,9 +4217,7 @@ a.citation-pill:hover {
 }
 
 .task-workflow-strip {
-  background: var(--surface-soft);
   box-shadow: none;
-  border-radius: var(--radius-sm);
   border-color: var(--border-subtle);
 }
 
@@ -4265,7 +4241,6 @@ a.citation-pill:hover {
 }
 
 .task-workflow-strip-tag {
-  font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
 }

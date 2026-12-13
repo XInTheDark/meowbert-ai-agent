@@ -2,6 +2,7 @@ import type { ProjectSuggestedAction } from "@meowbert/shared/memory";
 import type { ApiClient } from "../../../lib/api";
 import { SuggestedActionPills } from "../../../project/suggestedActions/SuggestedActionPills";
 import { useProjectSuggestedActions } from "../../../project/suggestedActions/useProjectSuggestedActions";
+import "../../../styles/project-master.css";
 
 // The project's suggested actions as chips above the Master's input, offered only while the input is empty.
 export function ProjectMasterComposerSuggestions(props: {

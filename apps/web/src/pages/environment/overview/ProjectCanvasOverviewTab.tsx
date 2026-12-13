@@ -1,6 +1,8 @@
 import { InlineProgressBar } from "../../../components/InlineProgressBar";
 import type { ProjectCanvasSummary } from "../../../lib/types";
 import { formatRelative } from "../../../lib/utils";
+import "../../../styles/canvas.css";
+import "../../../styles/mobile/canvas.css";
 
 interface ProjectCanvasOverviewTabProps {
   canvases: ProjectCanvasSummary[];

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { Project } from "../../lib/types";
 import { ProjectMapView } from "./map/ProjectMapView";
 import { ProjectTaskPane } from "./ProjectTaskPane";
+import "../../styles/project-master.css";
 
 type SidePaneView = "tasks" | "map";
 const STORAGE_KEY = "meowbert_project_side_pane_view";

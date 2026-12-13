@@ -8,6 +8,7 @@ import {
   useDismissTaskMenusOnOutsideClick
 } from "./overview/ProjectTaskListSections";
 import { useProjectTaskBrowser } from "./overview/useProjectTaskBrowser";
+import "../../styles/project-master.css";
 
 // The project's task list as a narrow pane beside the Master conversation. Bulk selection stays on the full Tasks page.
 export function ProjectTaskPane(props: { project: Project; masterTaskId: string | null }) {

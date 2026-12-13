@@ -12,6 +12,8 @@ import {
   getCanvasViewTitle,
   type CanvasView
 } from "./canvasViews";
+import "../../styles/canvas.css";
+import "../../styles/mobile/canvas.css";
 
 const INLINE_MIN_HEIGHT = 120;
 

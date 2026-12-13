@@ -476,7 +476,11 @@ body.is-resizing-split iframe {
 .project-master-composer-suggestions .task-composer-starter-pill {
   flex: 0 0 auto;
   white-space: nowrap;
+  border-radius: var(--radius-pill);
+}
+
+/* This sheet loads after the composer's, so leave hover to the composer's own rule. */
+.project-master-composer-suggestions .task-composer-starter-pill:not(:hover) {
   border-color: var(--border);
   background: var(--surface);
-  border-radius: var(--radius-pill);
 }
