@@ -13,15 +13,9 @@ export const environmentParams = z.object({
   envId: z.string().uuid()
 });
 
-export const workspaceEnvironmentCollectionPaths = [
-  "/api/workspaces/:wsId/projects",
-  "/api/workspaces/:wsId/environments"
-] as const;
+export const workspaceProjectCollectionPath = "/api/workspaces/:wsId/projects";
 
-export const environmentEntityPaths = [
-  "/api/projects/:envId",
-  "/api/environments/:envId"
-] as const;
+export const projectEntityPath = "/api/projects/:envId";
 
 export const environmentTaskListQuery = createTaskHistorySearchQuerySchema();
 

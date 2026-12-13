@@ -15,7 +15,7 @@ import {
 import { pool, withTransaction } from "../../lib/db.js";
 import { describeCard, describeFolder, describeMapItems } from "../../services/project-map/map-change-summaries.js";
 import { assertEnvironmentMember } from "../../services/workspaces/workspace-access.js";
-import { environmentEntityPaths, environmentParams } from "./shared.js";
+import { projectEntityPath, environmentParams } from "./shared.js";
 
 const folderParams = environmentParams.extend({ folderId: z.string().uuid() });
 const cardParams = environmentParams.extend({ cardId: z.string().uuid() });
@@ -115,13 +115,11 @@ async function handleMove(request: FastifyRequest) {
 
 export async function registerEnvironmentProjectMapRoutes(fastify: FastifyInstance): Promise<void> {
   const auth = { preHandler: fastify.authenticate };
-  for (const environmentPath of environmentEntityPaths) {
-    fastify.get(`${environmentPath}/map`, auth, handleGetMap);
-    fastify.put(`${environmentPath}/map/brief`, auth, handleSetBrief);
-    fastify.put(`${environmentPath}/map/folders/:folderId/note`, auth, handleSetFolderNote);
-    fastify.post(`${environmentPath}/map/cards`, auth, handleCreateCard);
-    fastify.patch(`${environmentPath}/map/cards/:cardId`, auth, handleUpdateCard);
-    fastify.delete(`${environmentPath}/map/cards/:cardId`, auth, handleDeleteCard);
-    fastify.post(`${environmentPath}/map/move`, auth, handleMove);
-  }
+  fastify.get(`${projectEntityPath}/map`, auth, handleGetMap);
+  fastify.put(`${projectEntityPath}/map/brief`, auth, handleSetBrief);
+  fastify.put(`${projectEntityPath}/map/folders/:folderId/note`, auth, handleSetFolderNote);
+  fastify.post(`${projectEntityPath}/map/cards`, auth, handleCreateCard);
+  fastify.patch(`${projectEntityPath}/map/cards/:cardId`, auth, handleUpdateCard);
+  fastify.delete(`${projectEntityPath}/map/cards/:cardId`, auth, handleDeleteCard);
+  fastify.post(`${projectEntityPath}/map/move`, auth, handleMove);
 }

@@ -25,7 +25,7 @@ import { validateIanaTimezone } from "@meowbert/backend-core/tasks/schedule-cron
 import { resolveTaskScheduleConfig } from "../../services/tasks/task-schedule-config.js";
 import { assertEnvironmentMember } from "../../services/workspaces/workspace-access.js";
 import { loadWorkspaceDefaultAgentId } from "../../services/workspaces/workspace-default-agent.js";
-import { environmentEntityPaths } from "../environments/shared.js";
+import { projectEntityPath } from "../environments/shared.js";
 import { assertRecurringTaskLimits, buildEntitlementExceededPayload, createTaskBodySchema, environmentParams } from "./shared.js";
 
 interface ResolvedScheduleInput {
@@ -291,7 +291,5 @@ async function handleCreateTask(request: FastifyRequest, reply: FastifyReply) {
 }
 
 export async function registerTaskCreateRoutes(fastify: FastifyInstance): Promise<void> {
-  for (const environmentPath of environmentEntityPaths) {
-    fastify.post(`${environmentPath}/tasks`, { preHandler: fastify.authenticate }, handleCreateTask);
-  }
+  fastify.post(`${projectEntityPath}/tasks`, { preHandler: fastify.authenticate }, handleCreateTask);
 }

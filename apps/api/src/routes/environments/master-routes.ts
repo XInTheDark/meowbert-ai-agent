@@ -7,7 +7,7 @@ import {
 } from "../../services/project-master/master-task.js";
 import { validateIanaTimezone } from "@meowbert/backend-core/tasks/schedule-cron";
 import { assertEnvironmentMember } from "../../services/workspaces/workspace-access.js";
-import { environmentEntityPaths, environmentParams } from "./shared.js";
+import { projectEntityPath, environmentParams } from "./shared.js";
 
 const ensureMasterBody = z.object({
   clientTimezone: z.string().min(1).max(120).optional()
@@ -36,8 +36,6 @@ async function handleEnsureMaster(request: FastifyRequest) {
 }
 
 export async function registerEnvironmentMasterRoutes(fastify: FastifyInstance): Promise<void> {
-  for (const environmentPath of environmentEntityPaths) {
-    fastify.get(`${environmentPath}/master`, { preHandler: fastify.authenticate }, handleGetMaster);
-    fastify.post(`${environmentPath}/master`, { preHandler: fastify.authenticate }, handleEnsureMaster);
-  }
+  fastify.get(`${projectEntityPath}/master`, { preHandler: fastify.authenticate }, handleGetMaster);
+  fastify.post(`${projectEntityPath}/master`, { preHandler: fastify.authenticate }, handleEnsureMaster);
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { deleteProjectFolder, lockProjectMapHierarchy, recordProjectMapChange, type ProjectMapDb } from "@meowbert/shared";
 import { pool, query, withTransaction } from "../../lib/db.js";
 import { describeFolder, describeMapItems } from "../../services/project-map/map-change-summaries.js";
-import { environmentEntityPaths, environmentParams } from "./shared.js";
+import { projectEntityPath, environmentParams } from "./shared.js";
 
 const folderParams = z.object({
   folderId: z.string().uuid()
@@ -214,173 +214,171 @@ async function handleDeleteTaskFolder(request: FastifyRequest, reply: FastifyRep
 }
 
 export async function registerEnvironmentTaskFolderRoutes(fastify: FastifyInstance): Promise<void> {
-  for (const environmentPath of environmentEntityPaths) {
-    fastify.get(
-      `${environmentPath}/task-folders`,
-      { preHandler: fastify.authenticate },
-      async (request, reply) => {
-        const params = environmentParams.parse(request.params);
-        const access = await getProjectAccess(params.envId, request.user.id);
-        if (!access) {
-          return reply.status(404).send({ error: "Project not found" });
-        }
-
-        const foldersRes = await query<TaskFolderRow>(
-          `SELECT tf.id,
-                  tf.workspace_id,
-                  tf.environment_id,
-                  tf.parent_folder_id,
-                  tf.name,
-                  tf.sort_order,
-                  tf.created_at,
-                  tf.updated_at,
-                  COALESCE(task_counts.direct_task_count, 0)::int AS direct_task_count,
-                  COALESCE(child_counts.child_folder_count, 0)::int AS child_folder_count
-             FROM task_folders tf
-        LEFT JOIN (
-                  SELECT folder_id, COUNT(*)::int AS direct_task_count
-                    FROM tasks
-                   WHERE environment_id = $1
-                     AND parent_task_id IS NULL
-                     AND workflow_parent_task_id IS NULL
-                     AND is_incognito = false
-                     AND trashed_at IS NULL
-                     AND folder_id IS NOT NULL
-                GROUP BY folder_id
-                ) task_counts ON task_counts.folder_id = tf.id
-        LEFT JOIN (
-                  SELECT parent_folder_id, COUNT(*)::int AS child_folder_count
-                    FROM task_folders
-                   WHERE environment_id = $1
-                     AND parent_folder_id IS NOT NULL
-                GROUP BY parent_folder_id
-                ) child_counts ON child_counts.parent_folder_id = tf.id
-            WHERE tf.environment_id = $1
-            ORDER BY tf.parent_folder_id NULLS FIRST, tf.sort_order ASC, tf.created_at ASC, tf.id ASC`,
-          [params.envId]
-        );
-
-        return {
-          folders: foldersRes.rows.map(serializeTaskFolder)
-        };
+  fastify.get(
+    `${projectEntityPath}/task-folders`,
+    { preHandler: fastify.authenticate },
+    async (request, reply) => {
+      const params = environmentParams.parse(request.params);
+      const access = await getProjectAccess(params.envId, request.user.id);
+      if (!access) {
+        return reply.status(404).send({ error: "Project not found" });
       }
-    );
 
-    fastify.post(
-      `${environmentPath}/task-folders`,
-      { preHandler: fastify.authenticate },
-      async (request, reply) => {
-        const params = environmentParams.parse(request.params);
-        const body = taskFolderBody.parse(request.body ?? {});
-        const access = await getProjectAccess(params.envId, request.user.id);
-        if (!access) {
-          return reply.status(404).send({ error: "Project not found" });
-        }
-        await assertParentFolder(body.parentFolderId, params.envId);
+      const foldersRes = await query<TaskFolderRow>(
+        `SELECT tf.id,
+                tf.workspace_id,
+                tf.environment_id,
+                tf.parent_folder_id,
+                tf.name,
+                tf.sort_order,
+                tf.created_at,
+                tf.updated_at,
+                COALESCE(task_counts.direct_task_count, 0)::int AS direct_task_count,
+                COALESCE(child_counts.child_folder_count, 0)::int AS child_folder_count
+           FROM task_folders tf
+      LEFT JOIN (
+                SELECT folder_id, COUNT(*)::int AS direct_task_count
+                  FROM tasks
+                 WHERE environment_id = $1
+                   AND parent_task_id IS NULL
+                   AND workflow_parent_task_id IS NULL
+                   AND is_incognito = false
+                   AND trashed_at IS NULL
+                   AND folder_id IS NOT NULL
+              GROUP BY folder_id
+              ) task_counts ON task_counts.folder_id = tf.id
+      LEFT JOIN (
+                SELECT parent_folder_id, COUNT(*)::int AS child_folder_count
+                  FROM task_folders
+                 WHERE environment_id = $1
+                   AND parent_folder_id IS NOT NULL
+              GROUP BY parent_folder_id
+              ) child_counts ON child_counts.parent_folder_id = tf.id
+          WHERE tf.environment_id = $1
+          ORDER BY tf.parent_folder_id NULLS FIRST, tf.sort_order ASC, tf.created_at ASC, tf.id ASC`,
+        [params.envId]
+      );
 
-        const createdRes = await query<TaskFolderRow>(
-          `INSERT INTO task_folders (
-             workspace_id,
-             environment_id,
-             parent_folder_id,
-             name,
-             sort_order
-           )
-           VALUES (
-             $1,
-             $2,
-             $3,
-             $4,
-             COALESCE(
-               $5,
-               (
-                 SELECT COALESCE(MAX(sort_order), -1) + 1
-                   FROM task_folders
-                  WHERE environment_id = $2
-                    AND parent_folder_id IS NOT DISTINCT FROM $3::uuid
-               )
+      return {
+        folders: foldersRes.rows.map(serializeTaskFolder)
+      };
+    }
+  );
+
+  fastify.post(
+    `${projectEntityPath}/task-folders`,
+    { preHandler: fastify.authenticate },
+    async (request, reply) => {
+      const params = environmentParams.parse(request.params);
+      const body = taskFolderBody.parse(request.body ?? {});
+      const access = await getProjectAccess(params.envId, request.user.id);
+      if (!access) {
+        return reply.status(404).send({ error: "Project not found" });
+      }
+      await assertParentFolder(body.parentFolderId, params.envId);
+
+      const createdRes = await query<TaskFolderRow>(
+        `INSERT INTO task_folders (
+           workspace_id,
+           environment_id,
+           parent_folder_id,
+           name,
+           sort_order
+         )
+         VALUES (
+           $1,
+           $2,
+           $3,
+           $4,
+           COALESCE(
+             $5,
+             (
+               SELECT COALESCE(MAX(sort_order), -1) + 1
+                 FROM task_folders
+                WHERE environment_id = $2
+                  AND parent_folder_id IS NOT DISTINCT FROM $3::uuid
              )
            )
-           RETURNING id,
-                     workspace_id,
-                     environment_id,
-                     parent_folder_id,
-                     name,
-                     sort_order,
-                     created_at,
-                     updated_at`,
-          [
-            access.workspace_id,
-            params.envId,
-            body.parentFolderId ?? null,
-            body.name,
-            body.sortOrder ?? null
-          ]
-        );
+         )
+         RETURNING id,
+                   workspace_id,
+                   environment_id,
+                   parent_folder_id,
+                   name,
+                   sort_order,
+                   created_at,
+                   updated_at`,
+        [
+          access.workspace_id,
+          params.envId,
+          body.parentFolderId ?? null,
+          body.name,
+          body.sortOrder ?? null
+        ]
+      );
 
-        const created = createdRes.rows[0];
+      const created = createdRes.rows[0];
+      await recordProjectMapChange(pool, {
+        environmentId: params.envId,
+        actorUserId: request.user.id,
+        summary: `created folder "${created.name}" [${created.id}] in ${await describeFolder(pool, created.parent_folder_id)}`
+      });
+
+      return reply.status(201).send({
+        folder: serializeTaskFolder(created)
+      });
+    }
+  );
+
+  fastify.post(
+    `${projectEntityPath}/tasks/move`,
+    { preHandler: fastify.authenticate },
+    async (request, reply) => {
+      const params = environmentParams.parse(request.params);
+      const body = taskMoveBody.parse(request.body ?? {});
+      const access = await getProjectAccess(params.envId, request.user.id);
+      if (!access) {
+        return reply.status(404).send({ error: "Project not found" });
+      }
+      await assertParentFolder(body.folderId, params.envId);
+
+      const movedRes = await query<{ id: string }>(
+        `WITH selected AS (
+           SELECT id, ordinality
+             FROM unnest($2::uuid[]) WITH ORDINALITY AS input(id, ordinality)
+         ),
+         base_order AS (
+           SELECT COALESCE(MAX(folder_sort_order), -1) AS value
+             FROM tasks
+            WHERE environment_id = $1
+              AND folder_id IS NOT DISTINCT FROM $3::uuid
+         )
+         UPDATE tasks t
+            SET folder_id = $3,
+                folder_sort_order = base_order.value + selected.ordinality,
+                updated_at = now()
+           FROM selected, base_order
+          WHERE t.id = selected.id
+            AND t.environment_id = $1
+            AND t.parent_task_id IS NULL
+            AND t.workflow_parent_task_id IS NULL
+        RETURNING t.id`,
+        [params.envId, body.taskIds, body.folderId]
+      );
+
+      if (movedRes.rowCount) {
         await recordProjectMapChange(pool, {
           environmentId: params.envId,
           actorUserId: request.user.id,
-          summary: `created folder "${created.name}" [${created.id}] in ${await describeFolder(pool, created.parent_folder_id)}`
-        });
-
-        return reply.status(201).send({
-          folder: serializeTaskFolder(created)
+          summary: `moved ${await describeMapItems(pool, movedRes.rows.map((row) => row.id))} into ${await describeFolder(pool, body.folderId)}`
         });
       }
-    );
 
-    fastify.post(
-      `${environmentPath}/tasks/move`,
-      { preHandler: fastify.authenticate },
-      async (request, reply) => {
-        const params = environmentParams.parse(request.params);
-        const body = taskMoveBody.parse(request.body ?? {});
-        const access = await getProjectAccess(params.envId, request.user.id);
-        if (!access) {
-          return reply.status(404).send({ error: "Project not found" });
-        }
-        await assertParentFolder(body.folderId, params.envId);
-
-        const movedRes = await query<{ id: string }>(
-          `WITH selected AS (
-             SELECT id, ordinality
-               FROM unnest($2::uuid[]) WITH ORDINALITY AS input(id, ordinality)
-           ),
-           base_order AS (
-             SELECT COALESCE(MAX(folder_sort_order), -1) AS value
-               FROM tasks
-              WHERE environment_id = $1
-                AND folder_id IS NOT DISTINCT FROM $3::uuid
-           )
-           UPDATE tasks t
-              SET folder_id = $3,
-                  folder_sort_order = base_order.value + selected.ordinality,
-                  updated_at = now()
-             FROM selected, base_order
-            WHERE t.id = selected.id
-              AND t.environment_id = $1
-              AND t.parent_task_id IS NULL
-              AND t.workflow_parent_task_id IS NULL
-          RETURNING t.id`,
-          [params.envId, body.taskIds, body.folderId]
-        );
-
-        if (movedRes.rowCount) {
-          await recordProjectMapChange(pool, {
-            environmentId: params.envId,
-            actorUserId: request.user.id,
-            summary: `moved ${await describeMapItems(pool, movedRes.rows.map((row) => row.id))} into ${await describeFolder(pool, body.folderId)}`
-          });
-        }
-
-        return {
-          movedCount: movedRes.rowCount ?? 0
-        };
-      }
-    );
-  }
+      return {
+        movedCount: movedRes.rowCount ?? 0
+      };
+    }
+  );
 
   fastify.patch("/api/task-folders/:folderId", { preHandler: fastify.authenticate }, handlePatchTaskFolder);
   fastify.delete("/api/task-folders/:folderId", { preHandler: fastify.authenticate }, handleDeleteTaskFolder);
