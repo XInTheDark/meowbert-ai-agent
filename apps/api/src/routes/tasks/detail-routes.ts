@@ -11,7 +11,6 @@ import { getDebugMode } from "../../services/admin/admin-settings.js";
 import { assertTaskMember } from "../../services/workspaces/workspace-access.js";
 import { getTaskWorkflowOverview } from "../../services/tasks/task-workflows.js";
 import { loadTaskHarnessSettings } from "../../services/tasks/task-harness-settings.js";
-import { legacyAgentSwarmTaskSql } from "../../services/agent-swarm/legacy.js";
 import { readTaskPayloads } from "../../services/tasks/task-history-reader.js";
 import {
   sanitizeContextUsagePayloadForDebugMode,
@@ -80,8 +79,6 @@ interface TaskDetailRow {
   pending_reason: string | null;
   waiting_for_lanes: boolean;
   workflow_type: TaskWorkflowType | null;
-  // An Agent Swarm from before lanes: readable, but it cannot be continued.
-  is_legacy_swarm: boolean;
   interactive_canvas_id: string | null;
   interactive_canvas_intent: "create" | "update" | "view" | null;
   is_thread: boolean;
@@ -578,7 +575,6 @@ async function loadTaskDetailRecord(taskId: string) {
           EXISTS (SELECT 1 FROM task_swarm_parks p WHERE p.task_id = t.id) AS waiting_for_lanes,
           (SELECT max(tr.started_at) FROM task_runs tr WHERE tr.task_id = t.id AND tr.ended_at IS NULL) AS active_run_started_at,
           t.workflow_type,
-          ${legacyAgentSwarmTaskSql("t")} AS is_legacy_swarm,
           t.interactive_canvas_id,
           t.interactive_canvas_intent,
           (tt.task_id IS NOT NULL) AS is_thread,

@@ -601,9 +601,6 @@ describe("createTaskWithInitialMessage", () => {
           status: "queued"
         }]);
       }
-      if (sql.includes("AS legacy")) {
-        return buildRowsResult([{ legacy: false }]);
-      }
       if (sql.includes("SELECT status") && sql.includes("FROM tasks") && sql.includes("FOR UPDATE") && !sql.includes("workflow_type")) {
         return buildRowsResult([{ status: "awaiting_input" }]);
       }
@@ -682,9 +679,6 @@ describe("createTaskWithInitialMessage", () => {
           workflow_parent_task_id: null,
           status: "queued"
         }]);
-      }
-      if (sql.includes("AS legacy")) {
-        return buildRowsResult([{ legacy: false }]);
       }
       if (sql.includes("SELECT status") && sql.includes("FROM tasks") && sql.includes("FOR UPDATE") && !sql.includes("workflow_type")) {
         return buildRowsResult([{ status: "awaiting_input" }]);

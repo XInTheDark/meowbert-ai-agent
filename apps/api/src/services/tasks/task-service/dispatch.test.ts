@@ -45,29 +45,16 @@ describe("resolveUserTriggeredRunModeInTx", () => {
     const query = vi.fn()
       .mockResolvedValueOnce(buildRowsResult([{
         workflow_type: "agent_swarm", workflow_internal_role: null, workflow_parent_task_id: null, status: "succeeded"
-      }]))
-      .mockResolvedValueOnce(buildRowsResult([{ legacy: false }]));
+      }]));
 
     await expect(resolveUserTriggeredRunModeInTx({ query } as never, "task-1")).resolves.toBe("agent_swarm_leader");
-  });
-
-  it("rejects follow-ups on a swarm from the previous version", async () => {
-    const query = vi.fn()
-      .mockResolvedValueOnce(buildRowsResult([{
-        workflow_type: "agent_swarm", workflow_internal_role: null, workflow_parent_task_id: null, status: "succeeded"
-      }]))
-      .mockResolvedValueOnce(buildRowsResult([{ legacy: true }]));
-
-    await expect(resolveUserTriggeredRunModeInTx({ query } as never, "task-1"))
-      .rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("previous swarm version") });
   });
 
   it("does not let a user message a lane directly", async () => {
     const query = vi.fn()
       .mockResolvedValueOnce(buildRowsResult([{
         workflow_type: "agent_swarm", workflow_internal_role: "lane", workflow_parent_task_id: "task-1", status: "succeeded"
-      }]))
-      .mockResolvedValueOnce(buildRowsResult([{ legacy: false }]));
+      }]));
 
     await expect(resolveUserTriggeredRunModeInTx({ query } as never, "lane-1")).rejects.toMatchObject({ statusCode: 409 });
   });

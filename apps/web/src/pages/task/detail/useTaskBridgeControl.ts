@@ -26,7 +26,6 @@ export function useTaskBridgeControl(input: {
     task
     && (task.task_type ?? "standard") === "standard"
     && task.is_project_master !== true
-    && task.is_legacy_swarm !== true
   );
   const targets = useProjectExecutionTargets(api, projectId, isDesktop && Boolean(task));
   const [isUpdating, setIsUpdating] = useState(false);

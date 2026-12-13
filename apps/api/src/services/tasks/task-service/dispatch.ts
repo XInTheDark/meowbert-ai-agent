@@ -1,6 +1,5 @@
 import type { PoolClient } from "pg";
 import type { TaskWorkflowType, TaskExecutionJob } from "@meowbert/shared";
-import { assertNotLegacyAgentSwarmTaskInTx } from "../../agent-swarm/legacy.js";
 import { expeditePendingTaskDispatchesInTx } from "../expedite-pending-dispatches.js";
 
 class AgentSwarmLaneMessageError extends Error {
@@ -92,7 +91,6 @@ export async function resolveUserTriggeredRunModeInTx(
   }
 
   if (task.workflow_type === "agent_swarm") {
-    await assertNotLegacyAgentSwarmTaskInTx(client, taskId);
     if (task.workflow_internal_role === "lane") {
       throw new AgentSwarmLaneMessageError();
     }

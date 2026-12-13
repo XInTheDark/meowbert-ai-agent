@@ -11,7 +11,6 @@ import type { taskWorkflowPatchSchema } from "../../routes/tasks/shared.js";
 import { config } from "../../lib/config.js";
 import { deleteTaskTreesInTx, type TaskCleanupCandidateResult } from "./task-cleanup.js";
 import { enableAgentSwarmOnTaskInTx } from "../agent-swarm/swarm-row.js";
-import { assertNotLegacyAgentSwarmTaskInTx } from "../agent-swarm/legacy.js";
 import { resolveAgentSwarmSettings } from "../agent-swarm/settings.js";
 
 type TaskWorkflowPatchInput = NonNullable<z.infer<typeof taskWorkflowPatchSchema>>;
@@ -445,7 +444,6 @@ async function transitionToAgentSwarmInTx(
 ): Promise<TaskCleanupCandidateResult> {
   let existing = null;
   if (task.workflow_type === "agent_swarm") {
-    await assertNotLegacyAgentSwarmTaskInTx(client, task.id);
     const existingRes = await client.query<{ config_json: unknown }>(
       "SELECT config_json FROM task_swarms WHERE task_id = $1",
       [task.id]

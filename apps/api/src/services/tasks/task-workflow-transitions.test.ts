@@ -84,7 +84,6 @@ describe("applyWorkflowTransitionInTx", () => {
 
   it("keeps an existing swarm's settings that the request leaves out", async () => {
     const query = vi.fn(async (sql: string) => {
-      if (sql.includes("AS legacy")) return buildRowsResult([{ legacy: false }]);
       if (sql.includes("SELECT config_json FROM task_swarms")) {
         return buildRowsResult([{ config_json: { routerId: "router-1", advanced: { maxDepth: 3 } } }]);
       }

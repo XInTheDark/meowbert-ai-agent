@@ -224,8 +224,6 @@ export interface TaskDetail {
     thread_selected_text?: string | null;
     thread_agent_id?: string | null;
     task_type?: TaskType;
-    // An Agent Swarm from before lanes: readable, but it cannot be continued.
-    is_legacy_swarm?: boolean;
     default_timezone?: string;
     max_steps_override?: number | null;
     time_limit_seconds?: number | null;

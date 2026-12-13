@@ -154,7 +154,7 @@ export function useTaskDetailLoadedController(context: TaskDetailPageContext) {
   const swarm = useTaskSwarmLanes({
     api: context.workspace.api,
     taskId: context.taskId,
-    enabled: loadedTask?.task_type === "agent_swarm" && loadedTask.is_legacy_swarm !== true,
+    enabled: loadedTask?.task_type === "agent_swarm",
     events: controllers.events.events
   });
 
