@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { ensureSandboxWritablePath } from "@meowbert/shared";
 import { toSandboxPath } from "@meowbert/shared/docker-sandbox";
 import { getWorkspaceMemoryDir } from "../memory/main-files.js";
-import { withMemoryWriteLock } from "../memory/write-lock.js";
+import { withMemoryWriteLock } from "@meowbert/shared/memory-write-lock";
 import { parseIndexEntry, serializeIndexEntry, type IndexSourceStamp } from "./entry-file.js";
 import { stampSource } from "./freshness.js";
 import {

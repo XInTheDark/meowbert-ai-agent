@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BridgeSession } from "@meowbert/run-executor/bridge/bridge-session";
-import { BridgeRegistry } from "./bridge-registry";
-import { BridgeMcpServer } from "./bridge-mcp-server";
+import { BridgeRegistry } from "@meowbert/run-executor/bridge/bridge-registry";
+import { BridgeMcpServer } from "@meowbert/run-executor/bridge/bridge-mcp-server";
 
 const TEST_PORT = 38471;
 const TEST_URL = `http://127.0.0.1:${TEST_PORT}/mcp`;

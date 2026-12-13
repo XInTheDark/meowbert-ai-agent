@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { withMemoryWriteLock } from "./write-lock.js";
+import { withMemoryWriteLock } from "@meowbert/shared/memory-write-lock";
 import { saveIndexEntry } from "../file-index/save.js";
 import { lookupIndex } from "../file-index/lookup.js";
 import { readWorkspaceMemoryMainFile, readProjectMemoryMainFile } from "./main-files.js";

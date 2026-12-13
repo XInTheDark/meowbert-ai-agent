@@ -6,7 +6,7 @@ import { inheritedItems } from "./lane-setup.js";
 import { applyLaneModelRoute, buildLaneModelRoute, pickCheckModelRoute, routesToOtherModel } from "./model-route.js";
 import { laneForkSourceSessionKey } from "@meowbert/run-executor/agent-swarm/fork-source-session";
 import { buildPromptCacheKey } from "@meowbert/run-executor/agent/turn-request";
-import { SwarmToolError } from "./tool-error.js";
+import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 
 const router: PlatformModelRouter = {
   id: "router",

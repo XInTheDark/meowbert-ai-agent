@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allocateLaneShares, MINIMUM_LANE_SHARE_TOKENS } from "./budget-shares.js";
 import { judgeBudget, LANE_SHARE_SPENT_REASON, SWARM_BUDGET_SPENT_REASON, SWARM_DEADLINE_REASON } from "./budget.js";
-import { SwarmToolError } from "./tool-error.js";
+import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 
 function state(overrides: Partial<Parameters<typeof judgeBudget>[0]> = {}): Parameters<typeof judgeBudget>[0] {
   return {

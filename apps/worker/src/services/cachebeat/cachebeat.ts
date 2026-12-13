@@ -1,4 +1,4 @@
-import { resolveIdleCompactionForModel, resolveModelTypeForModel } from "@meowbert/shared";
+import { resolveIdleCompactionForModel, resolveModelTypeForModel, TASK_VIEWERS_KEY_PREFIX } from "@meowbert/shared";
 import { buildPromptCacheKey } from "@meowbert/run-executor/agent/turn-request";
 import { hasNewerWorkOrFreshContext } from "../idle-compaction/idle-task.js";
 import { loadLastModelRequest, type LastModelRequest } from "../idle-compaction/last-model-request.js";
@@ -8,7 +8,16 @@ import { claimCachebeat, finishCachebeat, loadCachebeatState, recordCachebeatOut
 import { loadCachebeatPlatformSettings, loadIdleCachebeatTask, type CachebeatPlatformSettings } from "./cachebeat-task.js";
 import { resolveCachebeatWindowEnd } from "./cachebeat-window.js";
 import { requestCacheBeat } from "./meridian-cache-beat.js";
-import { isTaskBeingViewed } from "./task-viewers.js";
+import { redis } from "../../lib/redis.js";
+
+// Whether anyone has the task open now, as recorded by the API's live task event streams.
+async function isTaskBeingViewed(taskId: string): Promise<boolean> {
+  try {
+    return await redis.zcount(`${TASK_VIEWERS_KEY_PREFIX}${taskId}`, Date.now(), "+inf") > 0;
+  } catch {
+    return false;
+  }
+}
 
 // - inactive: cachebeat does not apply to this task now;
 // - beating: check the task again after the delay;

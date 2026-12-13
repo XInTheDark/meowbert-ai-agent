@@ -3,7 +3,7 @@ import { createSwarmActivity, formatActivityNotes, recordFilesWritten, recordSea
 import { resolveLaneMaxSteps, resolveLaneToolChoice } from "@meowbert/run-executor/agent-swarm/forced-submit";
 import { buildMergeMessage } from "./merge-message.js";
 import { takeUntilBlockedNote } from "./notes-store.js";
-import { shouldNudgeRecon } from "./recon-nudge.js";
+import { shouldNudgeRecon } from "@meowbert/run-executor/agent-swarm/step";
 import { buildTurnNotes, formatLaneStatus } from "./turn-notes.js";
 import { normalizeAgentSwarmSettings } from "@meowbert/shared";
 

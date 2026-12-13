@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { AGENT_SWARM_MINIMUM_LANE_STEPS, AGENT_SWARM_MINIMUM_STEP_TOKENS } from "@meowbert/shared";
 import type { SwarmRunContext } from "./config.js";
-import { SwarmToolError } from "./tool-error.js";
+import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 
 // With budgets on, the leader and all lanes share one token budget. A share of it is held back on
 // the swarm row (reserve_tokens) for merge, assembly and Check; the rest is divided across lanes when

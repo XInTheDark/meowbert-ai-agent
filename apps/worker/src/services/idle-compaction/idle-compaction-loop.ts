@@ -1,7 +1,17 @@
 import { listenToPgChannel } from "../../lib/pg-listen.js";
 import { createMasterCheckScheduler } from "../project-master/master-check-scheduler.js";
-import { checkIdleTask } from "./idle-task-check.js";
 import { listRecentlyIdleTasks } from "./idle-task.js";
+import { advanceCachebeat } from "../cachebeat/cachebeat.js";
+import { compactIdleTaskIfDue } from "./idle-compaction.js";
+
+// One check of an idle task: keep its prompt cache warm while cachebeat applies, then compact it
+// while the cache is still warm. Returns the delay until the next check, or null when done.
+async function checkIdleTask(taskId: string): Promise<number | null> {
+  const cachebeat = await advanceCachebeat(taskId);
+  if (cachebeat.kind === "beating") return cachebeat.checkInMs;
+  const outcome = await compactIdleTaskIfDue(taskId, cachebeat.kind === "finished" ? cachebeat.cacheReadAtMs : null);
+  return outcome.kind === "due_later" ? outcome.delayMs : null;
+}
 
 const IDLE_CHANNEL = "task_idle";
 // Notifications set each task's timer. The sweep only catches up after a restart or a dropped connection.

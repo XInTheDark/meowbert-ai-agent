@@ -1,7 +1,7 @@
 import type { BridgeHandoffInfo, BridgeServerStatus, BridgeToolMode } from "@meowbert/shared";
 import { hasBridgeSettings, readBridgeSettings, regenerateBridgeBearerToken, saveBridgeSettings } from "../state";
-import { BridgeMcpServer } from "./bridge-mcp-server";
-import { BridgeRegistry } from "./bridge-registry";
+import { BridgeMcpServer } from "@meowbert/run-executor/bridge/bridge-mcp-server";
+import { BridgeRegistry } from "@meowbert/run-executor/bridge/bridge-registry";
 
 export const bridgeRegistry = new BridgeRegistry();
 

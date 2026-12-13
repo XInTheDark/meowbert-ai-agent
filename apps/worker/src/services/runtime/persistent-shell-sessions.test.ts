@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { resolveSafeOutputPath, writeSafeOutputFile } from "./persistent-shell-output.js";
+import { resolveSafeOutputPath, writeSafeOutputFile } from "@meowbert/shared";
 import { persistentShellTestUtils } from "./persistent-shell-sessions.js";
 
 const execFile = promisify(execFileCallback);

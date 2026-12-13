@@ -6,7 +6,22 @@ import {
 } from "@meowbert/shared";
 import { query } from "../../../lib/db.js";
 import { SPAWNED_TASKS_CTE } from "../../tasks/spawned-tasks-sql.js";
-import { classifyWastedTurn, WASTED_TURN_LOG_STAGES } from "./wasted-turn-kind.js";
+
+const WASTED_TURN_LOG_STAGES = ["run.turn.no_action", "run.turn.plain_text"] as const;
+
+// Classifies one turn-diagnostic log. Runs logged before incompleteReason existed show the
+// output-limit case only as a reasoning-only turn.
+function classifyWastedTurn(payload: {
+  stage?: unknown;
+  incompleteReason?: unknown;
+  outputTypes?: unknown;
+}): WastedTurnKind {
+  if (payload.stage === "run.turn.plain_text") return "plain_text";
+  if (payload.incompleteReason === "max_output_tokens") return "output_limit";
+  const outputTypes = Array.isArray(payload.outputTypes) ? payload.outputTypes : [];
+  if (outputTypes.length > 0 && outputTypes.every((type) => type === "reasoning")) return "reasoning_only";
+  return "empty";
+}
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const MAX_TASK_BREAKDOWN_ROWS = 20;

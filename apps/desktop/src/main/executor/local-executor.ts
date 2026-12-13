@@ -1,6 +1,6 @@
 import type { LocalLiveFolder } from "@meowbert/shared";
 import type { LiveFolderManager } from "../live-folders/manager";
-import type { BridgeRegistry } from "../bridge/bridge-registry";
+import type { BridgeRegistry } from "@meowbert/run-executor/bridge/bridge-registry";
 import { stopDesktopContainers } from "../sandbox-image/resources";
 import { LocalExecutionReadiness } from "./local-readiness";
 import path from "node:path";

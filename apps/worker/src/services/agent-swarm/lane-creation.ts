@@ -10,7 +10,7 @@ import { insertForkSeedInTx, type ForkSeed } from "./fork-seed.js";
 import { countActiveChildrenInTx, insertLaneInTx, type SwarmLaneKind } from "./lane-store.js";
 import { lockSwarmInTx, startQueuedLanesInTx } from "./scheduler.js";
 import { assignSwarmRecordOwner } from "@meowbert/shared";
-import { SwarmToolError } from "./tool-error.js";
+import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 
 export interface NewLane {
   // Chosen by the run that forks, so it can tell each lane where its files live.

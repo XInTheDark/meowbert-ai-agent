@@ -1,6 +1,6 @@
 import type { ResponseInputItem } from "openai/resources/responses/responses";
 import type { SwarmBackend, SwarmRunRef } from "@meowbert/run-executor/agent-swarm/backend";
-import { pool, withTransaction } from "../../lib/db.js";
+import { pool, query, withTransaction } from "../../lib/db.js";
 import { inboxItemsMessage, insertRunInboxMessagesInTx, type RunInboxMessage } from "../agent/run-inbox.js";
 import { chargeSwarmStep, loadBudgetState, markWrapUpNotified } from "./budget.js";
 import { loadAutoCheckFiles, loadBranchUserMessages, loadLatestSpinePath } from "./check.js";
@@ -17,9 +17,14 @@ import { countActiveChildrenInTx, hasOwnLanes } from "./lane-store.js";
 import { claimMergeItemsInTx } from "./merge-message.js";
 import { claimNoteItemsInTx, claimParentShareNoteItemsInTx } from "./notes-delivery.js";
 import { insertSwarmNote } from "./notes-store.js";
-import { recordLaneStep } from "./outcomes.js";
 import { clearSwarmPark, parkSwarmRun } from "./park.js";
 import { claimTurnNoteItemsInTx } from "./turn-notes.js";
+
+// Outcome logging: a lane's step count is kept current as it works, so the leader's status view and
+// the admin outcome view see live numbers.
+async function recordLaneStep(laneTaskId: string): Promise<void> {
+  await query("UPDATE task_swarm_lanes SET steps = steps + 1, updated_at = now() WHERE task_id = $1", [laneTaskId]);
+}
 
 function ownLane(run: SwarmRunRef) {
   const lane = run.swarm.lane;

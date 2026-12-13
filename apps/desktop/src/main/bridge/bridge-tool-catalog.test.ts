@@ -7,7 +7,7 @@ import {
 } from "@meowbert/run-executor/agent-tools/index";
 import { buildCodeModeToolSet } from "@meowbert/run-executor/code-mode/code-mode-tools";
 import { execArgumentsSchema } from "@meowbert/run-executor/code-mode/exec-tool";
-import { BRIDGE_CORE_PROXY_TOOLS } from "./bridge-tool-catalog";
+import { BRIDGE_CORE_PROXY_TOOLS } from "@meowbert/run-executor/bridge/bridge-tool-catalog";
 
 function codeModeToolsByName(newMessageOrganizationEnabled: boolean): Map<string, FunctionTool> {
   const tools = buildResponseTools(

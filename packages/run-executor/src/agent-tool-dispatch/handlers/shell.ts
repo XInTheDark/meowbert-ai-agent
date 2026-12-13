@@ -1,5 +1,5 @@
 import path from "node:path";
-import { withMemoryWriteLock } from "../../memory/write-lock.js";
+import { withMemoryWriteLock } from "@meowbert/shared/memory-write-lock";
 import { validateOrganizationFinalResponse } from "./conversation-organization.js";
 import type { ResponseFunctionToolCall } from "openai/resources/responses/responses";
 import {

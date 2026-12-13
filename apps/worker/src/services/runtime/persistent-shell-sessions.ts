@@ -1,4 +1,4 @@
-import { persistentShellLogPath, readPersistentShellOutput } from "./persistent-shell-output.js";
+import { persistentShellLogPath, readPersistentShellOutput } from "@meowbert/shared";
 import { reserveCreditAndSlot, type CreditReservation } from "./persistent-shell-credits.js";
 import { callPersistentShellRuntime, type PersistentShellRuntimeState } from "./persistent-shell-transport.js";
 import { randomUUID } from "node:crypto";

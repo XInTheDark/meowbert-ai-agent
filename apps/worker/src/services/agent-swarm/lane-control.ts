@@ -17,7 +17,7 @@ import {
   type SwarmLaneRow
 } from "./lane-store.js";
 import { lockSwarmInTx, startQueuedLanesInTx } from "./scheduler.js";
-import { SwarmToolError } from "./tool-error.js";
+import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 
 
 function isActive(lane: Pick<SwarmLaneRow, "status">): boolean {
