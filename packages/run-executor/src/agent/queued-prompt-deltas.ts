@@ -42,5 +42,5 @@ export async function appendQueuedPromptDeltas(execution: AgentExecutionContext)
   const persisted = drained.map(({ item }) => item);
   if (persisted.length === 0) return;
   state.dispatchState.runPersistedItems.push(...persisted);
-  if (state.contextManagement.version === "v2") await recordContextItems(execution.prepared.control.context, state.contextManagement, persisted);
+  await recordContextItems(execution.prepared.control.context, state.contextManagement, persisted);
 }

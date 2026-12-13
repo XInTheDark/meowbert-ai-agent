@@ -44,8 +44,6 @@ export const SUBMIT_RESPONSE_TOOL_NAME = "submit_response";
 export const SUBMIT_REVIEW_TOOL_NAME = "submit_review";
 export const APPLY_PATCH_TOOL_NAME = "apply_patch";
 export const INIT_SANDBOX_TOOL_NAME = "init_sandbox";
-export const CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME = "context_checkpoint_and_compact";
-export const CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME = "context_checkpoint_and_trim";
 export const NEW_CONTEXT_TOOL_NAME = "new_context";
 export const CONTEXT_REPLACE_CALLS_TOOL_NAME = "context_replace_calls";
 export const HISTORY_SEARCH_TOOL_NAME = "history_search";
@@ -119,8 +117,6 @@ export interface ResponseToolAvailability {
   allowSubmitReview?: boolean;
   runShellMaxTimeoutSeconds?: number;
   quickModeActive?: boolean;
-  allowContextManagementTools?: boolean;
-  contextManagementVersion?: "v1" | "v2";
   contextRecoveryPhase?: "normal" | "needs_note" | "needs_reset";
   allowPersistentShellSessions?: boolean;
   // Agent Swarm leaders and Check lanes; forked lanes reuse the tools array they were forked with.

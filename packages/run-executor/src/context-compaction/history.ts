@@ -45,8 +45,23 @@ export function getVisibleMessagesForContextClear(messages: TaskMessageRow[]): T
   return messages.filter((message) => !isCompactionSystemMessage(message));
 }
 
-export function getMessagesForV2ActiveWindow(messages: TaskMessageRow[]): TaskMessageRow[] {
-  return getMessagesAfterLatestCompaction(messages).filter((message) => !isCompactionSystemMessage(message));
+// The retired v1 context management ended a task's history with a summary marker (a compaction, or a
+// checkpoint that compacted, trimmed or cleared). Context windows only write rollover checkpoints.
+function isLegacySummaryMarker(message: TaskMessageRow): boolean {
+  const payload = message.content_json;
+  return payload.kind === COMPACTION_MARKER_KIND
+    || (payload.kind === "context_checkpoint" && payload.action !== "rollover");
+}
+
+// A rollover or recovery marker opens a window that keeps its own history, so the seed starts after
+// it. A task last compacted under v1 starts its first window from that summary instead.
+export function getMessagesForActiveContextWindow(messages: TaskMessageRow[]): TaskMessageRow[] {
+  const recent = getMessagesAfterLatestCompaction(messages);
+  const [first] = recent;
+  if (first && isCompactionSystemMessage(first) && !isLegacySummaryMarker(first)) {
+    return recent.slice(1);
+  }
+  return recent;
 }
 
 export function serializeTaskMessagesForDebug(messages: TaskMessageRow[]): string {

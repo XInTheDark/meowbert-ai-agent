@@ -22,9 +22,6 @@ export {
   truncateWithOptionalLimit
 } from "./token-estimation.js";
 
-export const AUTO_COMPACTION_THRESHOLD_RATIO = 0.85;
-export const TARGET_POST_COMPACTION_RATIO = 0.55;
-export const AUTO_COMPACTION_ERROR_COOLDOWN_MS = 10 * 60 * 1000;
 export const COMPACTION_INPUT_MAX_UTILIZATION = 0.7;
 export const MIN_LIVE_TAIL_ITEM_COUNT = 2;
 export const MAX_LIVE_TAIL_ITEM_COUNT = 32;
@@ -163,18 +160,6 @@ export interface CompactContextInput {
   platformModelMetadata?: PlatformModelMetadata;
   systemPrompt: string;
   conversationItems: ResponseInputItem[];
-  runPersistedItems: ResponseInputItem[];
-  getCurrentLeafMessageId?: () => string | null;
-  setCurrentLeafMessageId?: (messageId: string) => void;
-}
-
-export interface CompactContextResult {
-  status: "skipped" | "compacted" | "error";
-  reason?: string;
-  usageBefore: ContextUsageSnapshot;
-  usageAfter?: ContextUsageSnapshot;
-  backend?: CompactionBackendKind;
-  summaryMarkdown?: string;
 }
 
 export function isAbortError(error: unknown): boolean {

@@ -56,9 +56,7 @@ export async function runIdleCompaction(
   dispatchState.conversationItems.push(note);
   dispatchState.runPersistedItems.push(note);
   // Recorded before the turn it asks for, so an interrupted run replays it ahead of that turn's notes activity.
-  if (execution.state.contextManagement.version === "v2") {
-    await recordContextItems(execution.prepared.control.context, execution.state.contextManagement, [note]);
-  }
+  await recordContextItems(execution.prepared.control.context, execution.state.contextManagement, [note]);
 
   execution.maxRunSteps = Math.min(execution.maxRunSteps, IDLE_COMPACTION_MAX_STEPS);
   try {

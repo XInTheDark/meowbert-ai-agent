@@ -14,9 +14,7 @@ export async function applyRunInboxAppend(
   const state = execution.state;
   state.currentLeafMessageId = append.leafMessageId;
   state.dispatchState.runPersistedItems.splice(0);
-  if (state.contextManagement.version === "v2") {
-    await persistRuntimeNotices(execution);
-    await recordContextItems(execution.prepared.control.context, state.contextManagement, append.items);
-  }
+  await persistRuntimeNotices(execution);
+  await recordContextItems(execution.prepared.control.context, state.contextManagement, append.items);
   state.dispatchState.conversationItems.push(...append.items);
 }

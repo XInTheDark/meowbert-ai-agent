@@ -18,8 +18,6 @@ import { LIVE_SYNC_FILE_VERSIONS_DEFAULT_LIMIT, LIVE_SYNC_FILE_VERSIONS_MAX_LIMI
 import { applyPatchCustomToolDefinition } from "../agent/apply-patch.js";
 import {
   SEARCH_WEB_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME,
   CREATE_PROJECT_CANVAS_TOOL_NAME,
   SHOW_CANVAS_TOOL_NAME,
   CREATE_SUBTASK_TOOL_NAME,
@@ -272,51 +270,6 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
   ...PROJECT_MAP_FUNCTION_TOOLS,
   buildRunShellFunctionTool(),
   SHELL_SESSION_TOOL,
-  {
-    type: "function",
-    name: CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
-    description:
-      "Save a detailed checkpoint of the current work, then compact the active context using the configured context-compaction path.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        checkpoint: {
-          type: "string",
-          description: "Detailed continuity checkpoint describing goals, constraints, decisions, completed work, current state, and next steps."
-        }
-      },
-      required: ["checkpoint"],
-      additionalProperties: false
-    }
-  },
-  {
-    type: "function",
-    name: CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME,
-    description:
-      "For low-impact cases only, save a detailed checkpoint and remove the oldest complete tool-call groups from active context. Count eligible tool calls precisely using 1-based, oldest-first indexing: count N removes tools 1 through N and each paired tool response. Non-tool messages are retained. Make tool_summary detailed enough to preserve all useful facts from the removed calls.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        checkpoint: {
-          type: "string",
-          description: "Detailed continuity checkpoint describing goals, constraints, decisions, completed work, current state, and next steps."
-        },
-        tool_summary: {
-          type: "string",
-          description: "Detailed summary of the removed tool calls and outputs, including useful results, errors, paths, identifiers, and unresolved implications."
-        },
-        count: {
-          type: "integer",
-          minimum: 1,
-          description: "Number of oldest complete tool-call groups to remove; 1 removes only the oldest eligible call and its paired response."
-        }
-      },
-      required: ["checkpoint", "tool_summary", "count"],
-      additionalProperties: false
-    }
-  },
   {
     type: "function",
     name: REFRESH_GH_TOKEN_TOOL_NAME,

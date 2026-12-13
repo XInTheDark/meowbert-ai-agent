@@ -121,7 +121,6 @@ export interface TaskSnapshot {
   mcp_timeout_ms: number;
   image_detail?: WorkspaceImageDetail;
   compaction_backend: WorkspaceCompactionBackend;
-  context_management_tools_enabled: boolean;
   enable_prompt_caching: boolean;
   // Older control planes leave it out, which reads as off.
   idle_compaction_mode?: IdleCompactionMode;

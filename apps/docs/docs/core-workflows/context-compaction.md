@@ -1,87 +1,33 @@
 ---
 title: Context Compaction
-summary: How Meowbert automatically manages long task conversations to stay within model context limits.
+summary: How Meowbert keeps long task conversations within model context limits.
 ---
 
 # Context Compaction
 
-Every model has a maximum context window — a limit on how much conversation history it can process at once. For long-running or multi-turn tasks, the conversation can grow large enough to approach this limit. **Context compaction** is Meowbert's mechanism for handling this gracefully, automatically summarizing older parts of the conversation so the task can continue without losing important information.
+Every model has a context window: a limit on how much conversation it can read in one request. A long task can outgrow it. When the current window fills up, Meowbert moves the task into a fresh **context window**. The agent keeps private notes as it works, and each new window opens with those notes and your recent messages. Nothing is deleted: every earlier window stays in the task's history, and the agent can look up exact details there.
+
+```
+Window 1   your request, the agent's work ... budget runs low, the agent saves its notes
+Window 2   notes + your recent messages ... the work continues
+```
 
 ---
 
-## Why compaction exists
+## What you see in the task
 
-Without compaction, a task that approached the context limit would either:
-- Fail with a context-overflow error, or
-- Silently drop old messages, causing the agent to "forget" earlier decisions.
+When a new window starts, the conversation shows a **Context window rollover** marker with the reason, such as the budget running out or a manual compaction. Tasks that ran before context windows were introduced may also show **Context checkpoint saved** markers from the earlier summary-based flow.
 
-Compaction solves this by replacing the oldest messages with a dense, structured summary written by a dedicated fast model. The summary preserves:
-- The user's original goals and constraints.
-- Key decisions made and their rationale.
-- Actions taken and their results.
-- Errors encountered and how they were resolved.
-- Unresolved questions and open items.
-- Technical details (file paths, variable names, commands used).
+You can also start a new window yourself from the Task Detail header while the task is not running:
 
-The agent then continues the conversation with the summary standing in for the full history — it retains all the context it needs to complete the task, in a fraction of the token budget.
+- Click **Compact Context** to start a new window now. It opens with the agent's notes, your recent messages and the agent's replies to them.
+- Click **Clear Context** to rebuild the window from the conversation as it appears in the task, without the model's hidden reasoning.
 
 ---
 
-## Legacy automatic compaction (V1)
+## How context windows work
 
-Compaction triggers automatically. You don't need to do anything.
-
-### When it triggers
-
-The worker estimates the token count of the current conversation before each model call. If that estimate exceeds **80% of the configured context window**, compaction runs.
-
-### What gets compacted
-
-The compaction algorithm keeps the most recent messages intact (the "live tail") and summarizes the older portion. By default, the last 8 messages are always kept verbatim — this preserves the most recent context (your latest instructions, the agent's most recent output) while summarizing everything before that.
-
-The result is a single summary block that replaces the compacted messages. Future model calls include this summary followed by the live tail.
-
-### The fast model
-
-Compaction uses the platform's dedicated **fast model**, configured in **Admin → Models → Specialized models**, rather than the main task model. This keeps compaction fast and cost-efficient. If it is unset, Meowbert uses the task's resolved model.
-
-### Cooldown after errors
-
-If compaction fails (e.g., the fast model returns an error), a **10-minute cooldown** prevents repeated failed attempts. During the cooldown, the task continues without compaction — if it hits the context limit before the cooldown expires, it may fail. If this happens frequently, check the fast model configuration and API key.
-
----
-
-## How compaction appears in the UI
-
-When compaction runs, a **context compaction event** appears in the task's events stream. It shows:
-
-- Whether it was triggered automatically or manually.
-- Which backend was used (`summary` or `native`).
-- The number of messages that were summarized.
-- The token estimates before and after compaction.
-- The summary text itself (expandable).
-
-This makes it transparent — you can always inspect what was summarized and verify the summary looks correct.
-
-If you enable the experimental native backend, Meowbert stores an opaque OpenAI compaction item instead of a readable summary. In that mode the UI shows a short placeholder note rather than the underlying compacted state.
-
----
-
-## Manual compaction
-
-In addition to automatic compaction, you can trigger compaction manually from the Task Detail view. This is useful when:
-
-- You want to free up context space before sending a large follow-up.
-- The task is in `awaiting_input` and you want to compact before resuming.
-- You want to force a fresh summary at a specific point in the conversation.
-
-Look for the **Compact now** button in the Task Detail actions menu.
-
----
-
-## Agent-managed context (Experimental)
-
-When Context management V2 is active, Meowbert keeps the full conversation in private history and starts a fresh context window when needed. It does not summarize or discard the previous window.
+Meowbert keeps the full conversation in private history and starts a fresh context window when needed. It does not summarize or discard the previous window.
 
 Each window keeps the notes snapshot it opened with, including when a task resumes or runs idle compaction. Saving notes does not rewrite that opening snapshot and invalidate the cached conversation. The notes tools always read the latest notes, and a new window starts with a fresh snapshot.
 
@@ -150,9 +96,7 @@ An admin can turn on the same behavior for every top-level task with **Admin →
 
 After an idle compaction, the context pill in the task header shows a small compaction icon, and its details say when the context was compacted. The percentage still shows the window from before the compaction until the next turn reports new usage.
 
-The earlier V1 option uses checkpoint-and-compact and checkpoint-and-trim tools. These operate on the legacy compaction flow described above.
-
-The context notice in tool results reports exact API input-token usage for the request that produced the tool call. This reading is one request behind because the current tool result was not part of that completed request. V2 budget tracking and the remaining-token tool also include response output tokens and estimate locally added items after the latest model response, following Codex's total-context accounting approach. Before a provider usage sample is available, V2 estimates the prompt and history instead. These estimates are approximate; a large tool result or a provider context-overflow error can still force a new window before a checkpoint is saved.
+The context notice in tool results reports exact API input-token usage for the request that produced the tool call. This reading is one request behind because the current tool result was not part of that completed request. Budget tracking and the remaining-token tool also include response output tokens and estimate locally added items after the latest model response, following Codex's total-context accounting approach. Before a provider usage sample is available, Meowbert estimates the prompt and history instead. These estimates are approximate; a large tool result or a provider context-overflow error can still force a new window before a checkpoint is saved.
 
 ---
 
@@ -160,14 +104,12 @@ The context notice in tool results reports exact API input-token usage for the r
 
 | Config key | Description | Default |
 |---|---|---|
-| `Admin → Models → Specialized models → fastModel` | Model used for compaction summarization | Resolved task model |
 | `Admin → Model → Model metadata` | Per-model context window and provider metadata JSON | `{"default":{"context_window":256000,"type":"openai"}}` |
 | `Admin → Settings → Advanced → Idle compaction for all tasks` | Disabled, Standard (compact idle top-level tasks between runs, like the Project Master) or Full (also compact inside a run once its cache has expired) | Disabled |
 | `Admin → Settings → Advanced → Idle compaction delay` | How long a task sits idle before idle compaction runs. Automatic uses 80% of the model's `prompt_cache_ttl_seconds`; a delay longer than the cache lifetime means no compaction | Automatic |
-| `Workspace Settings → Experiments → Native context compaction` | Experimental Responses API compaction-trigger backend | On |
-| `Workspace Settings → Experiments → Context management tools` | Lets Meowbert save checkpoints and compact or trim its active context | On |
+| `Workspace Settings → Experiments → Native context compaction` | Experimental Responses API compaction for the shared copy Agent Swarm lanes fork from when a conversation is large | On |
 
-You can also set `modelRequestTimeoutMs` (or `modelRequestTimeoutSeconds`) per-workspace in `workspace_settings.model_defaults_json` to control how long compaction model calls are allowed to run before timing out.
+You can also set `modelRequestTimeoutMs` (or `modelRequestTimeoutSeconds`) per-workspace in `workspace_settings.model_defaults_json` to control how long model calls, including idle compaction turns, are allowed to run before timing out.
 
 ### Changing the context window
 
@@ -186,7 +128,7 @@ If you're using models with larger or smaller context windows than the default, 
 }
 ```
 
-Setting it too high won't cause errors but may delay compaction longer than necessary. Setting it too low will cause more frequent compaction, adding latency and cost.
+If it is set too high, a request can exceed the model's real limit, and the provider's error forces a new window before the agent saves its notes. If it is set too low, new windows start more often than needed.
 
 ### Idle compaction settings
 

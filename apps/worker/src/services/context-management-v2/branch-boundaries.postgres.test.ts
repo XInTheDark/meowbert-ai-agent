@@ -100,7 +100,7 @@ describe.skipIf(!databaseUrl)("message context boundaries in PostgreSQL", () => 
 
     const replacement = await message(taskId, a1);
     const store = createDbContextStore(taskId);
-    const result = await resolveContextManagementState(store, { taskId, requestedVersion: "v2", runtimeModel: "test",
+    const result = await resolveContextManagementState(store, { taskId, runtimeModel: "test",
       branchLeafMessageId: replacement, seedItems: [{ role: "user", content: "Replacement U2: revise the plan" }] });
     if (result.state.version !== "v2") throw new Error("Expected V2");
     const branch = result.state;

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   resolveWorkspaceCompactionBackend,
-  resolveWorkspaceContextManagementToolsEnabled,
   resolveWorkspaceMcpTimeoutMs,
   resolveWorkspaceModelRequestTimeoutMs,
   resolveWorkspaceShellToolMaxTimeoutMs
@@ -93,20 +92,5 @@ describe("resolveWorkspaceCompactionBackend", () => {
   it("supports the legacy nativeCompaction flag", () => {
     expect(resolveWorkspaceCompactionBackend({ nativeCompaction: true })).toBe("native");
     expect(resolveWorkspaceCompactionBackend({ nativeCompaction: false })).toBe("summary");
-  });
-});
-
-describe("resolveWorkspaceContextManagementToolsEnabled", () => {
-  it("defaults to true when unset", () => {
-    expect(resolveWorkspaceContextManagementToolsEnabled(undefined)).toBe(true);
-    expect(resolveWorkspaceContextManagementToolsEnabled({})).toBe(true);
-  });
-
-  it("returns false when explicitly disabled", () => {
-    expect(resolveWorkspaceContextManagementToolsEnabled({ contextManagementToolsEnabled: false })).toBe(false);
-  });
-
-  it("returns true when explicitly enabled", () => {
-    expect(resolveWorkspaceContextManagementToolsEnabled({ contextManagementToolsEnabled: true })).toBe(true);
   });
 });

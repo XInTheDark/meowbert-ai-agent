@@ -78,9 +78,8 @@ This page covers the most frequent problems users encounter and how to resolve t
 **What's happening:** The conversation history grew too large for the model to process.
 
 **Fix:**
-- Context compaction should handle this automatically. If it didn't, it may have been on cooldown after a previous error.
-- Check the task's Events tab for a compaction event. If none occurred, the fast model may be misconfigured.
-- Verify the **fast model** in **Admin → Models → Specialized models** is valid for your provider.
+- Meowbert starts a new context window when the model rejects an oversized request and retries once. If the fresh window is also rejected, a single message or tool result is probably larger than the model's limit.
+- Check that the model's `context_window` in **Admin Panel → Model → Model metadata** is not larger than the model's real limit.
 - If the task is critical, cancel it and start fresh with a more focused prompt that provides only the essential context.
 
 See [Context Compaction](/core-workflows/context-compaction) for more detail.

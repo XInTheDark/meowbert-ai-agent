@@ -1,6 +1,5 @@
 import {
   resolveCompatibilityModesForModel,
-  resolveContextManagementVersionForModel,
   resolveContextWindowForModel,
   resolveFallbackModelsForModel,
   resolveModelTypeForModel
@@ -15,13 +14,11 @@ export function createModelFallbackActivator(requireRun: () => ServerRunState) {
   return async (currentModel: string) => {
     const run = requireRun();
     const { runtime } = run.bootstrap;
-    if (runtime.requestedContextManagementVersion !== "v2") return null;
     if (currentModel !== runtime.model) return attempted.has(currentModel) ? runtime : null;
     const metadata = run.snapshot.platform_model_metadata;
     candidates ??= resolveFallbackModelsForModel(runtime.model, metadata);
     attempted.add(runtime.model);
-    const model = candidates.find((candidate) => !attempted.has(candidate)
-      && resolveContextManagementVersionForModel(candidate, metadata) === "v2");
+    const model = candidates.find((candidate) => !attempted.has(candidate));
     if (!model) return null;
     attempted.add(model);
     const quickModel = runtime.providerKind === "platform"

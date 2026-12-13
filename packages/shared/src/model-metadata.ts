@@ -1,7 +1,6 @@
 export interface PlatformModelMetadataEntry extends Record<string, unknown> {
   code_mode?: boolean;
   compatibility?: PlatformModelCompatibilityMode[];
-  context_management?: PlatformContextManagementVersion;
   context_window?: number;
   fallbackModels?: string[];
   type?: PlatformModelType;
@@ -16,7 +15,6 @@ export interface PlatformModelMetadataEntry extends Record<string, unknown> {
 export type PlatformModelMetadata = Record<string, PlatformModelMetadataEntry>;
 export type PlatformModelCompatibilityMode = "noSystemMessages" | "noDeveloperMessages" | "forceFixDoubleResponse" | "forcePersistReasoningContent" | "parseXMLToolCalls" | "disablePdfFile";
 export type PlatformModelType = "openai" | "google" | "claude" | "agy_acp";
-export type PlatformContextManagementVersion = "v1" | "v2";
 
 export const DEFAULT_MAX_CONTEXT_WINDOW_TOKENS = 256_000;
 export const DEFAULT_MODEL_TYPE: PlatformModelType = "openai";
@@ -122,10 +120,6 @@ function normalizeOptionalString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function normalizeContextManagementVersion(value: unknown): PlatformContextManagementVersion | null {
-  return value === "v1" || value === "v2" ? value : null;
-}
-
 function normalizeCompatibilityModes(value: unknown): PlatformModelCompatibilityMode[] {
   if (!Array.isArray(value)) {
     return [];
@@ -156,7 +150,6 @@ function normalizeEntry(rawEntry: unknown, fallbackToDefaultContextWindow: boole
   const compatibilityModes = normalizeCompatibilityModes(entry.compatibility);
   const contextWindow = normalizeContextWindow(entry.context_window);
   const modelType = normalizeModelType(entry.type);
-  const contextManagementVersion = normalizeContextManagementVersion(entry.context_management);
 
   if (hasCompatibilityModes) {
     entry.compatibility = compatibilityModes;
@@ -190,12 +183,6 @@ function normalizeEntry(rawEntry: unknown, fallbackToDefaultContextWindow: boole
     delete entry.agy_thinking_level;
   } else {
     entry.agy_thinking_level = agyThinkingLevel;
-  }
-
-  if (contextManagementVersion === null) {
-    delete entry.context_management;
-  } else {
-    entry.context_management = contextManagementVersion;
   }
 
   if (typeof entry.code_mode !== "boolean") {
@@ -294,23 +281,6 @@ export function resolveContextWindowForModel(model: string | null | undefined, r
   }
 
   return normalizeContextWindow(metadata.default?.context_window) ?? DEFAULT_MAX_CONTEXT_WINDOW_TOKENS;
-}
-
-export function resolveContextManagementVersionForModel(
-  model: string | null | undefined,
-  rawMetadata: unknown
-): PlatformContextManagementVersion {
-  const metadata = normalizePlatformModelMetadata(rawMetadata);
-  const normalizedModel = normalizeModelKey(model);
-
-  if (normalizedModel) {
-    const exact = normalizeContextManagementVersion(metadata[normalizedModel]?.context_management);
-    if (exact) {
-      return exact;
-    }
-  }
-
-  return normalizeContextManagementVersion(metadata.default?.context_management) ?? "v2";
 }
 
 // Code mode is on unless the model's entry (or the default entry) turns it off.

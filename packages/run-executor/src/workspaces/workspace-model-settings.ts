@@ -100,12 +100,6 @@ export function resolveWorkspaceCompactionBackend(
   return "native";
 }
 
-export function resolveWorkspaceContextManagementToolsEnabled(
-  modelDefaults: Record<string, unknown> | null | undefined
-): boolean {
-  return modelDefaults?.contextManagementToolsEnabled !== false;
-}
-
 export function resolveWorkspaceCodeModeEnabled(
   modelDefaults: Record<string, unknown> | null | undefined
 ): boolean {

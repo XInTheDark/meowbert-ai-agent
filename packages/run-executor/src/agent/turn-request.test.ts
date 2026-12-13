@@ -46,10 +46,10 @@ describe("buildAgentTurnRequest", () => {
   it("puts the tools section in the prompt prefix once, and keeps it there on a turn limited to note tools", () => {
     const base = { taskId: "task", promptEnvelope: createPromptEnvelope("Policy"), activeSkillTools: [],
       runToolOptions: { ...createBaseToolOptions(), subtasks: true }, codeMode: true, loadableCapabilities };
-    const first = buildAgentTurnRequest({ ...base, availability: { contextManagementVersion: "v2" } });
+    const first = buildAgentTurnRequest({ ...base, availability: {} });
     sealPromptEnvelope(base.promptEnvelope);
-    const noteTurn = buildAgentTurnRequest({ ...base, availability: { contextManagementVersion: "v2", contextRecoveryPhase: "needs_note" } });
-    const next = buildAgentTurnRequest({ ...base, availability: { contextManagementVersion: "v2" } });
+    const noteTurn = buildAgentTurnRequest({ ...base, availability: { contextRecoveryPhase: "needs_note" } });
+    const next = buildAgentTurnRequest({ ...base, availability: {} });
 
     expect(prefixText(first)).toContain("- spawn_subagent: Start a subagent");
     expect(prefixText(first)).toContain("- `typst`: Create PDF-only reports.");

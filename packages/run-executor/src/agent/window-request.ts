@@ -40,7 +40,6 @@ function restoreEnvelope(execution: AgentExecutionContext, saved: WindowRequestS
 // needs a tool they cannot offer. Idle compaction always replays what the last turn sent.
 async function prepareStoredRequest(execution: AgentExecutionContext, candidate: WindowRequestState, idle: boolean): Promise<WindowRequestState> {
   const window = execution.state.contextManagement;
-  if (window.version !== "v2") return candidate;
   const signature = JSON.stringify({ tools: candidate.tools, toolChoice: candidate.toolChoice });
   const cached = requestStates.get(execution);
   if (cached?.windowId === window.windowId && (idle || cached.signature === signature)) return cached.saved;
@@ -59,7 +58,7 @@ export async function prepareWindowTurnRequest(
   requestedToolChoice: ModelToolChoice = "auto"
 ): Promise<AgentTurnRequest & { toolChoice: ModelToolChoice }> {
   const window = execution.state.contextManagement;
-  if (window.version !== "v2" || execution.laneSeed) return { ...turn, toolChoice: requestedToolChoice };
+  if (execution.laneSeed) return { ...turn, toolChoice: requestedToolChoice };
   const idle = isIdleCompactionRun(execution.job);
   const candidate: WindowRequestState = {
     envelope: structuredClone({ baseVersion: execution.promptEnvelope.baseVersion,

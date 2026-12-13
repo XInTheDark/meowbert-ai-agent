@@ -41,12 +41,10 @@ export async function prepareLaneRun(input: {
   if (seed.capabilities.fresh === true) return null;
   const resolved = await resolveContextManagementState(input.contextStore, {
     taskId: input.taskId,
-    requestedVersion: "v2",
     runtimeModel: input.runtimeModel,
     branchLeafMessageId: input.branchLeafMessageId,
     seedItems: []
   });
-  if (resolved.state.version !== "v2") throw new Error("Agent Swarm lanes need context management v2.");
   let conversationItems = resolved.conversationItems;
   if (conversationItems.length === 0) {
     const forkOutput = findLaneForkOutput(input.messages);

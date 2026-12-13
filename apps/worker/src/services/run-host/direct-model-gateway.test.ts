@@ -49,7 +49,6 @@ describe("createDirectModelGateway", () => {
     const state = createTestServerRunState({ billing, model: "primary", snapshot: {
       platform_model_metadata: { primary: { fallbackModels: ["backup"] }, backup: { type: "google", context_window: 100_000 } }
     } });
-    state.bootstrap.runtime.requestedContextManagementVersion = "v2";
     state.bootstrap.runtime.modelPayload = { reasoning: { effort: "high" }, temperature: 0.4 };
     const gateway = createDirectModelGateway({ requireRun: () => state, reportTurnUsageError: vi.fn() });
     await createModelFallbackActivator(() => state)("primary");

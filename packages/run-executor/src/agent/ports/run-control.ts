@@ -165,7 +165,9 @@ export interface ContextNotesSummary {
 
 // Persistence for v2 context windows, their history items and private notes.
 export interface RunContextStore {
-  freezeVersion(requestedVersion: "v1" | "v2", runtimeModel: string): Promise<"v1" | "v2">;
+  // Records the task's context session on its first run and moves a task that started on the
+  // retired v1 to v2. The version argument stays for desktop builds that still send it.
+  freezeVersion(requestedVersion: "v2", runtimeModel: string): Promise<"v2">;
   openWindow(branchLeafMessageId: string | null): Promise<OpenedContextWindow>;
   loadWindowItems(windowId: string): Promise<ResponseInputItem[]>;
   recordItems(window: ContextWindowRef, records: ContextHistoryRecord[]): Promise<void>;

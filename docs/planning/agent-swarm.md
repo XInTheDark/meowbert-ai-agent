@@ -356,7 +356,7 @@ Update the "Agent Swarm preset contract" section of AGENTS.md to name these file
 
 - The leader is the root task. Its runs use mode `agent_swarm_leader`. Its tool set is the normal task tool set (whatever the user selected) plus the swarm tools.
 - Its system prompt is the standard prompt plus the swarm guide (section 15), added as the `workflow-guide` envelope delta in `setup.ts`. The guide covers both the leader and lane roles, so lanes can inherit the same prefix unchanged.
-- **Swarm tasks require context management v2.** Run preparation forces the requested version to `v2` for the swarm root and every lane, so `resolveFrozenContextManagementVersion` freezes v2 on their first run. Fork seeding (section 13) is defined only for v2 windows.
+- **Swarm tasks run on context windows.** Every task now uses context management v2 (v1 was retired), so the swarm root and every lane have windows from their first run. Fork seeding (section 13) is defined on those windows.
 - If it never splits, the task is an ordinary task.
 
 ### 11.2 Split and Diverge: creating lanes

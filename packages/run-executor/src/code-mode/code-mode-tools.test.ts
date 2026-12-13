@@ -16,7 +16,7 @@ function toolName(tool: Tool): string {
 
 describe("buildCodeModeToolSet", () => {
   it("keeps turn-ending and context tools direct and moves the rest behind exec", () => {
-    const tools = buildResponseTools(options, [], { allowWaitTool: true, contextManagementVersion: "v2" });
+    const tools = buildResponseTools(options, [], { allowWaitTool: true });
     const { responseTools, nestedTools } = buildCodeModeToolSet(tools, 600);
     const directNames = responseTools.map(toolName);
     const nestedNames = nestedTools.map((tool) => tool.name);
@@ -109,13 +109,13 @@ describe("buildCodeModeToolSet", () => {
   });
 
   it("keeps only note writes direct while a checkpoint note is due", () => {
-    const tools = buildResponseTools(options, [], { contextManagementVersion: "v2", contextRecoveryPhase: "needs_note" });
+    const tools = buildResponseTools(options, [], { contextRecoveryPhase: "needs_note" });
 
     expect(buildCodeModeToolSet(tools, 600)).toEqual({ responseTools: tools, nestedTools: [] });
   });
 
   it("leaves the tool list alone when nothing can move behind exec", () => {
-    const tools = buildResponseTools(options, [], { contextManagementVersion: "v2", contextRecoveryPhase: "needs_reset" });
+    const tools = buildResponseTools(options, [], { contextRecoveryPhase: "needs_reset" });
 
     expect(buildCodeModeToolSet(tools, 600)).toEqual({ responseTools: tools, nestedTools: [] });
   });

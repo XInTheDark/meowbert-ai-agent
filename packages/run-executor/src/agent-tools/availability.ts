@@ -21,8 +21,6 @@ import {
   WEB_SEARCH_TOOL
 } from "./function-tools.js";
 import {
-  CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME,
   CREATE_PROJECT_CANVAS_TOOL_NAME,
   SHOW_CANVAS_TOOL_NAME,
   CREATE_SUBTASK_TOOL_NAME,
@@ -69,7 +67,7 @@ function isToolEnabled(
   options: TaskMessageToolOptions,
   availability: ResponseToolAvailability
 ): boolean {
-  if (availability.contextManagementVersion === "v2" && availability.contextRecoveryPhase && availability.contextRecoveryPhase !== "normal") {
+  if (availability.contextRecoveryPhase && availability.contextRecoveryPhase !== "normal") {
     if (availability.contextRecoveryPhase === "needs_note") {
       return tool.name === NOTES_APPEND_TO_FILE_TOOL_NAME || tool.name === NOTES_WRITE_FILE_TOOL_NAME;
     }
@@ -79,20 +77,13 @@ function isToolEnabled(
     return false;
   }
 
-  if (
-    tool.name === CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME
-    || tool.name === CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME
-  ) {
-    return availability.contextManagementVersion === "v1";
-  }
-
   if (tool.name === HISTORY_SEARCH_TOOL_NAME) {
-    return availability.contextManagementVersion === "v2" && availability.allowHistorySearch === true;
+    return availability.allowHistorySearch === true;
   }
 
   // Everyone else reads the history files with a shell, which the Master never gets.
   if (tool.name === HISTORY_READ_ITEM_TOOL_NAME) {
-    return availability.contextManagementVersion === "v2" && availability.allowProjectMasterTools === true;
+    return availability.allowProjectMasterTools === true;
   }
 
   if ([
@@ -104,7 +95,7 @@ function isToolEnabled(
     NOTES_APPEND_TO_FILE_TOOL_NAME,
     NOTES_WRITE_FILE_TOOL_NAME
   ].includes(tool.name)) {
-    return availability.contextManagementVersion === "v2";
+    return true;
   }
 
   if (tool.name === FINAL_RESPONSE_TOOL_NAME) {
@@ -244,7 +235,7 @@ export function buildResponseTools(
   skillTools: FunctionTool[],
   availability: ResponseToolAvailability = {}
 ): Tool[] {
-  if (availability.contextManagementVersion === "v2" && availability.contextRecoveryPhase && availability.contextRecoveryPhase !== "normal") {
+  if (availability.contextRecoveryPhase && availability.contextRecoveryPhase !== "normal") {
     return CONTEXT_V2_FUNCTION_TOOLS.filter((tool) => isToolEnabled(tool, options, availability));
   }
 

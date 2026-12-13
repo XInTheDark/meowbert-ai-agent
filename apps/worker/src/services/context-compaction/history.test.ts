@@ -4,7 +4,7 @@ import type { TaskMessageRow } from "@meowbert/run-executor/agent/types";
 vi.mock("../../lib/config.js", () => ({ config: {} }));
 vi.mock("../runtime/events.js", () => ({ emitTaskEvent: vi.fn() }));
 
-import { getMessagesAfterLatestCompaction, getMessagesForV2ActiveWindow, getVisibleMessagesForContextClear } from "@meowbert/run-executor/context-compaction/history";
+import { getMessagesAfterLatestCompaction, getMessagesForActiveContextWindow, getVisibleMessagesForContextClear } from "@meowbert/run-executor/context-compaction/history";
 
 function message(id: string, role: TaskMessageRow["role"], content: Record<string, unknown>): TaskMessageRow {
   return {
@@ -49,15 +49,33 @@ describe("getVisibleMessagesForContextClear", () => {
   });
 });
 
-describe("getMessagesForV2ActiveWindow", () => {
-  it("seeds only messages after the latest window checkpoint", () => {
+describe("getMessagesForActiveContextWindow", () => {
+  it("seeds only messages after the latest window rollover", () => {
     const recent = message("recent", "user", { text: "Continue" });
 
-    expect(getMessagesForV2ActiveWindow([
+    expect(getMessagesForActiveContextWindow([
       message("old", "user", { text: "Earlier request" }),
-      message("checkpoint", "system", { kind: "context_checkpoint" }),
+      message("rollover", "system", {
+        kind: "context_checkpoint",
+        action: "rollover",
+        response_items: [{ role: "user", content: "archived" }]
+      }),
       recent
     ])).toEqual([recent]);
+  });
+
+  it("starts a task last compacted by the retired v1 flow from its summary", () => {
+    const summary = message("summary", "system", {
+      kind: "context_compaction",
+      response_items: [{ role: "user", content: "Summary of earlier work" }]
+    });
+    const recent = message("recent", "user", { text: "Continue" });
+
+    expect(getMessagesForActiveContextWindow([
+      message("old", "user", { text: "Earlier request" }),
+      summary,
+      recent
+    ])).toEqual([summary, recent]);
   });
 });
 

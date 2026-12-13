@@ -47,8 +47,7 @@ export function buildForkCompactor(
       ?? await prepareCompactedItems({
         ...buildCompactionRunFields(execution, step(), execution.runTiming.runAbortSignal),
         trigger: "manual",
-        conversationItems: head,
-        runPersistedItems: []
+        conversationItems: head
       });
     return [...summary, ...tail];
   };

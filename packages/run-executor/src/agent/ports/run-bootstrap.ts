@@ -72,7 +72,8 @@ export interface RunRuntimeRoute {
   model: string;
   compatibilityModes: PlatformModelCompatibilityMode[];
   modelType: PlatformModelType;
-  requestedContextManagementVersion: "v1" | "v2";
+  // Every run uses context management v2. Desktop builds from before v1 was retired still read this.
+  requestedContextManagementVersion: "v2";
   baseEnvironmentJsonPayload: Record<string, unknown>;
   environmentPayload: Record<string, unknown>;
   modelPayload: Record<string, unknown>;

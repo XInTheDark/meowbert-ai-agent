@@ -8,7 +8,6 @@ import { promptEnvelopeToPrefixItems } from "./prompt-envelope.js";
 import type { AgentExecutionContext } from "./execution-types.js";
 
 export function prepareV2ContextWindowUsage(execution: AgentExecutionContext, prefixItems?: ResponseInputItem[]) {
-  if (execution.state.contextManagement.version !== "v2") return null;
   const state = execution.state.dispatchState;
   const budget = resolveContextWindowBudget({
     contextWindow: execution.prepared.maxContextTokens,
@@ -27,7 +26,6 @@ export function prepareV2ContextWindowUsage(execution: AgentExecutionContext, pr
 
 async function appendBudgetPrompt(execution: AgentExecutionContext, content: string): Promise<void> {
   const context = execution.state.contextManagement;
-  if (context.version !== "v2") return;
   const item: ResponseInputItem = { role: "developer", content };
   await recordContextItems(execution.prepared.control.context, context, [item]);
   execution.state.dispatchState.conversationItems.push(item);
@@ -37,7 +35,7 @@ async function appendBudgetPrompt(execution: AgentExecutionContext, content: str
 export async function maybeAdvanceV2ContextWindow(execution: AgentExecutionContext): Promise<void> {
   const context = execution.state.contextManagement;
   const usage = prepareV2ContextWindowUsage(execution);
-  if (context.version !== "v2" || !usage) return;
+  if (!usage) return;
   const status = getContextWindowTokenStatus(usage, execution.state.dispatchState.conversationItems);
   if (status.limitReached) {
     await resetV2ContextWindow(execution, "automatic");

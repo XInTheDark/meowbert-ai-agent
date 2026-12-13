@@ -5,7 +5,7 @@ import { appendRuntimeNotice, persistRuntimeNotices } from "./runtime-notices.js
 import { TOOLS_PROMPT_REASONS } from "../code-mode/tools-prompt.js";
 
 export async function activateFallbackModel(execution: AgentExecutionContext, error: unknown): Promise<boolean> {
-  if (execution.state.contextManagement.version !== "v2" || !isExhaustedModelRequest(error)) return false;
+  if (!isExhaustedModelRequest(error)) return false;
   if (execution.runTiming.timedRunFinalizing) await execution.prepared.cancellationMonitor.assertNotCancelled();
   else await execution.assertRunNotAborted();
   const prepared = execution.prepared;

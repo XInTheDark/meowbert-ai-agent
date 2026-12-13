@@ -94,7 +94,6 @@ export interface PreparedAgentRunContext {
   runtimeModel: string;
   runtimeCompatibilityModes: PlatformModelCompatibilityMode[];
   runtimeModelType: PlatformModelType;
-  requestedContextManagementVersion: "v1" | "v2";
   runtimeEnvironmentPayload: Record<string, unknown>;
   memoryEnabled: boolean;
   historySearchEnabled: boolean;
@@ -568,7 +567,6 @@ function assemblePreparedContext(
     runtimeModel: runtime.model,
     runtimeCompatibilityModes: runtime.compatibilityModes,
     runtimeModelType: runtime.modelType,
-    requestedContextManagementVersion: runtime.requestedContextManagementVersion,
     runtimeEnvironmentPayload: runtime.environmentPayload,
     memoryEnabled: bootstrap.memoryEnabled,
     historySearchEnabled: bootstrap.embeddingFeatures?.historySearchEnabled === true,

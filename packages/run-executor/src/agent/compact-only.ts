@@ -1,9 +1,6 @@
-import { compactContextNow } from "../context-compaction/index.js";
 import { selectRolloverSeedItems } from "../context-management-v2/rollover-seed.js";
 import { resetV2ContextWindow } from "./context-window.js";
-import { persistContextCheckpoint } from "../context-management/index.js";
 import { reconstructResponseInputItems } from "./utils.js";
-import { buildCompactionRunFields } from "./compaction-input.js";
 import { assertIdleCompactionNotExpired, isIdleCompactionRun, runIdleCompaction } from "./idle-compaction.js";
 import { runAgentStepLoop } from "./loop.js";
 import type { AgentExecutionContext } from "./execution-types.js";
@@ -29,85 +26,38 @@ export async function maybeHandleCompactOnlyRun(execution: AgentExecutionContext
       throw new Error("Manual clear history was not prepared.");
     }
     const reconstructedItems = reconstructResponseInputItems(execution.manualClearItems, { omitReasoning: true });
-    if (execution.state.contextManagement.version === "v2") {
-      await resetV2ContextWindow(execution, "manual_clear", reconstructedItems);
-    } else {
-      execution.state.dispatchState.conversationItems.splice(
-        0,
-        execution.state.dispatchState.conversationItems.length,
-        ...reconstructedItems
-      );
-      await persistContextCheckpoint({
-        control: execution.prepared.control,
-        action: "clear",
-        checkpoint: "Context was manually cleared and reconstructed from the current task history. Reasoning items were omitted.",
-        conversationItems: execution.state.dispatchState.conversationItems,
-        runPersistedItems: execution.state.dispatchState.runPersistedItems,
-        getCurrentLeafMessageId: () => execution.state.currentLeafMessageId,
-        setCurrentLeafMessageId: (messageId: string) => {
-          execution.state.currentLeafMessageId = messageId;
-        }
-      });
-    }
+    await resetV2ContextWindow(execution, "manual_clear", reconstructedItems);
     await execution.prepared.control.emitEvent("log", {
       message: "Context cleared and reconstructed.",
       trigger: "manual",
       contextAction: "clear",
       reasoningItemsOmitted: true,
-      itemCount: reconstructedItems.length,
-      contextManagementVersion: execution.state.contextManagement.version
+      itemCount: reconstructedItems.length
     });
     await finishCompactOnlyRun(execution);
     return true;
   }
 
-  if (execution.job.contextAction === "idle" && execution.state.contextManagement.version === "v2") {
+  if (execution.job.contextAction === "idle") {
     const result = await runIdleCompaction(execution, runAgentStepLoop);
     await execution.prepared.control.emitEvent("log", {
       message: result.notesTurn === "completed"
         ? "Idle context compaction completed."
         : `Idle context compaction rolled the window over without new notes after a model error: ${result.errorMessage}`,
-      trigger: "idle",
-      contextManagementVersion: "v2"
+      trigger: "idle"
     });
     await finishCompactOnlyRun(execution);
     return true;
   }
 
-  if (execution.state.contextManagement.version === "v2") {
-    await resetV2ContextWindow(
-      execution,
-      "manual",
-      selectRolloverSeedItems(execution.state.dispatchState.conversationItems, { replies: true })
-    );
-    await execution.prepared.control.emitEvent("log", {
-      message: "Context compaction completed.",
-      trigger: "manual",
-      contextManagementVersion: "v2"
-    });
-    await finishCompactOnlyRun(execution);
-    return true;
-  }
-
-  const compactResult = await compactContextNow({
-    ...buildCompactionRunFields(execution, 0, execution.runTiming.runAbortSignal),
-    conversationItems: execution.state.dispatchState.conversationItems,
-    runPersistedItems: execution.state.dispatchState.runPersistedItems,
-    getCurrentLeafMessageId: () => execution.state.currentLeafMessageId,
-    setCurrentLeafMessageId: (messageId: string) => {
-      execution.state.currentLeafMessageId = messageId;
-    }
-  });
-
-  if (compactResult.status === "error") {
-    throw new Error(`Context compaction failed: ${compactResult.reason ?? "unknown error"}`);
-  }
-
+  await resetV2ContextWindow(
+    execution,
+    "manual",
+    selectRolloverSeedItems(execution.state.dispatchState.conversationItems, { replies: true })
+  );
   await execution.prepared.control.emitEvent("log", {
     message: "Context compaction completed.",
-    trigger: "manual",
-    usageBefore: compactResult.usageBefore,
-    usageAfter: compactResult.usageAfter
+    trigger: "manual"
   });
   await finishCompactOnlyRun(execution);
   return true;

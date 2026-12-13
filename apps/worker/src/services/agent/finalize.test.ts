@@ -58,11 +58,14 @@ function createExecution() {
     }
   };
 
+  const control = createTestRunControl({ job: job as never, snapshot: snapshot as never });
+  control.context.linkVisibleMessage = vi.fn(async () => {});
+
   return {
     job,
     prepared: {
       features: cloudRunFeatures,
-      control: createTestRunControl({ job: job as never, snapshot: snapshot as never }),
+      control,
       isSubtask: false,
       taskDir: "/tmp/task-1",
       cancellationMonitor,
@@ -91,6 +94,7 @@ function createExecution() {
     },
     state: {
       currentLeafMessageId: null,
+      contextManagement: { version: "v2", taskId: "task-1", windowId: "window-1", contextNodeId: "node-1" },
       dispatchState: {
         finalResponseSegments: []
       },

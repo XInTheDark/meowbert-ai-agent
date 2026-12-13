@@ -13,7 +13,7 @@ it("answers started and unstarted interrupted calls before a follow-up, preservi
   const recordItems = vi.fn(async (_state, records) => { existing.push(...structuredClone(records.map((record) => record.item))); });
   const store = { freezeVersion: async () => "v2", openWindow: async () => ({ windowId: "window", contextNodeId: "private" }),
     loadWindowItems: async () => structuredClone(existing), recordItems } as unknown as RunContextStore;
-  const input = { taskId: "task", requestedVersion: "v2" as const, runtimeModel: "test", branchLeafMessageId: "followup",
+  const input = { taskId: "task", runtimeModel: "test", branchLeafMessageId: "followup",
     seedItems: [{ role: "user", content: "Stop that and do this" }] as ResponseInputItem[] };
   const resumed = await resolveContextManagementState(store, input);
   expect(resumed.conversationItems.slice(0, prefix.length)).toEqual(prefix);

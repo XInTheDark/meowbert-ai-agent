@@ -91,7 +91,7 @@ export function createTestServerRunState(input: TestRunInput = {}): ServerRunSta
       model: input.model ?? "gpt-test",
       compatibilityModes: [],
       modelType: "openai",
-      requestedContextManagementVersion: "v1",
+      requestedContextManagementVersion: "v2",
       baseEnvironmentJsonPayload: input.environmentPayload ?? {},
       environmentPayload: input.environmentPayload ?? {},
       modelPayload: {},

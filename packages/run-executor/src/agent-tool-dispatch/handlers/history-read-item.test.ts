@@ -34,7 +34,7 @@ describe("history_read_item availability", () => {
   const names = (allowProjectMasterTools: boolean) => buildResponseTools(
     { webSearch: false } as never,
     [],
-    { contextManagementVersion: "v2", allowProjectMasterTools }
+    { allowProjectMasterTools }
   ).map((tool) => ("name" in tool ? tool.name : tool.type));
 
   it("is offered to the Project Master, which has no shell, and to nobody else", () => {

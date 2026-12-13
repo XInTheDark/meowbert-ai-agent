@@ -109,7 +109,6 @@ describe("Run API retries", () => {
     const state = createTestServerRunState({ model: "primary", snapshot: { platform_model_metadata: {
       primary: { fallbackModels: ["backup", "last"] }, backup: { type: "google", context_window: 2000 }
     } } });
-    state.bootstrap.runtime.requestedContextManagementVersion = "v2";
     state.bootstrap.runtime.baseEnvironmentJsonPayload = { responses: { temperature: 0.2 } };
     state.bootstrap.runtime.modelPayload = { temperature: 0.4, reasoning: { effort: "high" } };
     const { session, control, token } = await claim();

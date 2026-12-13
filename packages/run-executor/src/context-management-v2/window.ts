@@ -60,17 +60,13 @@ export async function recordContextItems(
 
 export async function resolveContextManagementState(store: RunContextStore, input: {
   taskId: string;
-  requestedVersion: "v1" | "v2";
   runtimeModel: string;
   branchLeafMessageId: string | null;
   seedItems: ResponseInputItem[];
   skipHistoryReplay?: boolean;
 }): Promise<{ state: ContextManagementState; conversationItems: ResponseInputItem[] }> {
-  const version = await store.freezeVersion(input.requestedVersion, input.runtimeModel);
-  if (version !== "v2") {
-    return { state: { version: "v1" }, conversationItems: input.seedItems };
-  }
-
+  // Records the task's context session; tasks that started on the retired v1 move to v2 here.
+  await store.freezeVersion("v2", input.runtimeModel);
   const window = await store.openWindow(input.branchLeafMessageId);
   const state: ContextManagementV2State = {
     version: "v2",

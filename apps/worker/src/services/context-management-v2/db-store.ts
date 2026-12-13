@@ -12,7 +12,7 @@ import {
   loadWindowItems,
   openContextWindow,
   recordContextHistoryRecords,
-  resolveFrozenContextManagementVersion,
+  openContextSession,
   startNewContextWindowRecord
 } from "./service.js";
 import {
@@ -36,7 +36,7 @@ export function createDbContextStore(taskId: string): RunContextStore {
     return ref;
   };
   return {
-    freezeVersion: (requestedVersion, runtimeModel) => resolveFrozenContextManagementVersion({ taskId, requestedVersion, runtimeModel }),
+    freezeVersion: (_requestedVersion, runtimeModel) => openContextSession({ taskId, runtimeModel }),
     openWindow: (branchLeafMessageId) => openContextWindow(taskId, branchLeafMessageId),
     loadWindowItems: (windowId) => loadWindowItems(taskId, windowId),
     recordItems: (window, records) => own(window)

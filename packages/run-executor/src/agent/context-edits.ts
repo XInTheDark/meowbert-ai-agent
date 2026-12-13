@@ -11,7 +11,7 @@ export async function applyPendingContextEdits(execution: AgentExecutionContext)
   const context = execution.state.contextManagement;
   const edits = state.pendingContextEdits ?? [];
   state.pendingContextEdits = [];
-  if (edits.length === 0 || context.version !== "v2") return false;
+  if (edits.length === 0) return false;
 
   const items = state.conversationItems;
   const turns = segmentConversationTurns(items, collectCallNumbers(items, state.callNumbers));

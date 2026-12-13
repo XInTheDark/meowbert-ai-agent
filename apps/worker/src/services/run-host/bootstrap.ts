@@ -21,7 +21,6 @@ import {
   getWorkspaceDefaultAgentId,
   normalizeAgentSwarmSettings,
   resolveCompatibilityModesForModel,
-  resolveContextManagementVersionForModel,
   resolveEffectiveEnvironmentJsonPayload,
   resolveFastModel,
   resolveModelTypeForModel,
@@ -474,10 +473,7 @@ function buildRunRuntimeRoute(input: {
     model: runtimeModel,
     compatibilityModes: resolveCompatibilityModesForModel(runtimeModel, snapshot.platform_model_metadata),
     modelType: resolveModelTypeForModel(runtimeModel, snapshot.platform_model_metadata),
-    // Swarm forks are defined on v2 context windows, so every swarm task uses v2.
-    requestedContextManagementVersion: snapshot.task.workflow_type === "agent_swarm"
-      ? "v2"
-      : resolveContextManagementVersionForModel(runtimeModel, snapshot.platform_model_metadata),
+    requestedContextManagementVersion: "v2",
     baseEnvironmentJsonPayload: input.baseEnvironmentJsonPayload,
     environmentPayload: input.runtimeEnvironmentPayload,
     modelPayload: extractModelRequestPayload(input.runtimeEnvironmentPayload),

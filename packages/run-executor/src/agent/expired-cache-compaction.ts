@@ -34,7 +34,7 @@ function measuredCacheTokens(execution: AgentExecutionContext): number {
 // A freshly forked lane has no prior request of its own (`readAtMs === null`), so its seed stays intact.
 export function shouldCompactExpiredCache(execution: AgentExecutionContext, nowMs: number): boolean {
   const { snapshot } = execution.prepared;
-  if (snapshot.idle_compaction_mode !== "full" || execution.state.contextManagement.version !== "v2") return false;
+  if (snapshot.idle_compaction_mode !== "full") return false;
   if (isNotesOnlyTurn(execution)) return false;
   const readAtMs = lastCacheReadAtMs(execution);
   if (readAtMs === null) return false;
@@ -54,7 +54,6 @@ export async function clearExpiredCacheWindow(execution: AgentExecutionContext):
   appendRuntimeNotice(execution, { role: "user", content: RESUME_NOTICE });
   await execution.prepared.control.emitEvent("log", {
     message: "Context window cleared after its prompt cache expired.",
-    trigger: "cache_expired",
-    contextManagementVersion: "v2"
+    trigger: "cache_expired"
   });
 }

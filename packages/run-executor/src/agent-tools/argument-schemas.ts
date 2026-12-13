@@ -101,16 +101,6 @@ export const shellSessionArgumentsSchema = z.object({
 });
 export const refreshGhTokenArgumentsSchema = z.object({});
 
-export const contextCheckpointAndCompactArgumentsSchema = z.object({
-  checkpoint: z.string().min(1)
-}).strict();
-
-export const contextCheckpointAndTrimArgumentsSchema = z.object({
-  checkpoint: z.string().min(1),
-  tool_summary: z.string().min(1),
-  count: z.number().int().positive()
-}).strict();
-
 export const contextEmptyArgumentsSchema = z.object({}).strict();
 export const contextReplaceCallsArgumentsSchema = z.object({
   from_call_number: z.number().int().min(1),

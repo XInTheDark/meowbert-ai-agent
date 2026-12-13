@@ -183,25 +183,15 @@ export async function openContextWindow(taskId: string, branchLeafMessageId: str
   };
 }
 
-export async function resolveFrozenContextManagementVersion(input: {
-  taskId: string;
-  requestedVersion: "v1" | "v2";
-  runtimeModel: string;
-}): Promise<"v1" | "v2"> {
-  const session = await withTransaction(async (client) => {
-    await client.query(
-      `INSERT INTO task_context_sessions (task_id, version, first_model)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (task_id) DO NOTHING`,
-      [input.taskId, input.requestedVersion, input.runtimeModel]
-    );
-    const result = await client.query<{ version: "v1" | "v2" }>(
-      "SELECT version FROM task_context_sessions WHERE task_id = $1 FOR UPDATE",
-      [input.taskId]
-    );
-    return result.rows[0];
-  });
-  return session?.version ?? input.requestedVersion;
+// Records the task's context session on its first run.
+export async function openContextSession(input: { taskId: string; runtimeModel: string }): Promise<"v2"> {
+  await query(
+    `INSERT INTO task_context_sessions (task_id, version, first_model)
+     VALUES ($1, 'v2', $2)
+     ON CONFLICT (task_id) DO NOTHING`,
+    [input.taskId, input.runtimeModel]
+  );
+  return "v2";
 }
 
 export async function loadWindowItems(taskId: string, windowId: string): Promise<ResponseInputItem[]> {

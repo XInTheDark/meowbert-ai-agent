@@ -95,13 +95,13 @@ Embedding settings are no longer read from `config/global.json`. If you had a `m
 
 ## Context windows and model details
 
-Meowbert needs to know each model's context window to decide when to compact long conversations. Add entries in **Admin Panel → Model → Model metadata**. See [Context Compaction](/core-workflows/context-compaction).
+Meowbert needs to know each model's context window to decide when a long task needs a new context window. Add entries in **Admin Panel → Model → Model metadata**. See [Context Compaction](/core-workflows/context-compaction).
 
 [Code mode](/core-workflows/code-mode) is on for every model by default. If a model handles it poorly, add `"code_mode": false` to that model's entry, or to the `default` entry to turn it off for all models. A workspace only uses code mode when both the model and the workspace allow it.
 
 ### Fallback models
 
-For tasks using context management v2, `fallbackModels` lets a run continue on another model when its model requests exhaust retries and recovery. Meowbert opens a fresh context window with the recent user messages, unread tool results, saved notes, and access to earlier history. A system note tells the fallback model to continue or complete the task.
+`fallbackModels` lets a run continue on another model when its model requests exhaust retries and recovery. Meowbert opens a fresh context window with the recent user messages, unread tool results, saved notes, and access to earlier history. A system note tells the fallback model to continue or complete the task.
 
 Add an ordered list in **Admin Panel → Model → Model metadata**. These are model IDs available through the same provider, rather than agent preset or router IDs. For example, replace these example IDs with models your provider offers:
 
@@ -109,24 +109,21 @@ Add an ordered list in **Admin Panel → Model → Model metadata**. These are m
 {
   "primary-model": {
     "type": "openai",
-    "context_management": "v2",
     "context_window": 256000,
     "fallbackModels": ["backup-model", "second-backup"]
   },
   "backup-model": {
     "type": "claude",
-    "context_management": "v2",
     "context_window": 200000
   },
   "second-backup": {
     "type": "google",
-    "context_management": "v2",
     "context_window": 1000000
   }
 }
 ```
 
-The original model's list is tried in order, once per model per run. Each fallback uses its own type, compatibility settings, context window, and usage rates. The active request payload stays the same, including reasoning effort and other settings from the workspace, agent preset, or router target. Targets configured for v1 are skipped. Put `fallbackModels` on `default` to provide a shared list; an empty list on a model disables that default for it.
+The original model's list is tried in order, once per model per run. Each fallback uses its own type, compatibility settings, context window, and usage rates. The active request payload stays the same, including reasoning effort and other settings from the workspace, agent preset, or router target. Put `fallbackModels` on `default` to provide a shared list; an empty list on a model disables that default for it.
 
 Cancellation, quota limits, and lost or uncertain run operations still stop the run. Fallbacks do not change the task's selected model for future runs.
 

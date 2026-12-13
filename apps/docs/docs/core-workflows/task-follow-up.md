@@ -17,7 +17,7 @@ The events stream (the main area of Task Detail) shows everything that happened 
 - **Assistant messages** — the agent's responses, reasoning, and plans.
 - **Tool calls** — every shell command the agent ran, including the full command text.
 - **Tool output** — the output (stdout/stderr) from each command.
-- **Context compaction events** — when the conversation was summarized to save context space (see [Context Compaction](/core-workflows/context-compaction)).
+- **Context window rollovers** — when the task moved into a fresh context window to stay within the model's limit (see [Context Compaction](/core-workflows/context-compaction)).
 - **Errors and cancellations** — if something went wrong, the details appear here.
 
 Consecutive tool calls share one **Activity** card. Open it to inspect each call and its output. The agent's reasoning appears as short lines between the calls it led to; click one to read it in full. Retry and recovery notices appear in a separate compact box; open it to see the full list, including errors from earlier retries. Messages and inline files stay in the conversation.
@@ -134,4 +134,4 @@ After a task completes, you can start a fresh run from the same prompt by follow
 
 ## Watching for compaction events
 
-For long-running or multi-turn tasks, you may see a **context compaction** event in the stream. This means the conversation history was automatically summarized to keep the context window within model limits. Your follow-up messages still have access to all relevant prior context — the summary preserves goals, decisions, and open items. See [Context Compaction](/core-workflows/context-compaction) for more.
+For long-running or multi-turn tasks, you may see a **Context window rollover** marker in the conversation. It means the task moved into a fresh context window to stay within the model's limit. The new window opens with the agent's notes and your recent messages, and the agent can still read the earlier windows. See [Context Compaction](/core-workflows/context-compaction) for more.

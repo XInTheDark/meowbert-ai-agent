@@ -132,7 +132,7 @@ describe("V2 checkpoint interval", () => {
     expect(persisted).toHaveLength(2);
     expect(history.get("window-1")).toEqual(persisted);
     const resumed = await resolveContextManagementState(store as RunContextStore, {
-      taskId: "task-1", requestedVersion: "v2", runtimeModel: "test", branchLeafMessageId: null, seedItems: []
+      taskId: "task-1", runtimeModel: "test", branchLeafMessageId: null, seedItems: []
     });
     execution.state.contextManagement = resumed.state;
     execution.state.dispatchState.conversationItems.push(...resumed.conversationItems);

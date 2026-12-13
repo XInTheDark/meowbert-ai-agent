@@ -149,20 +149,6 @@ export interface ToolDispatchState {
   pendingMidRunMessages?: string[];
   // The latest of those already posted: what the user gets when final_response is empty.
   lastPostedMessage?: string;
-  pendingContextManagementAction?:
-    | {
-        kind: "compact";
-        checkpoint: string;
-        callId: string;
-      }
-    | {
-        kind: "trim";
-        checkpoint: string;
-        toolSummary: string;
-        count: number;
-        callId: string;
-      }
-    | null;
   pendingContextV2Reset?: boolean;
   // V2 call numbers assigned in this run, by provider call id, and the highest number in use.
   callNumbers?: Map<string, number>;

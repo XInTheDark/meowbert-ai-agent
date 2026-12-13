@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { FunctionTool } from "openai/resources/responses/responses";
 import {
   APPLY_PATCH_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME,
   CREATE_PROJECT_CANVAS_TOOL_NAME,
   SHOW_CANVAS_TOOL_NAME,
   EDIT_CURRENT_TASK_SCHEDULE_TOOL_NAME,
@@ -250,7 +248,7 @@ describe("buildResponseTools", () => {
     expect(invalidNonPositiveLifetime.success).toBe(false);
   });
 
-  it("selects V1 or V2 context tools by the frozen context-management version", () => {
+  it("always offers the context window and notes tools", () => {
     const options = {
       webSearch: false,
       memorySearch: false,
@@ -260,23 +258,13 @@ describe("buildResponseTools", () => {
       enabledSkills: [],
       enabledSources: []
     };
-    const disabled = buildResponseTools(options, []);
-    const enabled = buildResponseTools(options, [], { contextManagementVersion: "v1" });
-    const v2 = buildResponseTools(options, [], { contextManagementVersion: "v2" });
-    const contextToolNames = [
-      CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
-      CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME
-    ];
+    const tools = buildResponseTools(options, []);
 
-    expect(disabled.some((tool) => tool.type === "function" && contextToolNames.includes(tool.name))).toBe(false);
-    expect(enabled.filter((tool) => tool.type === "function" && contextToolNames.includes(tool.name)))
-      .toHaveLength(2);
-    expect(v2.some((tool) => tool.type === "function" && tool.name === NEW_CONTEXT_TOOL_NAME)).toBe(true);
-    expect(v2.some((tool) => tool.type === "function" && tool.name === NOTES_READ_FILE_TOOL_NAME)).toBe(true);
-    expect(v2.some((tool) => tool.type === "function" && contextToolNames.includes(tool.name))).toBe(false);
+    expect(tools.some((tool) => tool.type === "function" && tool.name === NEW_CONTEXT_TOOL_NAME)).toBe(true);
+    expect(tools.some((tool) => tool.type === "function" && tool.name === NOTES_READ_FILE_TOOL_NAME)).toBe(true);
   });
 
-  it("offers history_search only under V2 with session history search switched on", () => {
+  it("offers history_search only with session history search switched on", () => {
     const options = {
       webSearch: false,
       memorySearch: false,
@@ -289,12 +277,11 @@ describe("buildResponseTools", () => {
     const hasHistorySearch = (tools: ReturnType<typeof buildResponseTools>) =>
       tools.some((tool) => tool.type === "function" && tool.name === HISTORY_SEARCH_TOOL_NAME);
 
-    expect(hasHistorySearch(buildResponseTools(options, [], { contextManagementVersion: "v2", allowHistorySearch: true }))).toBe(true);
-    expect(hasHistorySearch(buildResponseTools(options, [], { contextManagementVersion: "v2" }))).toBe(false);
-    expect(hasHistorySearch(buildResponseTools(options, [], { contextManagementVersion: "v1", allowHistorySearch: true }))).toBe(false);
+    expect(hasHistorySearch(buildResponseTools(options, [], { allowHistorySearch: true }))).toBe(true);
+    expect(hasHistorySearch(buildResponseTools(options, []))).toBe(false);
   });
 
-  it("emits provider-compatible names for V2 function tools", () => {
+  it("emits provider-compatible function tool names", () => {
     const tools = buildResponseTools(
       {
         webSearch: false,
@@ -305,8 +292,7 @@ describe("buildResponseTools", () => {
         enabledSkills: [],
         enabledSources: []
       },
-      [],
-      { contextManagementVersion: "v2" }
+      []
     );
     const functionNames = tools
       .filter((tool) => tool.type === "function")
@@ -315,7 +301,7 @@ describe("buildResponseTools", () => {
     expect(functionNames.every((name) => /^[a-zA-Z0-9_-]+$/.test(name))).toBe(true);
   });
 
-  it("only exposes recovery tools while V2 is recovering", () => {
+  it("only exposes recovery tools while the context window is recovering", () => {
     const options = {
       webSearch: true,
       memorySearch: true,
@@ -328,7 +314,6 @@ describe("buildResponseTools", () => {
     const skillTool = { type: "function" as const, name: "enabled_skill", description: "skill", strict: true, parameters: {} };
 
     const tools = buildResponseTools(options, [skillTool], {
-      contextManagementVersion: "v2",
       contextRecoveryPhase: "needs_note"
     });
 

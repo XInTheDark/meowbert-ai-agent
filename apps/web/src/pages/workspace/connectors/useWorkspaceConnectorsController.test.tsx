@@ -42,7 +42,6 @@ vi.mock("../../../contexts/WorkspaceContext", () => ({
       effectiveMcpTimeoutMs: 60000,
       contextCompactionBackend: "native",
       nativeCompactionEnabled: true,
-      contextManagementToolsEnabled: true,
       sendMetadataToModel: false,
       systemPrompt: "",
       personalityId: null,

@@ -35,7 +35,7 @@ describe("Context Management V2 tool calls", () => {
   it("offers and executes note reads directly in a code-mode notes-only turn", async () => {
     const tools = buildCodeModeToolSet(buildResponseTools({ webSearch: false, memorySearch: false,
       scheduleTask: false, subtasks: false, computerUse: false, enabledSkills: [], enabledSources: [] },
-    [], { contextManagementVersion: "v2" }), 60);
+    []), 60);
     expect(tools.responseTools).toContainEqual(expect.objectContaining({ type: "function", name: "notes_read_file" }));
     expect(tools.nestedTools.some((tool) => tool.name === "notes_read_file")).toBe(false);
     const readNote = vi.fn(async () => ({ path: "continuity.md", text: "Intermediate results" }));

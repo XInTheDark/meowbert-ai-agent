@@ -5,7 +5,6 @@ import {
   normalizePlatformModelMetadata,
   resolveCodeModeForModel,
   resolveCompatibilityModesForModel,
-  resolveContextManagementVersionForModel,
   resolveContextWindowForModel,
   resolveIdleCompactionForModel,
   resolveFallbackModelsForModel,
@@ -167,23 +166,6 @@ describe("resolveContextWindowForModel", () => {
     expect(resolveContextWindowForModel("gpt-5.4", { default: { context_window: "bad" } })).toBe(
       DEFAULT_MAX_CONTEXT_WINDOW_TOKENS
     );
-  });
-});
-
-describe("resolveContextManagementVersionForModel", () => {
-  it("defaults to V2 and lets an exact model retain V1", () => {
-    const metadata = {
-      default: { context_management: "v2" },
-      "legacy-model": { context_management: "v1" },
-      invalid: { context_management: "nope" }
-    };
-    expect(resolveContextManagementVersionForModel("new-model", metadata)).toBe("v2");
-    expect(resolveContextManagementVersionForModel("legacy-model", metadata)).toBe("v1");
-    expect(resolveContextManagementVersionForModel("invalid", metadata)).toBe("v2");
-  });
-
-  it("uses V2 when old metadata has no context-management field", () => {
-    expect(resolveContextManagementVersionForModel("gpt-5", { default: { context_window: 256_000 } })).toBe("v2");
   });
 });
 

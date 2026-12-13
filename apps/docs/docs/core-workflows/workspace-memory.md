@@ -54,7 +54,7 @@ Task notes (private to one task)
 └── log.md                     the task's running record
 ```
 
-The agent decides where something goes by who needs it next. The progress of the current task goes in its notes. What a later task in this project needs goes in Project Memory. What every project needs goes in workspace Memory. Task notes exist when the agent manages its own context windows; see [Context Compaction](/core-workflows/context-compaction#the-agent-s-notes).
+The agent decides where something goes by who needs it next. The progress of the current task goes in its notes. What a later task in this project needs goes in Project Memory. What every project needs goes in workspace Memory. Task notes are described in [Context Compaction](/core-workflows/context-compaction#the-agent-s-notes).
 
 ### Memory records
 

@@ -1,14 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  compactContextNow: vi.fn(),
   resetV2ContextWindow: vi.fn()
 }));
-const { compactContextNow, resetV2ContextWindow } = mocks;
+const { resetV2ContextWindow } = mocks;
 
-vi.mock("@meowbert/run-executor/context-compaction/index", () => ({
-  compactContextNow: mocks.compactContextNow
-}));
 vi.mock("@meowbert/run-executor/agent/context-window", () => ({ resetV2ContextWindow: mocks.resetV2ContextWindow }));
 
 import { maybeHandleCompactOnlyRun } from "@meowbert/run-executor/agent/compact-only";
@@ -47,7 +43,7 @@ function buildExecution(restoreStatus?: "awaiting_input" | "succeeded" | "failed
         conversationItems: [],
         runPersistedItems: []
       },
-      contextManagement: { version: "v1" }
+      contextManagement: { version: "v2" }
     }
   } as never;
 }
@@ -56,11 +52,6 @@ describe("maybeHandleCompactOnlyRun", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     control = createFakeRunControl();
-    compactContextNow.mockResolvedValue({
-      status: "success",
-      usageBefore: 10,
-      usageAfter: 5
-    });
   });
 
   it("restores the task status that existed before compaction", async () => {
@@ -75,7 +66,7 @@ describe("maybeHandleCompactOnlyRun", () => {
     expect(control.complete).toHaveBeenCalledWith({ kind: "status", status: "awaiting_input" });
   });
 
-  it("rolls V2 manual compaction into a fresh context window", async () => {
+  it("rolls manual compaction into a fresh context window", async () => {
     const execution = buildExecution("succeeded") as any;
     execution.state.contextManagement = {
       version: "v2",
@@ -100,42 +91,12 @@ describe("maybeHandleCompactOnlyRun", () => {
       { role: "user", content: "request" },
       { role: "assistant", content: "answer" }
     ]);
-    expect(compactContextNow).not.toHaveBeenCalled();
   });
 
-  it("clears V1 context without calling the compaction model or retaining reasoning", async () => {
+  it("seeds a fresh window from the prepared visible history", async () => {
     const execution = buildExecution("succeeded") as any;
     execution.job.contextAction = "clear";
     execution.prepared.maxContextTokens = 1000;
-    execution.manualClearItems = [
-      { role: "user", content: "request before compaction" },
-      { role: "user", content: "request" },
-      { type: "reasoning", encrypted_content: "secret" },
-      { type: "function_call", call_id: "call-1", name: "run_shell", arguments: "{}" }
-    ];
-    execution.state.dispatchState.conversationItems = [];
-
-    await expect(maybeHandleCompactOnlyRun(execution)).resolves.toBe(true);
-
-    expect(compactContextNow).not.toHaveBeenCalled();
-    expect(execution.state.dispatchState.conversationItems).toEqual([
-      { role: "user", content: "request before compaction" },
-      { role: "user", content: "request" },
-      { type: "function_call", call_id: "call-1", name: "run_shell", arguments: "{}" },
-      {
-        type: "function_call_output",
-        call_id: "call-1",
-        output: JSON.stringify({ error: "Recovered missing function_call_output from historical task state." })
-      },
-      expect.objectContaining({ role: "system", content: expect.stringContaining("manual clear") })
-    ]);
-  });
-
-  it("seeds a fresh V2 window from the prepared visible history", async () => {
-    const execution = buildExecution("succeeded") as any;
-    execution.job.contextAction = "clear";
-    execution.prepared.maxContextTokens = 1000;
-    execution.state.contextManagement = { version: "v2" };
     execution.manualClearItems = [
       { role: "user", content: "request" },
       { type: "reasoning", encrypted_content: "secret" },

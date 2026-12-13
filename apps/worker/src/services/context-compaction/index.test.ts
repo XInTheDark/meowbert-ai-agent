@@ -22,17 +22,13 @@ vi.mock("@meowbert/run-executor/context-compaction/native", () => ({
 }));
 
 import { appendMessage } from "../agent-db/index.js";
-import { emitTaskEvent } from "../runtime/events.js";
 import { createTestCompactionRuntime } from "../run-host/test-run-environment.test-fixtures.js";
 import { extractObjectWithToolCall } from "@meowbert/run-executor/lib/openai-tool-output";
-import { compactWithNativeBackend } from "@meowbert/run-executor/context-compaction/native";
 import {
-  compactContextNow,
   estimateContextTokens,
-  maybeAutoCompactContext,
   normalizeCompactionLiveTailStartIndex,
+  prepareCompactedItems,
   prepareConversationHistoryChunksForCompaction,
-  recoverContextAfterContextWindowError,
   selectCompactionLiveTailItems
 } from "@meowbert/run-executor/context-compaction/index";
 import { stringifyContextEstimateValue } from "@meowbert/run-executor/context-compaction/token-estimation";
@@ -280,8 +276,8 @@ describe("normalizeCompactionLiveTailStartIndex", () => {
   });
 });
 
-describe("compactContextNow", () => {
-  it("compacts a single conversation item", async () => {
+describe("prepareCompactedItems", () => {
+  it("summarizes a single conversation item", async () => {
     vi.mocked(extractObjectWithToolCall).mockResolvedValueOnce({
       ok: true,
       value: {
@@ -289,57 +285,23 @@ describe("compactContextNow", () => {
         live_tail_start_index: 1
       }
     });
-    const conversationItems: ResponseInputItem[] = [{ role: "user", content: "Only message" }];
 
-    const result = await compactContextNow({
+    const nextItems = await prepareCompactedItems({
       ...createTestCompactionRuntime({ apiKey: "test", baseUrl: "https://example.com/v1" }, "task-single-item"),
       taskId: "task-single-item",
       step: 1,
       model: "gpt-test",
       maxContextTokens: 100_000,
       systemPrompt: "system",
-      conversationItems,
-      runPersistedItems: []
+      conversationItems: [{ role: "user", content: "Only message" }]
     });
 
-    expect(result.status).toBe("compacted");
+    expect(nextItems.length).toBeGreaterThan(0);
     expect(extractObjectWithToolCall).toHaveBeenCalledOnce();
+    expect(appendMessage).not.toHaveBeenCalled();
   });
 
-  it("persists the exact summary and live-tail items used after compaction", async () => {
-    vi.mocked(extractObjectWithToolCall).mockResolvedValueOnce({
-      ok: true,
-      value: {
-        summary_markdown: "Earlier context summary.",
-        live_tail_start_index: 7
-      }
-    });
-    const conversationItems: ResponseInputItem[] = Array.from({ length: 8 }, (_, index) => ({
-      role: index % 2 === 0 ? "user" : "assistant",
-      content: `message ${index + 1}`
-    }));
-    const runPersistedItems: ResponseInputItem[] = [{ role: "assistant", content: "pending" }];
-
-    const result = await compactContextNow({
-      ...createTestCompactionRuntime({ apiKey: "test", baseUrl: "https://example.com/v1" }, "task-persist"),
-      taskId: "task-persist",
-      step: 2,
-      model: "gpt-test",
-      maxContextTokens: 100_000,
-      systemPrompt: "system",
-      conversationItems,
-      runPersistedItems
-    });
-
-    expect(result.status).toBe("compacted");
-    expect(runPersistedItems).toEqual([]);
-    const persistedPayload = vi.mocked(appendMessage).mock.calls[0][2] as Record<string, unknown>;
-    expect(persistedPayload.response_items).toEqual(conversationItems);
-    expect(conversationItems.at(-2)).toEqual({ role: "user", content: "message 7" });
-    expect(conversationItems.at(-1)).toEqual({ role: "assistant", content: "message 8" });
-  });
-
-  it("persists every summary chunk when the source exceeds one compaction request", async () => {
+  it("summarizes every chunk when the source exceeds one compaction request", async () => {
     const sourceItems: ResponseInputItem[] = Array.from({ length: 12 }, (_, index) => ({
       role: "user",
       content: `source-${index + 1} ${"x".repeat(3_000)}`
@@ -360,188 +322,19 @@ describe("compactContextNow", () => {
         }
       };
     });
-    const conversationItems = [...sourceItems];
 
-    const result = await compactContextNow({
+    const nextItems = await prepareCompactedItems({
       ...createTestCompactionRuntime({ apiKey: "test", baseUrl: "https://example.com/v1" }, "task-chunks"),
       taskId: "task-chunks",
       step: 4,
       model: "gpt-test",
       maxContextTokens: 2_000,
       systemPrompt: "system",
-      conversationItems,
-      runPersistedItems: []
+      conversationItems: [...sourceItems]
     });
 
-    expect(result.status).toBe("compacted");
     expect(extractObjectWithToolCall).toHaveBeenCalledTimes(expectedChunks.length);
-    const persistedPayload = vi.mocked(appendMessage).mock.calls[0][2] as {
-      response_items: ResponseInputItem[];
-      compaction_state: { segments: Array<{ summary_markdown: string }> };
-    };
-    expect(persistedPayload.compaction_state.segments).toHaveLength(expectedChunks.length);
-    expect(persistedPayload.compaction_state.segments.map((segment) => segment.summary_markdown)).toEqual(
-      expectedChunks.map((_, index) => `Summary ${index + 1}`)
-    );
-    expect(persistedPayload.response_items).toEqual(conversationItems);
-    expect(conversationItems.slice(-2)).toEqual(sourceItems.slice(-2));
-  });
-});
-
-describe("maybeAutoCompactContext", () => {
-  it("uses API input tokens as the auto-compaction baseline", async () => {
-    vi.mocked(extractObjectWithToolCall).mockResolvedValueOnce({
-      ok: true,
-      value: {
-        summary_markdown: "API usage summary.",
-        live_tail_start_index: 1
-      }
-    });
-    const conversationItems: ResponseInputItem[] = [{ role: "user", content: "Small local estimate" }];
-    const estimatedInputTokens = estimateContextTokens("system", conversationItems, "gpt-test");
-
-    const result = await maybeAutoCompactContext({
-      ...createTestCompactionRuntime({ apiKey: "test", baseUrl: "https://example.com/v1" }, "task-actual-usage"),
-      taskId: "task-actual-usage",
-      step: 1,
-      model: "gpt-test",
-      maxContextTokens: 1_000,
-      systemPrompt: "system",
-      conversationItems,
-      runPersistedItems: [],
-      actualInputTokens: 850,
-      estimatedInputTokensAtActualMeasurement: estimatedInputTokens
-    });
-
-    expect(result.status).toBe("compacted");
-    expect(result.usageBefore).toMatchObject({
-      usedTokens: 850,
-      source: "actual"
-    });
-  });
-
-  it("falls back to a bounded trim when native auto compaction has no observed effect", async () => {
-    const conversationItems: ResponseInputItem[] = [
-      { role: "user", content: "Earlier task context" },
-      { role: "assistant", content: "Earlier work" }
-    ];
-    const estimatedInputTokens = estimateContextTokens("system", conversationItems, "gpt-test");
-    vi.mocked(compactWithNativeBackend).mockResolvedValueOnce({
-      backend: "native",
-      model: "gpt-test",
-      markerText: "Native context",
-      responseItems: [{ type: "compaction", id: "cmp_1", encrypted_content: "opaque" }] as ResponseInputItem[],
-      nextItems: [{ type: "compaction", id: "cmp_1", encrypted_content: "opaque" }] as ResponseInputItem[],
-      usageAfter: {
-        usedTokens: 10,
-        maxContextTokens: 1_000,
-        utilization: 0.01,
-        source: "estimate",
-        stage: "post_compaction",
-        step: 1
-      },
-      messageMetadata: {},
-      completionMetadata: {}
-    });
-
-    await expect(maybeAutoCompactContext({
-      ...createTestCompactionRuntime({ apiKey: "test", baseUrl: "https://api.openai.com/v1" }, "task-native-loop-guard"),
-      taskId: "task-native-loop-guard",
-      step: 1,
-      model: "gpt-test",
-      compactionBackend: "native",
-      maxContextTokens: 1_000,
-      systemPrompt: "system",
-      conversationItems,
-      runPersistedItems: [],
-      actualInputTokens: 850,
-      estimatedInputTokensAtActualMeasurement: estimatedInputTokens
-    })).resolves.toMatchObject({ status: "compacted", backend: "native" });
-
-    const compactedEstimate = estimateContextTokens("system", conversationItems, "gpt-test");
-    const result = await maybeAutoCompactContext({
-      ...createTestCompactionRuntime({ apiKey: "test", baseUrl: "https://api.openai.com/v1" }, "task-native-loop-guard"),
-      taskId: "task-native-loop-guard",
-      step: 2,
-      model: "gpt-test",
-      compactionBackend: "native",
-      maxContextTokens: 1_000,
-      systemPrompt: "system",
-      conversationItems,
-      runPersistedItems: [],
-      actualInputTokens: 900,
-      estimatedInputTokensAtActualMeasurement: compactedEstimate
-    });
-
-    expect(result).toMatchObject({ status: "compacted", backend: "summary" });
-    expect(conversationItems).toEqual([
-      expect.objectContaining({
-        role: "system",
-        content: expect.stringContaining("Native context compaction did not reduce")
-      })
-    ]);
-    expect(compactWithNativeBackend).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("recoverContextAfterContextWindowError", () => {
-  it("falls back to a bounded trim marker when summary compaction fails", async () => {
-    const conversationItems: ResponseInputItem[] = Array.from({ length: 20 }, (_, index) => ({
-      role: "user",
-      content: `message ${index + 1} ${"x".repeat(500)}`
-    }));
-    const runPersistedItems: ResponseInputItem[] = [
-      { role: "assistant", content: "old persisted item" }
-    ];
-
-    const result = await recoverContextAfterContextWindowError({
-      ...createTestCompactionRuntime({
-        apiKey: "test",
-        baseUrl: "https://example.com/v1"
-      }, "task-1"),
-      taskId: "task-1",
-      step: 3,
-      model: "gpt-test",
-      maxContextTokens: 1_200,
-      systemPrompt: "system",
-      conversationItems,
-      runPersistedItems,
-      getCurrentLeafMessageId: () => "leaf-1",
-      reason: "Your input exceeds the context window of this model."
-    });
-
-    expect(result.status).toBe("compacted");
-    expect(runPersistedItems).toEqual([]);
-    expect(conversationItems[0]).toEqual(expect.objectContaining({
-      role: "system",
-      content: expect.stringContaining("## Context Trim Recovery")
-    }));
-    expect(conversationItems.length).toBeLessThanOrEqual(9);
-    expect(appendMessage).toHaveBeenCalledWith(
-      "task-1",
-      "system",
-      expect.objectContaining({
-        kind: "context_compaction",
-        response_items: [
-          expect.objectContaining({
-            role: "system",
-            content: expect.stringContaining("## Context Trim Recovery")
-          })
-        ],
-        compaction: expect.objectContaining({
-          trigger: "recovery",
-          recoveryFallback: "trim",
-          sourceItemCount: 20
-        })
-      }),
-      expect.objectContaining({
-        parentMessageId: "leaf-1"
-      })
-    );
-    expect(emitTaskEvent).toHaveBeenCalledWith("task-1", "compaction", expect.objectContaining({
-      trigger: "recovery",
-      status: "completed",
-      recoveryFallback: "trim"
-    }));
+    expect(nextItems.slice(-2)).toEqual(sourceItems.slice(-2));
+    expect(appendMessage).not.toHaveBeenCalled();
   });
 });

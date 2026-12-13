@@ -23,13 +23,8 @@ describe("Context Management V2 service", () => {
   });
 
   it("uses a non-reserved alias when loading the latest context window", async () => {
-    const transactionClient = {
-      query: vi.fn()
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ version: "v2" }] })
-    };
-    mocks.withTransaction.mockImplementationOnce(async (callback: (client: typeof transactionClient) => Promise<unknown>) => callback(transactionClient));
     mocks.query
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: "visible-node-1" }] })
       .mockResolvedValueOnce({
         rows: [{
@@ -46,25 +41,19 @@ describe("Context Management V2 service", () => {
 
     await resolveContextManagementState(createDbContextStore(TASK_ID), {
       taskId: TASK_ID,
-      requestedVersion: "v2",
       runtimeModel: "gpt-test",
       branchLeafMessageId: null,
       seedItems: []
     });
 
-    const latestWindowQuery = mocks.query.mock.calls[1]?.[0] as string;
+    const latestWindowQuery = mocks.query.mock.calls[2]?.[0] as string;
     expect(latestWindowQuery).toContain("FROM task_context_windows context_window");
     expect(latestWindowQuery).not.toContain("FROM task_context_windows window");
   });
 
   it("skips old window history when a clear will replace it", async () => {
-    const transactionClient = {
-      query: vi.fn()
-        .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ version: "v2" }] })
-    };
-    mocks.withTransaction.mockImplementationOnce(async (callback: (client: typeof transactionClient) => Promise<unknown>) => callback(transactionClient));
     mocks.query
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [{ id: "visible-node-1" }] })
       .mockResolvedValueOnce({ rows: [{
         id: "window-1",
@@ -78,7 +67,6 @@ describe("Context Management V2 service", () => {
 
     const result = await resolveContextManagementState(createDbContextStore(TASK_ID), {
       taskId: TASK_ID,
-      requestedVersion: "v2",
       runtimeModel: "gpt-test",
       branchLeafMessageId: null,
       seedItems: [],
@@ -86,7 +74,7 @@ describe("Context Management V2 service", () => {
     });
 
     expect(result.conversationItems).toEqual([]);
-    expect(mocks.query).toHaveBeenCalledTimes(4);
+    expect(mocks.query).toHaveBeenCalledTimes(5);
     expect(readTaskPayloads).not.toHaveBeenCalled();
   });
 

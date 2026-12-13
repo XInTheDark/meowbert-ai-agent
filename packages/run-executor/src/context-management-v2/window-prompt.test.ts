@@ -39,7 +39,7 @@ async function request(windowItems: ResponseInputItem[], tail: ResponseInputItem
     taskId: state.taskId, activeSkillTools: [], promptEnvelope: createPromptEnvelope("Task prompt"),
     runToolOptions: { webSearch: false, memorySearch: false, scheduleTask: false, subtasks: false,
       computerUse: false, enabledSkills: [], enabledSources: [] },
-    availability: { contextManagementVersion: "v2" }
+    availability: {}
   });
   const create = vi.fn(async (_request: ModelGatewayRequest) => ({
     response: { output: [], output_text: "" }, weightedTokens: 0

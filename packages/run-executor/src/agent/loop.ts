@@ -6,14 +6,7 @@ import { getSandboxNetworkEnabled, WORKSPACE_DEFAULT_TOOLSET_CANVAS_SKILL_ID as 
 import { resolvePersistentRuntimeEnabled } from "./runtime.js";
 import { calculateContextUsagePercent } from "@meowbert/shared/context-usage";
 import { buildDesktopComputerUnavailableMessage } from "../computer/desktop-computer-status.js";
-import {
-  compactContextNow,
-  emitActualContextUsage,
-  estimateContextTokens,
-  maybeAutoCompactContext,
-  recoverContextAfterContextWindowError
-} from "../context-compaction/index.js";
-import { checkpointAndTrimContext, persistContextCheckpoint } from "../context-management/index.js";
+import { emitActualContextUsage, estimateContextTokens } from "../context-compaction/index.js";
 import { getResponseTotalTokens } from "../context-management-v2/token-usage.js";
 import { appendHarnessStepNotices, recordHarnessTurnTokens } from "./harness-run-steps.js";
 import { maybeAdvanceV2ContextWindow, prepareV2ContextWindowUsage } from "./context-window-budget.js";
@@ -41,7 +34,6 @@ import { prepareWindowTurnRequest } from "./window-request.js";
 import type { FunctionTool } from "openai/resources/responses/responses";
 import { appendPromptEnvelopeDelta, sealPromptEnvelope } from "./prompt-envelope.js";
 import { appendQueuedPromptDeltas } from "./queued-prompt-deltas.js";
-import { buildCompactionRunFields } from "./compaction-input.js";
 import { buildTimedRunFinalizationMessage } from "../tasks/recurring-run-utils.js";
 import type { AgentExecutionContext, AgentStepAvailability } from "./execution-types.js";
 import type { Tool } from "openai/resources/responses/responses";
@@ -179,40 +171,6 @@ function maybeAppendWindingDownNotice(execution: AgentExecutionContext, availabi
   });
 }
 
-async function maybeRunAutoCompaction(execution: AgentExecutionContext, step: number): Promise<void> {
-  if (execution.state.contextManagement.version === "v2") {
-    await maybeAdvanceV2ContextWindow(execution);
-    return;
-  }
-  const autoCompactionResult = await maybeAutoCompactContext({
-    ...buildCompactionRunFields(
-      execution,
-      step,
-      execution.runTiming.timedRunFinalizing
-        ? execution.prepared.cancellationMonitor.signal
-        : execution.runTiming.runAbortSignal
-    ),
-    conversationItems: execution.state.dispatchState.conversationItems,
-    runPersistedItems: execution.state.dispatchState.runPersistedItems,
-    actualInputTokens: execution.state.lastActualContextUsage?.inputTokens,
-    estimatedInputTokensAtActualMeasurement: execution.state.lastActualContextUsage?.estimatedInputTokens,
-    emitPreUsage: !execution.state.hasActualContextUsage,
-    getCurrentLeafMessageId: () => execution.state.currentLeafMessageId,
-    setCurrentLeafMessageId: (messageId: string) => {
-      execution.state.currentLeafMessageId = messageId;
-    }
-  });
-
-  if (autoCompactionResult.status === "error") {
-    await execution.prepared.control.emitEvent("error", {
-      message: `Auto context compaction failed: ${autoCompactionResult.reason ?? "unknown error"}`
-    });
-  }
-  if (autoCompactionResult.status === "compacted") {
-    execution.state.lastActualContextUsage = null;
-  }
-}
-
 async function appendComputerAvailabilityPrompt(execution: AgentExecutionContext): Promise<{
   allowComputerLocalShell: boolean;
   allowComputerVisualTools: boolean;
@@ -302,14 +260,12 @@ async function recordModelResponseUsage(input: {
     maxContextTokens: input.execution.prepared.maxContextTokens,
     percent: calculateContextUsagePercent(inputTokens, input.execution.prepared.maxContextTokens)
   };
-  if (input.execution.state.contextManagement.version === "v2") {
-    console.info("[context-management-v2]", JSON.stringify({
-      version: "v2",
-      itemCount: input.execution.state.dispatchState.conversationItems.length,
-      tokenActual: inputTokens,
-      latencyStep: input.step
-    }));
-  }
+  console.info("[context-management-v2]", JSON.stringify({
+    version: "v2",
+    itemCount: input.execution.state.dispatchState.conversationItems.length,
+    tokenActual: inputTokens,
+    latencyStep: input.step
+  }));
   await emitActualContextUsage({
     control: input.execution.prepared.control,
     step: input.step,
@@ -419,13 +375,11 @@ async function createTurnResponse(
           }
         });
         if (recovered) {
-          if (execution.state.contextManagement.version === "v2") {
-            await resetV2ContextWindow(
-              execution,
-              "model_request_recovery",
-              withoutWindowSetupItems(execution.state.dispatchState.conversationItems)
-            );
-          }
+          await resetV2ContextWindow(
+            execution,
+            "model_request_recovery",
+            withoutWindowSetupItems(execution.state.dispatchState.conversationItems)
+          );
           recoveredItemCount += 1;
         }
         return recovered;
@@ -497,10 +451,7 @@ async function requestModelTurn(input: {
         ? Math.min(execution.prepared.runShellMaxTimeoutSeconds, BRIDGE_MAX_RUN_SHELL_TIMEOUT_SECONDS)
         : execution.prepared.runShellMaxTimeoutSeconds,
       quickModeActive: availability.quickModeActive,
-      contextManagementVersion: execution.state.contextManagement.version,
-      contextRecoveryPhase: execution.state.contextManagement.version === "v2"
-        ? execution.state.contextManagement.recoveryPhase
-        : undefined,
+      contextRecoveryPhase: execution.state.contextManagement.recoveryPhase,
       allowPersistentShellSessions: resolvePersistentRuntimeEnabled(execution.prepared.snapshot.task, execution.prepared.runtimeEnvironmentPayload),
       useClaudeWebSearch: execution.prepared.runtimeModelType === "claude"
         || (isBridgeMode(execution) && execution.prepared.runtimeModelType !== "agy_acp"),
@@ -568,53 +519,17 @@ async function requestModelTurnWithContextRecovery(input: {
       throw error;
     }
 
-    if (input.execution.state.contextManagement.version === "v2") {
-      const message = error instanceof Error ? error.message : String(error);
-      await input.execution.prepared.control.emitEvent("thinking_end", {
-        step: input.step,
-        recovery: "context_window_rollover"
-      });
-      await input.execution.prepared.control.emitEvent("log", {
-        message: "Model request exceeded the context window. Opening a fresh context window and retrying the turn.",
-        phase: "context_window_recovery",
-        error: message
-      });
-      await resetV2ContextWindow(input.execution, "provider_overflow");
-      return requestModelTurn(input);
-    }
-
     const message = error instanceof Error ? error.message : String(error);
     await input.execution.prepared.control.emitEvent("thinking_end", {
       step: input.step,
-      recovery: "context_compaction"
+      recovery: "context_window_rollover"
     });
     await input.execution.prepared.control.emitEvent("log", {
-      message: "Model request exceeded the context window. Compacting context and retrying the turn.",
-      phase: "context_compaction_recovery",
+      message: "Model request exceeded the context window. Opening a fresh context window and retrying the turn.",
+      phase: "context_window_recovery",
       error: message
     });
-
-    const recoveryResult = await recoverContextAfterContextWindowError({
-      ...buildCompactionRunFields(
-        input.execution,
-        input.step,
-        input.execution.runTiming.timedRunFinalizing
-          ? input.execution.prepared.cancellationMonitor.signal
-          : input.execution.runTiming.runAbortSignal
-      ),
-      conversationItems: input.execution.state.dispatchState.conversationItems,
-      runPersistedItems: input.execution.state.dispatchState.runPersistedItems,
-      getCurrentLeafMessageId: () => input.execution.state.currentLeafMessageId,
-      setCurrentLeafMessageId: (messageId: string) => {
-        input.execution.state.currentLeafMessageId = messageId;
-      },
-      reason: message
-    });
-
-    if (recoveryResult.status !== "compacted") {
-      throw error;
-    }
-
+    await resetV2ContextWindow(input.execution, "provider_overflow");
     return requestModelTurn(input);
   }
 }
@@ -692,9 +607,7 @@ function buildDispatchContext(execution: AgentExecutionContext, turn: ModelTurnR
         })
       }
       : {}),
-    contextManagementV2: execution.state.contextManagement.version === "v2"
-      ? execution.state.contextManagement
-      : null,
+    contextManagementV2: execution.state.contextManagement,
     workspaceId: execution.prepared.snapshot.task.workspace_id,
     environmentId: execution.prepared.snapshot.task.environment_id,
     actorUserId: execution.prepared.runActorUserId ?? null,
@@ -837,66 +750,6 @@ function handleNoToolCallFallback(execution: AgentExecutionContext, availability
   return "continue";
 }
 
-async function applyPendingContextManagementAction(
-  execution: AgentExecutionContext,
-  step: number
-): Promise<boolean> {
-  const action = execution.state.dispatchState.pendingContextManagementAction;
-  if (!action) {
-    return false;
-  }
-  execution.state.dispatchState.pendingContextManagementAction = null;
-
-  if (action.kind === "compact") {
-    const compactResult = await compactContextNow({
-      ...buildCompactionRunFields(execution, step, execution.runTiming.runAbortSignal),
-      conversationItems: execution.state.dispatchState.conversationItems,
-      runPersistedItems: execution.state.dispatchState.runPersistedItems,
-      getCurrentLeafMessageId: () => execution.state.currentLeafMessageId,
-      setCurrentLeafMessageId: (messageId: string) => {
-        execution.state.currentLeafMessageId = messageId;
-      }
-    });
-    if (compactResult.status === "error") {
-      throw new Error(`Context compaction failed: ${compactResult.reason ?? "unknown error"}`);
-    }
-    await persistContextCheckpoint({
-      control: execution.prepared.control,
-      action: "compact",
-      checkpoint: action.checkpoint,
-      conversationItems: execution.state.dispatchState.conversationItems,
-      runPersistedItems: execution.state.dispatchState.runPersistedItems,
-      getCurrentLeafMessageId: () => execution.state.currentLeafMessageId,
-      setCurrentLeafMessageId: (messageId: string) => {
-        execution.state.currentLeafMessageId = messageId;
-      }
-    });
-  } else {
-    await checkpointAndTrimContext({
-      control: execution.prepared.control,
-      checkpoint: action.checkpoint,
-      toolSummary: action.toolSummary,
-      count: action.count,
-      triggeringCallId: action.callId,
-      conversationItems: execution.state.dispatchState.conversationItems,
-      runPersistedItems: execution.state.dispatchState.runPersistedItems,
-      getCurrentLeafMessageId: () => execution.state.currentLeafMessageId,
-      setCurrentLeafMessageId: (messageId: string) => {
-        execution.state.currentLeafMessageId = messageId;
-      }
-    });
-  }
-
-  await execution.prepared.control.emitEvent("log", {
-    message: action.kind === "compact"
-      ? "Context checkpoint saved and context compacted."
-      : `Context checkpoint saved and ${action.count} tool calls trimmed.`,
-    phase: "context_management",
-    action: action.kind
-  });
-  return true;
-}
-
 function wroteNotes(response: ModelTurnResponse): boolean {
   return response.output.some((item) => item.type === "function_call" && isContextManagementV2Tool(item.name));
 }
@@ -933,9 +786,6 @@ async function processModelTurnResult(
     return "continue";
   }
   if (await applyPendingContextEdits(execution)) {
-    return "continue";
-  }
-  if (await applyPendingContextManagementAction(execution, step)) {
     return "continue";
   }
   if (execution.state.dispatchState.subagentWaitDeadline) return "break";
@@ -1027,7 +877,7 @@ async function runSingleAgentStep(execution: AgentExecutionContext, step: number
   }
   await persistRuntimeNotices(execution);
   if (!isBridgeMode(execution)) {
-    await maybeRunAutoCompaction(execution, step);
+    await maybeAdvanceV2ContextWindow(execution);
   }
   const computerAvailability = await appendComputerAvailabilityPrompt(execution);
   const turn = await requestModelTurnWithRecovery({
@@ -1068,7 +918,6 @@ function handleStepError(execution: AgentExecutionContext, error: unknown): "con
 }
 
 export async function runAgentStepLoop(execution: AgentExecutionContext): Promise<void> {
-  execution.state.contextManagement ??= { version: "v1" };
   let reachedMaxRunSteps = true;
 
   for (let step = 0; step < execution.maxRunSteps; step += 1) {

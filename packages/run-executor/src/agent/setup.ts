@@ -9,8 +9,7 @@ import { buildSystemPrompt } from "./prompt.js";
 import { toSandboxText } from "@meowbert/shared/docker-sandbox";
 import { maybeAutoGenerateTaskTitle } from "./model.js";
 import {
-  getMessagesAfterLatestCompaction,
-  getMessagesForV2ActiveWindow,
+  getMessagesForActiveContextWindow,
   getVisibleMessagesForContextClear,
 } from "../context-compaction/index.js";
 import { buildContextWindowGuidance } from "../context-management-v2/prompts.js";
@@ -341,15 +340,9 @@ async function resolveRunConversation(input: {
 }> {
   const { job, prepared, isManualClear } = input;
   const forceIncludeIssues: string[] = [];
-  const frozenContextManagementVersion = await prepared.control.context.freezeVersion(
-    prepared.requestedContextManagementVersion,
-    prepared.runtimeModel
-  );
   const activeContextMessages = isManualClear
     ? getVisibleMessagesForContextClear(prepared.snapshot.messages)
-    : frozenContextManagementVersion === "v2"
-      ? getMessagesForV2ActiveWindow(prepared.snapshot.messages)
-      : getMessagesAfterLatestCompaction(prepared.snapshot.messages);
+    : getMessagesForActiveContextWindow(prepared.snapshot.messages);
   const mappedConversationItems = await mapMessagesForResponsesInput(
     activeContextMessages,
     input.taskInputDir,
@@ -364,7 +357,6 @@ async function resolveRunConversation(input: {
   );
   const resolvedContextManagement = await resolveContextManagementState(prepared.control.context, {
     taskId: job.taskId,
-    requestedVersion: frozenContextManagementVersion,
     runtimeModel: prepared.runtimeModel,
     branchLeafMessageId: prepared.snapshot.branch_leaf_message_id,
     seedItems: isManualClear ? [] : mappedConversationItems,
@@ -397,24 +389,20 @@ async function buildRunPromptEnvelope(input: {
   if (guide) {
     appendPromptEnvelopeDelta(promptEnvelope, { reason: "workflow-guide", role: "developer", content: guide });
   }
-  if (input.contextManagement.version === "v2") {
-    input.conversationItems.unshift(
-      ...(await buildV2WindowDeveloperItems(prepared.control.context, {
-        state: input.contextManagement,
-        agentName: prepared.runtimeAgentId ?? "main"
-      })),
-      { role: "developer", content: buildContextWindowGuidance({
-        historySearch: prepared.historySearchEnabled,
-        historyFiles: prepared.isProjectMaster !== true,
-        clearAfterPauseSeconds: resolveLongPauseClearSeconds(prepared)
-      }) }
-    );
-  }
+  input.conversationItems.unshift(
+    ...(await buildV2WindowDeveloperItems(prepared.control.context, {
+      state: input.contextManagement,
+      agentName: prepared.runtimeAgentId ?? "main"
+    })),
+    { role: "developer", content: buildContextWindowGuidance({
+      historySearch: prepared.historySearchEnabled,
+      historyFiles: prepared.isProjectMaster !== true,
+      clearAfterPauseSeconds: resolveLongPauseClearSeconds(prepared)
+    }) }
+  );
   if (workflowPrompt?.liveState) {
     const item: ResponseInputItem = { role: "developer", content: workflowPrompt.liveState };
-    if (input.contextManagement.version === "v2") {
-      await recordContextItems(prepared.control.context, input.contextManagement, [item]);
-    }
+    await recordContextItems(prepared.control.context, input.contextManagement, [item]);
     input.conversationItems.push(item);
     prepared.runPersistedItems.push(item);
   }
@@ -610,7 +598,7 @@ async function buildRunPrompts(input: {
     workflow: input.workflow,
     scheduleInfo: prepared.scheduleInfo,
     projectContextPromptData: projectContextInitData.projectContext,
-    taskNotesEnabled: conversation.contextManagement.version === "v2"
+    taskNotesEnabled: true
   });
   const systemPrompt = toSandboxText(usingLaneSeed
     ? laneRun!.promptEnvelope.baseFrames[0]?.content ?? fullSystemPrompt

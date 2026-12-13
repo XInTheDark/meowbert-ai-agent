@@ -26,16 +26,8 @@ vi.mock("@meowbert/run-executor/computer/desktop-computer-status", () => ({
 }));
 
 vi.mock("@meowbert/run-executor/context-compaction/index", () => ({
-  compactContextNow: vi.fn(async () => ({ status: "compacted" })),
   emitActualContextUsage: vi.fn(),
-  estimateContextTokens: vi.fn(() => 0),
-  maybeAutoCompactContext: vi.fn(async () => ({ status: "skipped" })),
-  recoverContextAfterContextWindowError: vi.fn(async () => ({ status: "compacted" }))
-}));
-
-vi.mock("@meowbert/run-executor/context-management/index", () => ({
-  checkpointAndTrimContext: vi.fn(),
-  persistContextCheckpoint: vi.fn()
+  estimateContextTokens: vi.fn(() => 0)
 }));
 
 // The loop's view of a model turn: the response, with the run's control handle left out of the call.
@@ -104,12 +96,7 @@ vi.mock("@meowbert/run-executor/tasks/recurring-run-utils", () => ({
 
 import { persistModelRequestRecovery } from "@meowbert/run-executor/agent/model-request-recovery";
 import { dispatchResponseOutput } from "@meowbert/run-executor/agent-tool-dispatch/index";
-import {
-  compactContextNow,
-  emitActualContextUsage,
-  recoverContextAfterContextWindowError
-} from "@meowbert/run-executor/context-compaction/index";
-import { persistContextCheckpoint } from "@meowbert/run-executor/context-management/index";
+import { emitActualContextUsage } from "@meowbert/run-executor/context-compaction/index";
 import { createFakeRunControl } from "../run-host/test-run-environment.test-fixtures.js";
 import { runAgentStepLoop } from "@meowbert/run-executor/agent/loop";
 import { resetV2ContextWindow } from "@meowbert/run-executor/agent/context-window";
@@ -169,7 +156,6 @@ function createExecutionContext() {
         shell_tool_max_timeout_ms: 30_000,
         image_detail: "auto",
         compaction_backend: "summary",
-        context_management_tools_enabled: false,
         platform_model_metadata: {},
         enable_prompt_caching: true,
         task: {
@@ -230,6 +216,7 @@ function createExecutionContext() {
     },
     state: {
       currentLeafMessageId: null,
+      contextManagement: { version: "v2", taskId: "task-1", windowId: "w1", contextNodeId: "n1", recoveryPhase: "normal" },
       dispatchState: {
         conversationItems: [],
         runPersistedItems: [],
@@ -263,10 +250,7 @@ function createExpiredTimedExecutionContext() {
 describe("runAgentStepLoop", () => {
   const mockedCreateModelResponseWithRetry = modelTurn;
   const mockedDispatchResponseOutput = vi.mocked(dispatchResponseOutput);
-  const mockedRecoverContextAfterContextWindowError = vi.mocked(recoverContextAfterContextWindowError);
-  const mockedCompactContextNow = vi.mocked(compactContextNow);
   const mockedEmitActualContextUsage = vi.mocked(emitActualContextUsage);
-  const mockedPersistContextCheckpoint = vi.mocked(persistContextCheckpoint);
   const mockedResetV2ContextWindow = vi.mocked(resetV2ContextWindow);
   const mockedPersistModelRequestRecovery = vi.mocked(persistModelRequestRecovery);
 
@@ -318,15 +302,14 @@ describe("runAgentStepLoop", () => {
     ]));
   });
 
-  it.each(["v1", "v2"])("preserves the original error when no fallback applies in %s", async (version) => {
+  it("preserves the original error when no fallback applies", async () => {
     const execution = createExecutionContext();
-    execution.state.contextManagement = { version };
     const error = exhaustedModelRequest(new Error("502 provider down"));
     execution.prepared.control.activateFallbackModel.mockResolvedValue(null);
     mockedCreateModelResponseWithRetry.mockRejectedValueOnce(error);
     await expect(runAgentStepLoop(execution)).rejects.toBe(error);
     expect(mockedResetV2ContextWindow).not.toHaveBeenCalled();
-    expect(execution.prepared.control.activateFallbackModel).toHaveBeenCalledTimes(version === "v2" ? 1 : 0);
+    expect(execution.prepared.control.activateFallbackModel).toHaveBeenCalledOnce();
   });
 
   it("tries the existing context overflow recovery before switching to a fallback", async () => {
@@ -364,7 +347,6 @@ describe("runAgentStepLoop", () => {
     const execution = createExecutionContext();
     execution.promptEnvelope = envelope.createPromptEnvelope("Stable task policy");
     execution.prepared.snapshot.task.scratch_was_evicted = true;
-    execution.state.contextManagement = { version: "v1" };
     execution.state.dispatchState.conversationItems = [{ role: "user", content: "Continue" }];
     vi.mocked(appendPromptEnvelopeDelta).mockImplementation(envelope.appendPromptEnvelopeDelta);
     vi.mocked(sealPromptEnvelope).mockImplementation(envelope.sealPromptEnvelope);
@@ -618,7 +600,7 @@ describe("runAgentStepLoop", () => {
     expect(execution.runTiming.reachedMaxRunSteps).toBe(false);
     expect(execution.state.dispatchState.conversationItems).toContainEqual({
       role: "user",
-      content: "[System: Your last reply was plain text, which the user does not see. If it was your answer, send it again through final_response; otherwise keep working with tools.]"
+      content: expect.stringMatching(/^\[System:\ Your\ last\ reply\ was\ plain\ text,\ which\ the\ user\ does\ not\ see\.\ If\ it\ was\ your\ answer,\ send\ it\ again\ through\ final_response;\ otherwise\ keep\ working\ with\ tools\.\]/)
     });
   });
 
@@ -644,52 +626,6 @@ describe("runAgentStepLoop", () => {
     expect(execution.state.finalResponseFromTool).toBeNull();
     expect(execution.state.waitRequest).toBeNull();
     expect(execution.state.stopRequest).toBeNull();
-  });
-
-  it("runs checkpoint compaction through the existing compactContextNow path", async () => {
-    mockedCreateModelResponseWithRetry
-      .mockResolvedValueOnce({ output: [], output_text: "", usage: undefined } as never)
-      .mockResolvedValueOnce({ output: [], output_text: "", usage: undefined } as never);
-    mockedDispatchResponseOutput
-      .mockImplementationOnce(async (_output, _ctx, state) => {
-        state.pendingContextManagementAction = {
-          kind: "compact",
-          checkpoint: "Detailed checkpoint",
-          callId: "call-compact"
-        };
-        return {
-          sawToolCall: true,
-          sawFunctionToolCall: true,
-          finalResponse: null,
-          waitRequest: null,
-          stopRequest: null,
-          workflowPause: null
-        };
-      })
-      .mockResolvedValueOnce({
-        sawToolCall: true,
-        sawFunctionToolCall: true,
-        finalResponse: { response: "done", notify: true, partial: false },
-        waitRequest: null,
-        stopRequest: null,
-        workflowPause: null
-      });
-    const execution = createExecutionContext();
-    execution.prepared.snapshot.context_management_tools_enabled = true;
-
-    await runAgentStepLoop(execution as never);
-
-    expect(mockedCompactContextNow).toHaveBeenCalledOnce();
-    expect(mockedCompactContextNow).toHaveBeenCalledWith(expect.objectContaining({
-      taskId: "task-1",
-      compactionBackend: "summary",
-      conversationItems: execution.state.dispatchState.conversationItems,
-      runPersistedItems: execution.state.dispatchState.runPersistedItems
-    }));
-    expect(mockedPersistContextCheckpoint).toHaveBeenCalledWith(expect.objectContaining({
-      action: "compact",
-      checkpoint: "Detailed checkpoint"
-    }));
   });
 
   it("marks the run as reaching the max step limit when every step continues", async () => {
@@ -774,7 +710,7 @@ describe("runAgentStepLoop", () => {
     );
     expect(execution.state.dispatchState.conversationItems).toContainEqual({
       role: "user",
-      content: "[System: Your previous turn produced no answer text and no tool calls. Call final_response() if you are done, use wait() for a bounded delay or shell-session condition, or keep working with tools.]"
+      content: expect.stringMatching(/^\[System:\ Your\ previous\ turn\ produced\ no\ answer\ text\ and\ no\ tool\ calls\.\ Call\ final_response\(\)\ if\ you\ are\ done,\ use\ wait\(\)\ for\ a\ bounded\ delay\ or\ shell\-session\ condition,\ or\ keep\ working\ with\ tools\.\]/)
     });
   });
 
@@ -1096,45 +1032,6 @@ describe("runAgentStepLoop", () => {
     };
     expect("promptCacheTtl" in request).toBe(false);
     expect(request.promptCacheTtl).toBeUndefined();
-  });
-
-  it("compacts context and retries once when the model rejects an oversized turn", async () => {
-    mockedCreateModelResponseWithRetry
-      .mockRejectedValueOnce(new Error("Your input exceeds the context window of this model. Please adjust your input and try again."))
-      .mockResolvedValueOnce({
-        output: [],
-        output_text: "",
-        usage: undefined
-      } as never);
-    mockedDispatchResponseOutput.mockResolvedValueOnce({
-      sawToolCall: true,
-      sawFunctionToolCall: true,
-      finalResponse: { response: "Recovered.", notify: true },
-      waitRequest: null,
-      stopRequest: null,
-      workflowPause: null
-    });
-
-    const execution = createExecutionContext();
-    execution.state.dispatchState.conversationItems = [
-      { role: "user", content: "large history" }
-    ];
-
-    await runAgentStepLoop(execution as never);
-
-    expect(mockedRecoverContextAfterContextWindowError).toHaveBeenCalledWith(expect.objectContaining({
-      taskId: "task-1",
-      step: 0,
-      model: "gpt-test",
-      conversationItems: execution.state.dispatchState.conversationItems,
-      runPersistedItems: execution.state.dispatchState.runPersistedItems,
-      reason: "Your input exceeds the context window of this model. Please adjust your input and try again."
-    }));
-    expect(mockedCreateModelResponseWithRetry).toHaveBeenCalledTimes(2);
-    expect(execution.state.finalResponseFromTool).toEqual({
-      response: "Recovered.",
-      notify: true
-    });
   });
 
   it("rolls over v2 context and retries with only the latest user request", async () => {

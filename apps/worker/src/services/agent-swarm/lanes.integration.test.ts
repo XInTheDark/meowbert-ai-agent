@@ -136,9 +136,10 @@ describe.skipIf(!databaseUrl)("Agent Swarm lanes in PostgreSQL", () => {
   function executionFor(job: TaskExecutionJob) {
     return {
       job,
+      prepared: { control: { context: { recordItems: async () => {} } } },
       state: {
         currentLeafMessageId: null,
-        contextManagement: { version: "v1" as const },
+        contextManagement: { version: "v2" as const, taskId: job.taskId, windowId: "window-1", contextNodeId: "node-1" },
         dispatchState: { conversationItems: [] as Array<{ role: string; content: string }>, runPersistedItems: [] }
       }
     } as never as Parameters<typeof appendSwarmMergeMessage>[0] & { state: { dispatchState: { conversationItems: Array<{ role: string; content: string }> } } };

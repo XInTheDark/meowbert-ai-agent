@@ -5,7 +5,6 @@ export {
 } from "./shared.js";
 export type {
   CompactContextInput,
-  CompactContextResult,
   CompactionBackendKind,
   CompactionTrigger,
   ContextUsageSnapshot
@@ -17,15 +16,9 @@ export {
 } from "./summary.js";
 export {
   getMessagesAfterLatestCompaction,
-  getMessagesForV2ActiveWindow,
+  getMessagesForActiveContextWindow,
   getVisibleMessagesForContextClear,
   isCompactionSystemMessage,
   serializeTaskMessagesForDebug
 } from "./history.js";
-export {
-  compactContextNow,
-  emitActualContextUsage,
-  maybeAutoCompactContext,
-  prepareCompactedItems,
-  recoverContextAfterContextWindowError
-} from "./orchestration.js";
+export { emitActualContextUsage, prepareCompactedItems } from "./orchestration.js";

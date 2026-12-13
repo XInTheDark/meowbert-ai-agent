@@ -6,7 +6,6 @@ import { ensureTaskHistoryWarm } from "../tasks/task-history.js";
 import {
   resolveWorkspaceCodeModeEnabled,
   resolveWorkspaceCompactionBackend,
-  resolveWorkspaceContextManagementToolsEnabled,
   resolveWorkspaceMcpTimeoutMs,
   resolveWorkspaceModelRequestTimeoutMs,
   resolveWorkspaceSendMetadataToModel,
@@ -315,8 +314,7 @@ function resolveSnapshotRuntimeSettings(modelDefaults: Record<string, unknown>, 
     model_request_timeout_ms: resolveWorkspaceModelRequestTimeoutMs(modelDefaults),
     shell_tool_max_timeout_ms: resolveWorkspaceShellToolMaxTimeoutMs(modelDefaults),
     mcp_timeout_ms: resolveWorkspaceMcpTimeoutMs(modelDefaults),
-    compaction_backend: resolveWorkspaceCompactionBackend(modelDefaults),
-    context_management_tools_enabled: resolveWorkspaceContextManagementToolsEnabled(modelDefaults)
+    compaction_backend: resolveWorkspaceCompactionBackend(modelDefaults)
   };
 }
 

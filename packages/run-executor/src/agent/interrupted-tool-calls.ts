@@ -44,9 +44,7 @@ export async function reportInterruptedToolCalls(input: {
     { role: "system", content: notice }
   ];
   input.conversationItems.push(...items);
-  if (input.contextManagement.version === "v2") {
-    await recordContextItems(control.context, input.contextManagement, items);
-  }
+  await recordContextItems(control.context, input.contextManagement, items);
   await control.resolveInterruptedToolCalls(calls.map((call) => call.callId));
   return messageId;
 }

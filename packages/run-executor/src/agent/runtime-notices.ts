@@ -15,8 +15,6 @@ export function appendRuntimeNotice(execution: AgentExecutionContext, item: Resp
 export async function persistRuntimeNotices(execution: AgentExecutionContext): Promise<void> {
   const pending = pendingNotices.get(execution) ?? [];
   if (pending.length === 0) return;
-  if (execution.state.contextManagement.version === "v2") {
-    await recordContextItems(execution.prepared.control.context, execution.state.contextManagement, pending);
-  }
+  await recordContextItems(execution.prepared.control.context, execution.state.contextManagement, pending);
   pendingNotices.delete(execution);
 }

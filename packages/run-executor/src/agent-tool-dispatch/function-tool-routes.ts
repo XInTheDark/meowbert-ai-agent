@@ -1,8 +1,6 @@
 import type { ResponseFunctionToolCall } from "openai/resources/responses/responses";
 import {
   APPLY_PATCH_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME,
-  CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME,
   CREATE_PROJECT_CANVAS_TOOL_NAME,
   SHOW_CANVAS_TOOL_NAME,
   CREATE_SUBTASK_TOOL_NAME,
@@ -45,7 +43,6 @@ import type { ApplyPatchFunctionToolCall } from "../agent/apply-patch.js";
 import { SEARCH_TOOLS_TOOL_NAME } from "../code-mode/search-tools-tool.js";
 import { handleApplyPatch } from "./handlers/apply-patch.js";
 import { handleMarkArtifact } from "./handlers/artifacts.js";
-import { handleContextManagementTool } from "./handlers/context-management.js";
 import { handleConversationOrganization } from "./handlers/conversation-organization.js";
 import { handleCreateProjectCanvas } from "./handlers/create-project-canvas.js";
 import { handleIndexLookup, handleIndexSave } from "./handlers/file-index.js";
@@ -154,8 +151,6 @@ export const FUNCTION_TOOL_ROUTES = buildRouteTable([
   ["host_shell", handleHostShell],
   [RUN_SHELL_TOOL_NAME, handleRunShell],
   [SHELL_SESSION_TOOL_NAME, handleShellSession],
-  [CONTEXT_CHECKPOINT_AND_COMPACT_TOOL_NAME, handleContextManagementTool],
-  [CONTEXT_CHECKPOINT_AND_TRIM_TOOL_NAME, handleContextManagementTool],
   [REFRESH_GH_TOKEN_TOOL_NAME, handleRefreshGitHubToken],
   // Forked lanes inherit the leader's tool list, but only the leader talks to the user.
   [SEND_MESSAGE_TOOL_NAME, (item, ctx, state) => ctx.swarm?.run.lane

@@ -5,13 +5,11 @@ import { createModelFallbackActivator } from "./model-fallback.js";
 function fixture() {
   const state = createTestServerRunState({ model: "primary", environmentPayload: { responses: { temperature: 0.4 } },
     snapshot: { platform_model_metadata: {
-      default: {}, primary: { fallbackModels: ["primary", "legacy", "backup", "backup", "last"] },
-      legacy: { context_management: "v1" },
+      default: {}, primary: { fallbackModels: ["primary", "backup", "backup", "last"] },
       backup: { type: "claude", context_window: 200_000, compatibility: ["disablePdfFile"], fallbackModels: ["unapproved"] },
       last: { type: "google", context_window: 1_000_000 }
     } }
   });
-  state.bootstrap.runtime.requestedContextManagementVersion = "v2";
   state.bootstrap.runtime.modelPayload = { reasoning: { effort: "high" }, max_output_tokens: 100_000 };
   state.bootstrap.runtime.environmentPayload = { responses: state.bootstrap.runtime.modelPayload, persistent_runtime: { enabled: true } };
   return { state, activate: createModelFallbackActivator(() => state) };
@@ -34,19 +32,12 @@ describe("model fallback route", () => {
     expect(last?.environmentPayload).toEqual(original.environmentPayload);
   });
 
-  it("uses only the original ordered list, skips v1, and stops after each candidate once", async () => {
+  it("uses only the original ordered list and stops after each candidate once", async () => {
     const { activate } = fixture();
     expect(await activate("arbitrary-model")).toBeNull();
     expect((await activate("primary"))?.model).toBe("backup");
     expect((await activate("primary"))?.model).toBe("backup");
     expect((await activate("backup"))?.model).toBe("last");
     expect(await activate("last")).toBeNull();
-  });
-
-  it("leaves v1 routes unchanged", async () => {
-    const { state, activate } = fixture();
-    state.bootstrap.runtime.requestedContextManagementVersion = "v1";
-    expect(await activate("primary")).toBeNull();
-    expect(state.bootstrap.runtime.model).toBe("primary");
   });
 });

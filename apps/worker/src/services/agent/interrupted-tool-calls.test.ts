@@ -11,7 +11,7 @@ function prepare(unfinishedToolCalls: PreparedAgentRunContext["unfinishedToolCal
   return { control, prepared };
 }
 
-const v1 = { version: "v1" } as ContextManagementState;
+const context = { version: "v2", taskId: "task-1", windowId: "w1", contextNodeId: "n1" } as ContextManagementState;
 
 describe("reportInterruptedToolCalls", () => {
   it("tells the agent about calls an earlier run left unfinished, on the current branch, and clears them", async () => {
@@ -20,7 +20,7 @@ describe("reportInterruptedToolCalls", () => {
     ]);
     const conversationItems: ResponseInputItem[] = [];
 
-    const leaf = await reportInterruptedToolCalls({ prepared, contextManagement: v1, conversationItems });
+    const leaf = await reportInterruptedToolCalls({ prepared, contextManagement: context, conversationItems });
 
     expect(control.appendMessage).toHaveBeenCalledWith(expect.objectContaining({
       role: "system",
@@ -37,7 +37,7 @@ describe("reportInterruptedToolCalls", () => {
     const { control, prepared } = prepare([]);
     const conversationItems: ResponseInputItem[] = [];
 
-    const leaf = await reportInterruptedToolCalls({ prepared, contextManagement: v1, conversationItems });
+    const leaf = await reportInterruptedToolCalls({ prepared, contextManagement: context, conversationItems });
 
     expect(leaf).toBe("leaf-1");
     expect(conversationItems).toEqual([]);

@@ -37,7 +37,7 @@ export function builtinRunTools(state: ServerRunState, consent: DeviceToolConsen
   const allowStopTask = shouldExposeStopTaskForRecurringRun({ hasSchedule: schedule !== null, scheduleState: schedule?.scheduleState ?? null,
     isTimedInfiniteRun: job.mode === "infinite_auto" && schedule?.mode === "infinite" && (schedule.runTimeoutSeconds ?? 0) > 0 });
   const tools: Tool[] = [];
-  for (const version of ["v1", "v2"] as const) for (const organization of [false, true]) {
+  for (const organization of [false, true]) {
     const ordinary = buildResponseTools(options, [], {
       allowFinalResponse: true, allowSendMessage: true, allowWaitTool: snapshot.task.allow_waiting !== false, allowStopTask,
       allowScheduleTools: snapshot.task.read_only !== true, loadedToolGroups: [TASK_SCHEDULING_TOOL_GROUP_ID, HARNESS_SETTINGS_TOOL_GROUP_ID],
@@ -57,7 +57,7 @@ export function builtinRunTools(state: ServerRunState, consent: DeviceToolConsen
       allowComputerLocalShell: !local, allowComputerVisualTools: !local || consent.computerUse === true,
       allowHostShell: local && consent.hostShell === true, allowRefreshGitHubToken: bootstrap.github.hasAppConnection,
       allowSubmitResponse: !local, allowSubmitReview: !local,
-      runShellMaxTimeoutSeconds: maximum, contextManagementVersion: version,
+      runShellMaxTimeoutSeconds: maximum,
       allowPersistentShellSessions: getPersistentRuntimeEnabled(bootstrap.runtime.environmentPayload),
       useClaudeWebSearch: bootstrap.runtime.modelType === "claude" || isBridgeTaskExecutionTarget(job.executionTarget),
       nativeExternalWebSearch: bootstrap.runtime.modelType === "agy_acp",

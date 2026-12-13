@@ -8,30 +8,27 @@ function executionWith(messages: string[]) {
     .mockResolvedValueOnce("message-2");
   const selectBranch = vi.fn(async () => {});
   const emitEvent = vi.fn(async () => {});
+  const linkVisibleMessage = vi.fn(async () => "visible-snapshot");
   const runPersistedItems = [{ role: "user", content: "work so far" }];
   const execution = {
     job: { runId: "run-1" },
     prepared: {
-      control: { appendMessage, selectBranch, emitEvent },
+      control: { appendMessage, selectBranch, emitEvent, context: { linkVisibleMessage } },
       runPersistedItems,
       runtimeAgentId: "main"
     },
     state: {
       currentLeafMessageId: "leaf",
-      contextManagement: { version: "v1" },
+      contextManagement: { version: "v2", taskId: "task", windowId: "window", contextNodeId: "private" },
       dispatchState: { pendingMidRunMessages: messages }
     }
   } as unknown as AgentExecutionContext;
-  return { execution, appendMessage, selectBranch, emitEvent, runPersistedItems };
+  return { execution, appendMessage, selectBranch, emitEvent, linkVisibleMessage, runPersistedItems };
 }
 
 describe("publishMidRunMessages", () => {
   it("keeps later notes and history on the writable private node after publishing snapshots", async () => {
-    const { execution } = executionWith(["first", "second"]);
-    const context = { version: "v2", taskId: "task", windowId: "window", contextNodeId: "private" };
-    execution.state.contextManagement = context as never;
-    const linkVisibleMessage = vi.fn(async () => "visible-snapshot");
-    Object.assign(execution.prepared.control, { context: { linkVisibleMessage } });
+    const { execution, linkVisibleMessage } = executionWith(["first", "second"]);
     await publishMidRunMessages(execution);
     expect(linkVisibleMessage.mock.calls.map(([state]) => state.contextNodeId)).toEqual(["private", "private"]);
     expect(execution.state.contextManagement).toMatchObject({ contextNodeId: "private", branchLeafMessageId: "message-2" });

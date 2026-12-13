@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ResponseInputItem } from "openai/resources/responses/responses";
 import type { AgentExecutionContext } from "./execution-types.js";
 import {
@@ -9,14 +9,29 @@ import {
 } from "./prompt-envelope.js";
 import { appendQueuedPromptDeltas } from "./queued-prompt-deltas.js";
 
+// Notes written to the context history carry an id marker; the tests compare the note text.
+function withoutHistoryIds(items: ResponseInputItem[]): ResponseInputItem[] {
+  return items.map((item) => {
+    const content = (item as { content?: unknown }).content;
+    return typeof content === "string"
+      ? { ...item, content: content.replace(/\n\[id: [^\]]+\]$/, "") } as ResponseInputItem
+      : item;
+  });
+}
+
 function createExecution(conversationItems: ResponseInputItem[]) {
   const promptEnvelope = createPromptEnvelope("Base prompt.");
   const runPersistedItems: ResponseInputItem[] = [];
+  const recordItems = vi.fn(async () => {});
   const execution = {
     promptEnvelope,
-    state: { contextManagement: { version: "v1" }, dispatchState: { conversationItems, runPersistedItems } }
+    prepared: { control: { context: { recordItems } } },
+    state: {
+      contextManagement: { version: "v2", taskId: "task", windowId: "window", contextNodeId: "node" },
+      dispatchState: { conversationItems, runPersistedItems }
+    }
   } as unknown as AgentExecutionContext;
-  return { execution, promptEnvelope, conversationItems, runPersistedItems };
+  return { execution, promptEnvelope, conversationItems, runPersistedItems, recordItems };
 }
 
 describe("appendQueuedPromptDeltas", () => {
@@ -30,7 +45,7 @@ describe("appendQueuedPromptDeltas", () => {
     await appendQueuedPromptDeltas(execution);
 
     expect(promptEnvelopeToPrefixItems(promptEnvelope)).toEqual(prefixBefore);
-    expect(conversationItems).toEqual([
+    expect(withoutHistoryIds(conversationItems)).toEqual([
       { role: "user", content: "Hi" },
       { role: "system", content: "Canvas created." }
     ]);
@@ -46,7 +61,7 @@ describe("appendQueuedPromptDeltas", () => {
       await appendQueuedPromptDeltas(execution);
     }
 
-    expect(conversationItems.filter((item) => (item as { content?: string }).content === "Computer unavailable."))
+    expect(withoutHistoryIds(conversationItems).filter((item) => (item as { content?: string }).content === "Computer unavailable."))
       .toHaveLength(1);
   });
 
@@ -66,17 +81,19 @@ describe("appendQueuedPromptDeltas", () => {
 
 describe("appendQueuedPromptDeltas persistence", () => {
   it("writes every sent note to history, including temporary run guidance", async () => {
-    const { execution, promptEnvelope, runPersistedItems } = createExecution([]);
+    const { execution, promptEnvelope, runPersistedItems, recordItems } = createExecution([]);
     sealPromptEnvelope(promptEnvelope);
     appendPromptEnvelopeDelta(promptEnvelope, { reason: "canvas", content: "Canvas created." });
     appendPromptEnvelopeDelta(promptEnvelope, { reason: "timed-run-finalizing", content: "Wrap up.", runScoped: true });
 
     await appendQueuedPromptDeltas(execution);
 
-    expect(runPersistedItems).toEqual([
+    expect(withoutHistoryIds(runPersistedItems)).toEqual([
       { role: "system", content: "Canvas created." },
       { role: "system", content: "Wrap up." }
     ]);
+    expect(recordItems).toHaveBeenCalledOnce();
+    expect(recordItems.mock.calls[0]?.[1]).toHaveLength(2);
   });
 
   it("keeps a persisted note in the conversation when a rebuild reloads it from history", async () => {

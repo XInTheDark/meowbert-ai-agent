@@ -1,5 +1,4 @@
 import type { ResponseInputItem } from "openai/resources/responses/responses";
-import type { PlatformContextManagementVersion } from "@meowbert/shared";
 
 export interface ContextManagementV2State {
   version: "v2";
@@ -16,9 +15,7 @@ export interface ContextManagementV2State {
   recoveryPhase: "normal" | "needs_note" | "needs_reset";
 }
 
-export type ContextManagementState =
-  | { version: "v1" }
-  | ContextManagementV2State;
+export type ContextManagementState = ContextManagementV2State;
 
 export interface ContextWindowRow {
   id: string;
@@ -47,4 +44,3 @@ export interface ContextNoteRow {
   updated_at: string;
 }
 
-export type ContextManagementVersion = PlatformContextManagementVersion;

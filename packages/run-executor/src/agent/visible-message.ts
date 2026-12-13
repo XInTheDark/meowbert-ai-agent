@@ -6,11 +6,9 @@ export async function adoptVisibleMessage(execution: AgentExecutionContext): Pro
   const messageId = execution.state.currentLeafMessageId;
   if (!messageId) return;
   const { control } = execution.prepared;
-  if (execution.state.contextManagement?.version === "v2") {
-    execution.state.contextManagement = await linkContextNodeToVisibleMessage(control.context, {
-      state: execution.state.contextManagement,
-      visibleMessageId: messageId
-    });
-  }
+  execution.state.contextManagement = await linkContextNodeToVisibleMessage(control.context, {
+    state: execution.state.contextManagement,
+    visibleMessageId: messageId
+  });
   await control.selectBranch(messageId);
 }
