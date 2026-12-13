@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1.7
 # deep-ai-search ships as TypeScript; compile it here so only its output reaches the image.
+# The compile needs the optional puppeteer packages' types; --ignore-scripts skips their Chrome
+# download. The runtime stage below still leaves them out.
 FROM node:22.23.4-trixie-slim AS deep-ai-search-builder
 WORKDIR /build
 COPY skills/deep-ai-search/package.json skills/deep-ai-search/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --omit=optional
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --ignore-scripts
 COPY skills/deep-ai-search/tsconfig.json ./
 COPY skills/deep-ai-search/src ./src
 RUN npm run build
