@@ -1,6 +1,7 @@
-import { Download, Loader2, NotebookPen, X } from "lucide-react";
+import { NotebookPen } from "lucide-react";
 import type { ProjectFileEntry, ProjectFilePreview } from "../../../lib/types";
 import { FilePreviewBody } from "../../../components/files/FilePreviewBody";
+import { FILE_PREVIEW_ICON_BUTTON_STYLE, FilePreviewHeaderActions } from "../../../components/files/FilePreviewHeaderActions";
 
 interface ProjectContextPreviewPaneProps {
   selectedEntry: ProjectFileEntry | null;
@@ -29,40 +30,24 @@ export function ProjectContextPreviewPane(props: ProjectContextPreviewPaneProps)
             {props.selectedEntry.name}
           </span>
         </div>
-        <div className="project-context-preview-actions">
-          {typeof props.onEditNote === "function" ? (
+        <FilePreviewHeaderActions
+          className="project-context-preview-actions"
+          relativePath={props.selectedEntry.relativePath}
+          isDownloading={props.isDownloading}
+          onDownload={props.onDownload}
+          onClose={props.onClose}
+          extraActions={typeof props.onEditNote === "function" ? (
             <button
               className="btn ghost icon-btn"
               type="button"
               title={props.selectedEntry.note ? "Edit note" : "Add note"}
-              style={{ width: "1.8rem", height: "1.8rem" }}
+              style={FILE_PREVIEW_ICON_BUTTON_STYLE}
               onClick={() => props.onEditNote?.()}
             >
               <NotebookPen size={14} />
             </button>
           ) : null}
-          {typeof props.onDownload === "function" ? (
-            <button
-              className="btn ghost icon-btn"
-              type="button"
-              title={props.isDownloading ? "Preparing download..." : "Download"}
-              aria-label={props.isDownloading ? "Preparing download" : "Download"}
-              disabled={props.isDownloading}
-              style={{ width: "1.8rem", height: "1.8rem" }}
-              onClick={() => props.onDownload?.(props.selectedEntry!.relativePath)}
-            >
-              {props.isDownloading ? <Loader2 className="spin" size={14} /> : <Download size={14} />}
-            </button>
-          ) : null}
-          <button
-            className="btn ghost icon-btn"
-            onClick={props.onClose}
-            title="Close preview"
-            style={{ width: "1.8rem", height: "1.8rem" }}
-          >
-            <X size={14} />
-          </button>
-        </div>
+        />
       </div>
       <div className="project-context-preview-body">
         <section className="project-context-note-card">
