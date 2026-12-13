@@ -1,6 +1,6 @@
 import { buildSourceBearerHeaders } from "../provider-http.js";
 import { GoogleWorkspaceProxyError } from "./proxy-errors.js";
-import { decodeGoogleDriveItemReference } from "./reference-types.js";
+import { decodeGoogleDriveItemReference } from "../google-drive-item-reference.js";
 
 export interface GoogleWorkspaceFileMetadata {
   id: string;

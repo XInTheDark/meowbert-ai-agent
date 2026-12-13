@@ -1,26 +1,19 @@
 import fsPromises from "node:fs/promises";
 import path from "node:path";
-import { buildSourceBearerHeaders } from "../sources/provider-http.js";
-import { resolveWorkspaceSourceAccess } from "../sources/source-access.js";
-import { getSourceCatalogEntry } from "../sources/source-catalog.js";
+import { buildGoogleDriveResourceKeyHeader, decodeGoogleDriveItemReference } from "../sources/google-drive-item-reference.js";
+import { buildSourceBearerHeaders, isPlainObject, parseResponsePayload } from "../sources/provider-http.js";
 import {
   GOOGLE_WORKSPACE_IMPORT_MIME_BY_EXTENSION,
   getGoogleWorkspaceExport,
   isGoogleWorkspaceMimeType
 } from "../sources/google-drive-file-types.js";
-import { sourceConnectionCanWrite } from "../sources/workspace-source-connections.js";
 import type { SourceDownloadResult } from "../sources/source-types.js";
 import type { SourceFileLinkRemoteSnapshot } from "./types.js";
+import { resolveLiveSyncSourceAccess } from "./live-sync-access.js";
+import { SourceFileLinkProviderError, SourceFileLinkRemoteMissingError } from "./provider-errors.js";
 import {
-  SourceFileLinkProviderError,
-  SourceFileLinkRemoteConflictError,
-  SourceFileLinkRemoteMissingError
-} from "./provider-errors.js";
-import {
-  fetchRemoteWithRetry,
-  isPlainObject,
-  parseResponsePayload,
-  readSourceErrorMessage,
+  fetchProviderWithRetry,
+  throwProviderHttpError,
   type RemoteFetchResult
 } from "./remote-http-utils.js";
 
@@ -30,10 +23,6 @@ const GOOGLE_DRIVE_FIELDS = "id,name,mimeType,size,modifiedTime,webViewLink,md5C
 const GOOGLE_DRIVE_UPLOAD_FIELDS = "id,name,mimeType,size,modifiedTime,webViewLink,md5Checksum,version,headRevisionId";
 const GOOGLE_DRIVE_DIRECT_UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
 const GOOGLE_DRIVE_UPLOAD_CHUNK_SIZE_BYTES = 256 * 1024 * 16;
-const GOOGLE_DRIVE_RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
-const GOOGLE_DRIVE_UPLOAD_MAX_ATTEMPTS = 4;
-const GOOGLE_DRIVE_RETRY_BASE_DELAY_MS = 1_000;
-const GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR = "::resourceKey::";
 
 interface GoogleDriveFile {
   id?: string;
@@ -51,101 +40,23 @@ interface GoogleDriveUploadSession {
   uploadUrl: string;
 }
 
-export function decodeGoogleDriveItemReference(value: string): { itemId: string; resourceKey: string | null } {
-  const [itemId, resourceKey] = value.split(GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR, 2);
-  return {
-    itemId: itemId ?? value,
-    resourceKey: resourceKey?.trim() || null
-  };
-}
-
-export function buildGoogleDriveResourceKeyHeader(input: { itemId: string; resourceKey: string | null }): Record<string, string> {
-  if (!input.resourceKey) {
-    return {};
-  }
-
-  return {
-    "x-goog-drive-resource-keys": `${input.itemId}/${input.resourceKey}`
-  };
-}
-
-function isRetryableGoogleDriveStatus(status: number): boolean {
-  return GOOGLE_DRIVE_RETRYABLE_STATUS_CODES.has(status);
-}
-
-export async function fetchGoogleDriveWithRetry(input: {
+export function fetchGoogleDriveWithRetry(input: {
   execute: () => Promise<Response>;
   maxAttempts?: number;
 }): Promise<RemoteFetchResult> {
-  return fetchRemoteWithRetry({
-    execute: input.execute,
-    retryableStatusCodes: GOOGLE_DRIVE_RETRYABLE_STATUS_CODES,
-    baseDelayMs: GOOGLE_DRIVE_RETRY_BASE_DELAY_MS,
-    maxAttempts: input.maxAttempts ?? GOOGLE_DRIVE_UPLOAD_MAX_ATTEMPTS,
-    unexpectedExitMessage: "Google Drive request retry loop exited unexpectedly."
-  });
+  return fetchProviderWithRetry({ providerLabel: "Google Drive", ...input });
 }
 
 export function throwGoogleDriveHttpError(prefix: string, payload: unknown, status: number): never {
-  const message = readSourceErrorMessage(payload, status);
-
-  if (status === 404) {
-    throw new SourceFileLinkRemoteMissingError("The remote Google Drive file no longer exists.");
-  }
-  if (status === 409 || status === 412) {
-    throw new SourceFileLinkRemoteConflictError("The remote Google Drive file changed since the last sync.");
-  }
-  if (status === 429) {
-    throw new SourceFileLinkProviderError(
-      `${prefix}: Google Drive temporarily throttled this request. Please retry in a moment.`,
-      {
-        statusCode: 503,
-        upstreamStatus: status,
-        retryable: true
-      }
-    );
-  }
-
-  throw new SourceFileLinkProviderError(
-    `${prefix}: ${message}`,
-    {
-      statusCode: status >= 400 && status < 500
-        ? status
-        : (isRetryableGoogleDriveStatus(status) ? 502 : 500),
-      upstreamStatus: status,
-      retryable: isRetryableGoogleDriveStatus(status)
-    }
-  );
+  return throwProviderHttpError(prefix, payload, status, { label: "Google Drive" });
 }
 
-function requireGoogleDriveSource(sourceId: string): void {
-  const source = getSourceCatalogEntry(sourceId);
-  if (!source || source.provider !== "google-drive") {
-    throw new Error("Google Drive live sync is only supported for Google Drive file sources.");
-  }
-}
-
-async function resolveGoogleDriveAccess(input: {
+function resolveGoogleDriveAccess(input: {
   workspaceId: string;
   sourceId: string;
   requireWriteAccess?: boolean;
 }) {
-  requireGoogleDriveSource(input.sourceId);
-  const access = await resolveWorkspaceSourceAccess({
-    workspaceId: input.workspaceId,
-    provider: "google-drive"
-  });
-
-  if (input.requireWriteAccess === true && !sourceConnectionCanWrite(access.connection)) {
-    throw new SourceFileLinkProviderError(
-      "Reconnect the workspace Google Drive source to grant write access before using live sync.",
-      {
-        statusCode: 409
-      }
-    );
-  }
-
-  return access;
+  return resolveLiveSyncSourceAccess({ ...input, provider: "google-drive", providerLabel: "Google Drive" });
 }
 
 function parseGoogleDriveSize(value: string | undefined): number | null {

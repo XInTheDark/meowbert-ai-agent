@@ -126,3 +126,12 @@ export function getRcloneParentItemId(itemId: string): string | null {
   const parent = path.posix.dirname(normalized);
   return parent === "." ? null : parent;
 }
+
+/** An rclone ModTime as an ISO timestamp, or the raw value when it does not parse. */
+export function parseRcloneModTime(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return null;
+  }
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : value;
+}

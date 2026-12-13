@@ -2,9 +2,8 @@ import { query } from "../../../lib/db.js";
 import { resolveWorkspaceSourceAccess } from "../source-access.js";
 import { GoogleWorkspaceProxyError } from "./proxy-errors.js";
 import { readGoogleWorkspaceFileMetadata, type GoogleWorkspaceFileMetadata } from "./folder-reference-metadata.js";
+import { decodeGoogleDriveItemReference, encodeGoogleDriveItemReference } from "../google-drive-item-reference.js";
 import {
-  decodeGoogleDriveItemReference,
-  GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR,
   isGoogleWorkspaceReferenceMimeType,
   type GoogleWorkspaceReferencePayload
 } from "./reference-types.js";
@@ -70,7 +69,7 @@ export async function resolveGoogleWorkspaceFolderReference(input: {
     kind: "google_workspace_reference",
     provider: "google-drive",
     sourceId: input.sourceId,
-    itemReference: file.resourceKey ? `${file.id}${GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR}${file.resourceKey}` : file.id,
+    itemReference: encodeGoogleDriveItemReference(file.id, file.resourceKey ?? null),
     itemId: file.id,
     resourceKey: file.resourceKey,
     name: file.name,

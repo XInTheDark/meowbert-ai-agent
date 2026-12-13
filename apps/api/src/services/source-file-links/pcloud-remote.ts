@@ -1,71 +1,24 @@
 import fsPromises from "node:fs/promises";
-import { resolveWorkspaceSourceAccess } from "../sources/source-access.js";
-import { getSourceCatalogEntry } from "../sources/source-catalog.js";
-import { sourceConnectionCanWrite } from "../sources/workspace-source-connections.js";
 import type { SourceDownloadResult, StoredSourceTokens } from "../sources/source-types.js";
 import type { SourceFileLinkRemoteSnapshot } from "./types.js";
+import { resolveLiveSyncSourceAccess } from "./live-sync-access.js";
 import {
   SourceFileLinkProviderError,
   SourceFileLinkRemoteConflictError,
   SourceFileLinkRemoteMissingError
 } from "./provider-errors.js";
-import { parseResponsePayload } from "./remote-http-utils.js";
+import { parseResponsePayload } from "../sources/provider-http.js";
+import {
+  buildPCloudUrl,
+  decodePCloudItemId,
+  parsePCloudDate,
+  parsePCloudNumber,
+  pcloudItemId,
+  pcloudItemKind,
+  type PCloudEnvelope,
+  type PCloudMetadata
+} from "../sources/providers/pcloud-api.js";
 
-const PCLOUD_DEFAULT_API_HOST = "api.pcloud.com";
-const PCLOUD_ALLOWED_API_HOSTS = new Set(["api.pcloud.com", "eapi.pcloud.com"]);
-
-interface PCloudEnvelope {
-  result?: number;
-  error?: string;
-}
-
-interface PCloudMetadata {
-  id?: string;
-  fileid?: number | string;
-  folderid?: number | string;
-  parentfolderid?: number | string;
-  name?: string;
-  isfolder?: boolean;
-  contenttype?: string;
-  size?: number | string;
-  modified?: string;
-  hash?: number | string;
-  contents?: PCloudMetadata[];
-}
-
-function normalizePCloudApiHost(value: unknown): string {
-  const hostname = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return PCLOUD_ALLOWED_API_HOSTS.has(hostname) ? hostname : PCLOUD_DEFAULT_API_HOST;
-}
-
-function resolvePCloudApiHost(tokens: StoredSourceTokens): string {
-  return normalizePCloudApiHost(tokens.raw.hostname ?? tokens.raw.api_hostname);
-}
-
-function decodePCloudItemId(itemId: string): { kind: "file" | "folder"; numericId: string } {
-  const match = itemId.trim().match(/^([fd])(\d+)$/i);
-  if (!match) {
-    throw new Error("pCloud item IDs must use pCloud metadata IDs such as f123 or d456.");
-  }
-  return {
-    kind: match[1].toLowerCase() === "d" ? "folder" : "file",
-    numericId: match[2]
-  };
-}
-
-function buildPCloudUrl(input: {
-  accessToken: string;
-  tokens: StoredSourceTokens;
-  method: string;
-  params?: Record<string, string>;
-}): URL {
-  const url = new URL(`https://${resolvePCloudApiHost(input.tokens)}/${input.method}`);
-  url.searchParams.set("access_token", input.accessToken);
-  for (const [key, value] of Object.entries(input.params ?? {})) {
-    url.searchParams.set(key, value);
-  }
-  return url;
-}
 
 function throwPCloudError(prefix: string, payload: unknown, status = 200): never {
   if (status === 404) {
@@ -111,31 +64,9 @@ async function fetchPCloudJson<T extends PCloudEnvelope>(input: {
   return typed;
 }
 
-function parsePCloudDate(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return null;
-  }
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : value;
-}
-
-function parseNullableNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && value.length > 0) {
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
 function mapRemoteSnapshot(item: PCloudMetadata): SourceFileLinkRemoteSnapshot {
-  const kind = item.isfolder ? "folder" : "file";
-  const numericId = kind === "folder" ? item.folderid : item.fileid;
-  const itemId = typeof item.id === "string" && item.id.length > 0
-    ? item.id
-    : `${kind === "folder" ? "d" : "f"}${String(numericId ?? "")}`;
+  const kind = pcloudItemKind(item);
+  const itemId = pcloudItemId(item);
   if (!itemId || !item.name) {
     throw new Error("pCloud did not return valid item metadata.");
   }
@@ -148,38 +79,18 @@ function mapRemoteSnapshot(item: PCloudMetadata): SourceFileLinkRemoteSnapshot {
     mimeType: kind === "file" ? item.contenttype ?? null : null,
     webUrl: null,
     modifiedAt: parsePCloudDate(item.modified),
-    sizeBytes: kind === "file" ? parseNullableNumber(item.size) : null,
+    sizeBytes: kind === "file" ? parsePCloudNumber(item.size) : null,
     eTag: hash,
     cTag: hash ?? parsePCloudDate(item.modified)
   };
 }
 
-function requirePCloudSource(sourceId: string): void {
-  const source = getSourceCatalogEntry(sourceId);
-  if (!source || source.provider !== "pcloud") {
-    throw new Error("pCloud live sync is only supported for pCloud file sources.");
-  }
-}
-
-async function resolvePCloudAccess(input: {
+function resolvePCloudAccess(input: {
   workspaceId: string;
   sourceId: string;
   requireWriteAccess?: boolean;
 }) {
-  requirePCloudSource(input.sourceId);
-  const access = await resolveWorkspaceSourceAccess({
-    workspaceId: input.workspaceId,
-    provider: "pcloud"
-  });
-
-  if (input.requireWriteAccess === true && !sourceConnectionCanWrite(access.connection)) {
-    throw new SourceFileLinkProviderError(
-      "Reconnect the workspace pCloud source to grant write access before using live sync.",
-      { statusCode: 409 }
-    );
-  }
-
-  return access;
+  return resolveLiveSyncSourceAccess({ ...input, provider: "pcloud", providerLabel: "pCloud" });
 }
 
 async function fetchPCloudMetadata(input: {
@@ -357,7 +268,7 @@ export async function downloadPCloudRemoteFile(input: {
   return {
     fileName: metadata.name ?? "download.bin",
     mimeType: metadata.contenttype ?? null,
-    sizeBytes: parseNullableNumber(metadata.size),
+    sizeBytes: parsePCloudNumber(metadata.size),
     modifiedAt: parsePCloudDate(metadata.modified),
     response
   };

@@ -6,6 +6,7 @@ import {
   getRcloneParentItemId,
   normalizeRcloneConfig,
   normalizeRcloneItemId,
+  parseRcloneModTime,
   parseRcloneSourceConfig,
   RCLONE_SOURCE_ACCESS_TOKEN
 } from "../rclone-config.js";
@@ -24,14 +25,6 @@ import type {
   SourceSearchResult,
   StoredSourceTokens
 } from "../source-types.js";
-
-function parseRcloneDate(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return null;
-  }
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : value;
-}
 
 function getRcloneItemRelativePath(item: RcloneListJsonItem, parentFolderId?: string | null): string {
   const itemPath = normalizeRcloneItemId(item.Path ?? item.Name ?? "");
@@ -59,7 +52,7 @@ function normalizeRcloneItem(item: RcloneListJsonItem, parentFolderId?: string |
     kind,
     mimeType: kind === "file" ? item.MimeType ?? null : null,
     sizeBytes: kind === "file" && typeof item.Size === "number" && Number.isFinite(item.Size) ? item.Size : null,
-    modifiedAt: parseRcloneDate(item.ModTime),
+    modifiedAt: parseRcloneModTime(item.ModTime),
     parentId: getRcloneParentItemId(itemPath)
   };
 }
@@ -226,7 +219,7 @@ export const rcloneProviderClient: SourceProviderClient = {
       fileName: getRcloneItemName({ ...metadata, Path: itemId }),
       mimeType: metadata.MimeType ?? null,
       sizeBytes: typeof metadata.Size === "number" && Number.isFinite(metadata.Size) ? metadata.Size : null,
-      modifiedAt: parseRcloneDate(metadata.ModTime),
+      modifiedAt: parseRcloneModTime(metadata.ModTime),
       response: await createRcloneCatResponse({
         sourceConfig: config,
         remotePath

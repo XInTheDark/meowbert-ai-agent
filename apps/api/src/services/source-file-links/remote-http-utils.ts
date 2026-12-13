@@ -1,42 +1,19 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { parseResponsePayload, readSourceErrorMessage } from "../sources/provider-http.js";
+import {
+  SourceFileLinkProviderError,
+  SourceFileLinkRemoteConflictError,
+  SourceFileLinkRemoteLockedError,
+  SourceFileLinkRemoteMissingError
+} from "./provider-errors.js";
+
+const PROVIDER_RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+const PROVIDER_MAX_ATTEMPTS = 4;
+const PROVIDER_RETRY_BASE_DELAY_MS = 1_000;
 
 export interface RemoteFetchResult {
   response: Response;
   payload: unknown;
-}
-
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export async function parseResponsePayload(response: Response): Promise<unknown> {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    return response.json().catch(() => null);
-  }
-
-  const text = await response.text().catch(() => "");
-  return text ? { error: text } : null;
-}
-
-export function readSourceErrorMessage(payload: unknown, status: number): string {
-  if (isPlainObject(payload)) {
-    const topMessage = typeof payload.error_description === "string"
-      ? payload.error_description
-      : typeof payload.error === "string"
-        ? payload.error
-        : null;
-    const nestedError = payload.error;
-    const nestedMessage = isPlainObject(nestedError)
-      && typeof nestedError.message === "string"
-      && nestedError.message.trim().length > 0
-      ? nestedError.message
-      : null;
-
-    return nestedMessage ?? topMessage ?? `HTTP ${status}`;
-  }
-
-  return `HTTP ${status}`;
 }
 
 function parseRetryDelayMilliseconds(response: Response, attempt: number, baseDelayMs: number): number {
@@ -75,4 +52,53 @@ export async function fetchRemoteWithRetry(input: {
   }
 
   throw new Error(input.unexpectedExitMessage);
+}
+
+/** Runs a cloud drive request, retrying throttling and server errors with backoff that honours Retry-After. */
+export function fetchProviderWithRetry(input: {
+  providerLabel: string;
+  execute: () => Promise<Response>;
+  maxAttempts?: number;
+}): Promise<RemoteFetchResult> {
+  return fetchRemoteWithRetry({
+    execute: input.execute,
+    retryableStatusCodes: PROVIDER_RETRYABLE_STATUS_CODES,
+    baseDelayMs: PROVIDER_RETRY_BASE_DELAY_MS,
+    maxAttempts: input.maxAttempts ?? PROVIDER_MAX_ATTEMPTS,
+    unexpectedExitMessage: `${input.providerLabel} request retry loop exited unexpectedly.`
+  });
+}
+
+/**
+ * Turns a failed cloud drive response into the live-sync error callers act on: missing, changed,
+ * locked (when the provider reports locks), throttled, or a plain provider failure.
+ */
+export function throwProviderHttpError(
+  prefix: string,
+  payload: unknown,
+  status: number,
+  provider: { label: string; lockedMessage?: string }
+): never {
+  const message = readSourceErrorMessage(payload, status);
+  if (status === 404) {
+    throw new SourceFileLinkRemoteMissingError(`The remote ${provider.label} file no longer exists.`);
+  }
+  if (status === 409 || status === 412) {
+    throw new SourceFileLinkRemoteConflictError(`The remote ${provider.label} file changed since the last sync.`);
+  }
+  if (status === 423 && provider.lockedMessage) {
+    throw new SourceFileLinkRemoteLockedError(message.toLowerCase().includes("locked") ? message : provider.lockedMessage);
+  }
+  if (status === 429) {
+    throw new SourceFileLinkProviderError(
+      `${prefix}: ${provider.label} temporarily throttled this request. Please retry in a moment.`,
+      { statusCode: 503, upstreamStatus: status, retryable: true }
+    );
+  }
+  const retryable = PROVIDER_RETRYABLE_STATUS_CODES.has(status);
+  throw new SourceFileLinkProviderError(`${prefix}: ${message}`, {
+    statusCode: status >= 400 && status < 500 ? status : (retryable ? 502 : 500),
+    upstreamStatus: status,
+    retryable
+  });
 }

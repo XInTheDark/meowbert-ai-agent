@@ -1,4 +1,15 @@
 import { buildStoredSourceTokens, fetchJsonOrThrow } from "../provider-http.js";
+import {
+  buildPCloudUrl,
+  decodePCloudItemId,
+  normalizePCloudApiHost,
+  parsePCloudDate,
+  parsePCloudNumber,
+  pcloudItemId,
+  pcloudItemKind,
+  type PCloudEnvelope,
+  type PCloudMetadata
+} from "./pcloud-api.js";
 import type {
   SourceAccountProfile,
   SourceBrowseResult,
@@ -10,52 +21,7 @@ import type {
 } from "../source-types.js";
 
 const PCLOUD_AUTHORIZE_URL = "https://my.pcloud.com/oauth2/authorize";
-const PCLOUD_DEFAULT_API_HOST = "api.pcloud.com";
-const PCLOUD_ALLOWED_API_HOSTS = new Set(["api.pcloud.com", "eapi.pcloud.com"]);
 const PCLOUD_ROOT_FOLDER_ID = "d0";
-
-interface PCloudMetadata {
-  id?: string;
-  fileid?: number | string;
-  folderid?: number | string;
-  parentfolderid?: number | string;
-  name?: string;
-  path?: string;
-  isfolder?: boolean;
-  contenttype?: string;
-  size?: number | string;
-  modified?: string;
-  hash?: number | string;
-  contents?: PCloudMetadata[];
-}
-
-interface PCloudEnvelope {
-  result?: number;
-  error?: string;
-}
-
-function normalizePCloudApiHost(value: unknown): string {
-  const hostname = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return PCLOUD_ALLOWED_API_HOSTS.has(hostname) ? hostname : PCLOUD_DEFAULT_API_HOST;
-}
-
-function resolvePCloudApiHost(tokens?: StoredSourceTokens): string {
-  return normalizePCloudApiHost(tokens?.raw.hostname ?? tokens?.raw.api_hostname);
-}
-
-function buildPCloudUrl(input: {
-  tokens?: StoredSourceTokens;
-  method: string;
-  accessToken: string;
-  params?: Record<string, string>;
-}): URL {
-  const url = new URL(`https://${resolvePCloudApiHost(input.tokens)}/${input.method}`);
-  url.searchParams.set("access_token", input.accessToken);
-  for (const [key, value] of Object.entries(input.params ?? {})) {
-    url.searchParams.set(key, value);
-  }
-  return url;
-}
 
 function assertPCloudSuccess<T extends PCloudEnvelope>(payload: T, prefix: string): T {
   if (payload.result !== undefined && payload.result !== 0) {
@@ -78,37 +44,6 @@ async function fetchPCloudJson<T extends PCloudEnvelope>(input: {
   return assertPCloudSuccess(payload, input.errorPrefix);
 }
 
-function parsePCloudDate(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return null;
-  }
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : value;
-}
-
-function parseNullableNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && value.length > 0) {
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-function decodePCloudItemId(itemId: string): { kind: "file" | "folder"; numericId: string } {
-  const trimmed = itemId.trim();
-  const match = trimmed.match(/^([fd])(\d+)$/i);
-  if (!match) {
-    throw new Error("pCloud item IDs must use pCloud metadata IDs such as f123 or d456.");
-  }
-  return {
-    kind: match[1].toLowerCase() === "d" ? "folder" : "file",
-    numericId: match[2]
-  };
-}
-
 function normalizePCloudLookupPath(value: string, folderPath?: string | null): string {
   const itemPath = value
     .trim()
@@ -125,18 +60,14 @@ function normalizePCloudLookupPath(value: string, folderPath?: string | null): s
 }
 
 function normalizePCloudItem(item: PCloudMetadata): SourceFileEntry {
-  const kind = item.isfolder ? "folder" : "file";
-  const numericId = kind === "folder" ? item.folderid : item.fileid;
-  const id = typeof item.id === "string" && item.id.length > 0
-    ? item.id
-    : `${kind === "folder" ? "d" : "f"}${String(numericId ?? "")}`;
+  const kind = pcloudItemKind(item);
   return {
-    id,
+    id: pcloudItemId(item),
     name: item.name ?? (kind === "folder" ? "Untitled folder" : "Untitled file"),
     displayPath: item.path ?? null,
     kind,
     mimeType: kind === "file" ? item.contenttype ?? null : null,
-    sizeBytes: kind === "file" ? parseNullableNumber(item.size) : null,
+    sizeBytes: kind === "file" ? parsePCloudNumber(item.size) : null,
     modifiedAt: parsePCloudDate(item.modified),
     parentId: item.parentfolderid === undefined ? null : `d${String(item.parentfolderid)}`
   };
@@ -384,7 +315,7 @@ export const pcloudProviderClient: SourceProviderClient = {
     return {
       fileName: metadata.name ?? "download.bin",
       mimeType: metadata.contenttype ?? null,
-      sizeBytes: parseNullableNumber(metadata.size),
+      sizeBytes: parsePCloudNumber(metadata.size),
       modifiedAt: parsePCloudDate(metadata.modified),
       response
     };

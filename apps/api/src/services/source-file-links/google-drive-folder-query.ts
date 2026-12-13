@@ -1,5 +1,5 @@
 import { buildSourceBearerHeaders } from "../sources/provider-http.js";
-import { isPlainObject } from "./remote-http-utils.js";
+import { isPlainObject } from "../sources/provider-http.js";
 import { fetchGoogleDriveWithRetry, throwGoogleDriveHttpError } from "./google-drive-remote.js";
 
 export const GOOGLE_DRIVE_API_BASE_URL = "https://www.googleapis.com/drive/v3";

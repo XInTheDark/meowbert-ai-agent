@@ -1,21 +1,12 @@
 import fsPromises from "node:fs/promises";
-import { buildSourceBearerHeaders } from "../sources/provider-http.js";
-import { resolveWorkspaceSourceAccess } from "../sources/source-access.js";
-import { getSourceCatalogEntry } from "../sources/source-catalog.js";
-import { sourceConnectionCanWrite } from "../sources/workspace-source-connections.js";
+import { buildSourceBearerHeaders, isPlainObject, parseResponsePayload } from "../sources/provider-http.js";
 import type { SourceDownloadResult } from "../sources/source-types.js";
 import type { SourceFileLinkRemoteSnapshot } from "./types.js";
+import { resolveLiveSyncSourceAccess } from "./live-sync-access.js";
+import { SourceFileLinkProviderError, SourceFileLinkRemoteMissingError } from "./provider-errors.js";
 import {
-  SourceFileLinkProviderError,
-  SourceFileLinkRemoteConflictError,
-  SourceFileLinkRemoteLockedError,
-  SourceFileLinkRemoteMissingError
-} from "./provider-errors.js";
-import {
-  fetchRemoteWithRetry,
-  isPlainObject,
-  parseResponsePayload,
-  readSourceErrorMessage,
+  fetchProviderWithRetry,
+  throwProviderHttpError,
   type RemoteFetchResult
 } from "./remote-http-utils.js";
 
@@ -29,9 +20,6 @@ export {
 const MICROSOFT_GRAPH_BASE_URL = "https://graph.microsoft.com/v1.0";
 const UPLOAD_CHUNK_SIZE_BYTES = 327_680 * 16;
 const DIRECT_UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
-const ONE_DRIVE_RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
-const ONE_DRIVE_UPLOAD_MAX_ATTEMPTS = 4;
-const ONE_DRIVE_RETRY_BASE_DELAY_MS = 1_000;
 
 interface OneDriveDriveItem {
   id?: string;
@@ -49,46 +37,19 @@ interface OneDriveUploadSession {
   uploadUrl: string;
 }
 
-function isRetryableOneDriveStatus(status: number): boolean {
-  return ONE_DRIVE_RETRYABLE_STATUS_CODES.has(status);
-}
-
-async function fetchOneDriveWithRetry(input: {
+function fetchOneDriveWithRetry(input: {
   execute: () => Promise<Response>;
   maxAttempts?: number;
 }): Promise<RemoteFetchResult> {
-  return fetchRemoteWithRetry({
-    execute: input.execute,
-    retryableStatusCodes: ONE_DRIVE_RETRYABLE_STATUS_CODES,
-    baseDelayMs: ONE_DRIVE_RETRY_BASE_DELAY_MS,
-    maxAttempts: input.maxAttempts ?? ONE_DRIVE_UPLOAD_MAX_ATTEMPTS,
-    unexpectedExitMessage: "OneDrive request retry loop exited unexpectedly."
-  });
+  return fetchProviderWithRetry({ providerLabel: "OneDrive", ...input });
 }
 
-function requireOneDriveSource(sourceId: string): void {
-  const source = getSourceCatalogEntry(sourceId);
-  if (!source || source.provider !== "onedrive") {
-    throw new Error("Live sync is currently only supported for OneDrive file sources.");
-  }
-}
-
-async function resolveOneDriveAccess(input: {
+function resolveOneDriveAccess(input: {
   workspaceId: string;
   sourceId: string;
   requireWriteAccess?: boolean;
 }) {
-  requireOneDriveSource(input.sourceId);
-  const access = await resolveWorkspaceSourceAccess({
-    workspaceId: input.workspaceId,
-    provider: "onedrive"
-  });
-
-  if (input.requireWriteAccess === true && !sourceConnectionCanWrite(access.connection)) {
-    throw new Error("Reconnect the workspace OneDrive source to grant write access before using live sync.");
-  }
-
-  return access;
+  return resolveLiveSyncSourceAccess({ ...input, provider: "onedrive", providerLabel: "OneDrive" });
 }
 
 function mapRemoteSnapshot(item: OneDriveDriveItem): SourceFileLinkRemoteSnapshot {
@@ -114,42 +75,10 @@ function encodeOneDrivePathSegment(value: string): string {
 }
 
 function throwOneDriveHttpError(prefix: string, payload: unknown, status: number): never {
-  const message = readSourceErrorMessage(payload, status);
-
-  if (status === 404) {
-    throw new SourceFileLinkRemoteMissingError("The remote OneDrive file no longer exists.");
-  }
-  if (status === 409 || status === 412) {
-    throw new SourceFileLinkRemoteConflictError("The remote OneDrive file changed since the last sync.");
-  }
-  if (status === 423) {
-    throw new SourceFileLinkRemoteLockedError(
-      message.toLowerCase().includes("locked")
-        ? message
-        : "The remote OneDrive file is locked. Close it in OneDrive or Office and try again."
-    );
-  }
-  if (status === 429) {
-    throw new SourceFileLinkProviderError(
-      `${prefix}: OneDrive temporarily throttled this request. Please retry in a moment.`,
-      {
-        statusCode: 503,
-        upstreamStatus: status,
-        retryable: true
-      }
-    );
-  }
-
-  throw new SourceFileLinkProviderError(
-    `${prefix}: ${message}`,
-    {
-      statusCode: status >= 400 && status < 500
-        ? status
-        : (isRetryableOneDriveStatus(status) ? 502 : 500),
-      upstreamStatus: status,
-      retryable: isRetryableOneDriveStatus(status)
-    }
-  );
+  return throwProviderHttpError(prefix, payload, status, {
+    label: "OneDrive",
+    lockedMessage: "The remote OneDrive file is locked. Close it in OneDrive or Office and try again."
+  });
 }
 
 export async function fetchOneDriveRemoteSnapshot(input: {

@@ -1,6 +1,6 @@
 import { LIVE_SYNC_FOLDER_SEARCH_DEFAULT_TIMEOUT_SECONDS } from "@meowbert/shared/live-sync-folder-search";
 import { SourceFileLinkActionError } from "./provider-errors.js";
-import { buildGoogleDriveResourceKeyHeader, decodeGoogleDriveItemReference } from "./google-drive-remote.js";
+import { buildGoogleDriveResourceKeyHeader, decodeGoogleDriveItemReference } from "../sources/google-drive-item-reference.js";
 import { createGoogleDriveAncestry } from "./google-drive-ancestry.js";
 import { searchGoogleDriveFolderBatches } from "./google-drive-folder-batch-search.js";
 import {

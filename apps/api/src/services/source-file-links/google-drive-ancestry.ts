@@ -1,5 +1,5 @@
 import { buildSourceBearerHeaders } from "../sources/provider-http.js";
-import { isPlainObject } from "./remote-http-utils.js";
+import { isPlainObject } from "../sources/provider-http.js";
 import { fetchGoogleDriveWithRetry } from "./google-drive-remote.js";
 import {
   FOLDER_MIME_TYPE,

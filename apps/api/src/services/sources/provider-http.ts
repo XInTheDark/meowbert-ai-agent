@@ -1,23 +1,36 @@
 import type { StoredSourceTokens } from "./source-types.js";
 
-function summarizeSourceError(prefix: string, payload: unknown, status: number): never {
-  if (payload && typeof payload === "object") {
-    const record = payload as Record<string, unknown>;
-    const topMessage = typeof record.error_description === "string"
-      ? record.error_description
-      : typeof record.error === "string"
-        ? record.error
-        : null;
-    const nestedError = record.error;
-    const nestedMessage = nestedError && typeof nestedError === "object" && !Array.isArray(nestedError)
-      ? typeof (nestedError as Record<string, unknown>).message === "string"
-        ? (nestedError as Record<string, unknown>).message as string
-        : null
-      : null;
-    throw new Error(`${prefix}: ${nestedMessage ?? topMessage ?? `HTTP ${status}`}`);
-  }
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-  throw new Error(`${prefix}: HTTP ${status}`);
+/** The JSON body of a response, or `{ error: text }` for a non-JSON body. */
+export async function parseResponsePayload(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    return response.json().catch(() => null);
+  }
+  const text = await response.text().catch(() => "");
+  return text ? { error: text } : null;
+}
+
+/** The most specific error message in a provider's error body, else the HTTP status. */
+export function readSourceErrorMessage(payload: unknown, status: number): string {
+  if (isPlainObject(payload)) {
+    const topMessage = typeof payload.error_description === "string"
+      ? payload.error_description
+      : typeof payload.error === "string"
+        ? payload.error
+        : null;
+    const nestedError = payload.error;
+    const nestedMessage = isPlainObject(nestedError)
+      && typeof nestedError.message === "string"
+      && nestedError.message.trim().length > 0
+      ? nestedError.message
+      : null;
+    return nestedMessage ?? topMessage ?? `HTTP ${status}`;
+  }
+  return `HTTP ${status}`;
 }
 
 export async function fetchJsonOrThrow<T>(input: {
@@ -33,17 +46,9 @@ export async function fetchJsonOrThrow<T>(input: {
     body: input.body
   });
 
-  const contentType = response.headers.get("content-type") ?? "";
-  let payload: unknown = null;
-  if (contentType.includes("application/json")) {
-    payload = await response.json().catch(() => null);
-  } else {
-    const text = await response.text().catch(() => "");
-    payload = text ? { error: text } : null;
-  }
-
+  const payload = await parseResponsePayload(response);
   if (!response.ok) {
-    summarizeSourceError(input.errorPrefix, payload, response.status);
+    throw new Error(`${input.errorPrefix}: ${readSourceErrorMessage(payload, response.status)}`);
   }
 
   return payload as T;

@@ -2,7 +2,7 @@ import { query } from "../../../lib/db.js";
 import { resolveGoogleWorkspaceFolderReference } from "./folder-reference-access.js";
 import { GoogleWorkspaceProxyError } from "./proxy-errors.js";
 import { signGoogleWorkspaceReference, verifyGoogleWorkspaceReferenceToken } from "./reference-signing.js";
-import { decodeGoogleDriveItemReference } from "./reference-types.js";
+import { decodeGoogleDriveItemReference } from "../google-drive-item-reference.js";
 
 export async function resolveGoogleWorkspaceReference(input: {
   taskId: string;

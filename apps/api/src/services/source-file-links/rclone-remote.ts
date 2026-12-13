@@ -1,11 +1,10 @@
 import fsPromises from "node:fs/promises";
 import path from "node:path";
-import { resolveWorkspaceSourceAccess } from "../sources/source-access.js";
-import { getSourceCatalogEntry } from "../sources/source-catalog.js";
 import {
   buildRcloneChildItemId,
   buildRcloneRemotePath,
   normalizeRcloneItemId,
+  parseRcloneModTime,
   parseRcloneSourceConfig
 } from "../sources/rclone-config.js";
 import {
@@ -20,19 +19,12 @@ import {
 } from "../sources/rclone-cli.js";
 import type { SourceDownloadResult } from "../sources/source-types.js";
 import type { SourceFileLinkRemoteSnapshot } from "./types.js";
+import { resolveLiveSyncSourceAccess } from "./live-sync-access.js";
 import {
   SourceFileLinkProviderError,
   SourceFileLinkRemoteConflictError,
   SourceFileLinkRemoteMissingError
 } from "./provider-errors.js";
-
-function parseRcloneDate(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return null;
-  }
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : value;
-}
 
 function getRcloneItemRelativePath(item: RcloneListJsonItem, fallbackItemId?: string): string {
   return normalizeRcloneItemId(item.Path ?? item.Name ?? fallbackItemId ?? "");
@@ -63,7 +55,7 @@ function getRcloneFingerprint(item: RcloneListJsonItem): string | null {
   }
 
   const size = typeof item.Size === "number" && Number.isFinite(item.Size) ? String(item.Size) : "";
-  const modifiedAt = parseRcloneDate(item.ModTime) ?? "";
+  const modifiedAt = parseRcloneModTime(item.ModTime) ?? "";
   return size || modifiedAt ? `size:${size}:mtime:${modifiedAt}` : null;
 }
 
@@ -81,7 +73,7 @@ function mapRemoteSnapshot(item: RcloneListJsonItem, fallbackItemId?: string): S
     name: getRcloneItemName(item, fallbackItemId),
     mimeType: kind === "file" ? item.MimeType ?? null : null,
     webUrl: null,
-    modifiedAt: parseRcloneDate(item.ModTime),
+    modifiedAt: parseRcloneModTime(item.ModTime),
     sizeBytes: kind === "file" && typeof item.Size === "number" && Number.isFinite(item.Size) ? item.Size : null,
     eTag: fingerprint,
     cTag: fingerprint
@@ -111,23 +103,11 @@ function throwRcloneProviderError(prefix: string, error: unknown): never {
   throw error;
 }
 
-function requireRcloneSource(sourceId: string): void {
-  const source = getSourceCatalogEntry(sourceId);
-  if (!source || source.provider !== "rclone") {
-    throw new Error("rclone live sync is only supported for rclone file sources.");
-  }
-}
-
-async function resolveRcloneAccess(input: {
+function resolveRcloneAccess(input: {
   workspaceId: string;
   sourceId: string;
 }) {
-  requireRcloneSource(input.sourceId);
-  return resolveWorkspaceSourceAccess({
-    workspaceId: input.workspaceId,
-    provider: "rclone",
-    requiresAdminCredentials: false
-  });
+  return resolveLiveSyncSourceAccess({ ...input, provider: "rclone", providerLabel: "rclone", requiresAdminCredentials: false });
 }
 
 async function fetchRcloneMetadata(input: {

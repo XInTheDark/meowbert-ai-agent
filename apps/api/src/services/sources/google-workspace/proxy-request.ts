@@ -1,3 +1,4 @@
+import { buildGoogleDriveResourceKeyHeader } from "../google-drive-item-reference.js";
 import { buildSourceBearerHeaders } from "../provider-http.js";
 import { resolveWorkspaceSourceAccess } from "../source-access.js";
 import { sourceConnectionCanWrite } from "../workspace-source-connections.js";
@@ -6,15 +7,6 @@ import { GoogleWorkspaceProxyError } from "./proxy-errors.js";
 import type { GoogleWorkspaceReferencePayload } from "./reference-types.js";
 
 const GOOGLE_WORKSPACE_PROXY_TIMEOUT_MS = 120_000;
-
-function buildResourceKeyHeader(reference: GoogleWorkspaceReferencePayload): Record<string, string> {
-  if (!reference.resourceKey) {
-    return {};
-  }
-  return {
-    "x-goog-drive-resource-keys": `${reference.itemId}/${reference.resourceKey}`
-  };
-}
 
 function selectResponseHeaders(headers: Headers): Record<string, string> {
   const result: Record<string, string> = {};
@@ -49,7 +41,7 @@ export async function executeGoogleWorkspaceProxyRequest(input: {
       method: input.request.method,
       headers: {
         ...input.request.headers,
-        ...buildSourceBearerHeaders(access.accessToken, buildResourceKeyHeader(input.reference))
+        ...buildSourceBearerHeaders(access.accessToken, buildGoogleDriveResourceKeyHeader(input.reference))
       },
       body: input.request.body ? new Uint8Array(input.request.body) : undefined,
       redirect: "manual",

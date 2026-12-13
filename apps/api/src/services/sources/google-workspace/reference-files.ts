@@ -3,8 +3,8 @@ import { Readable } from "node:stream";
 import { resolveStorageDirectory, sanitizeUploadFilename } from "../../files/file-paths.js";
 import { saveUploadedFile } from "../../files/save-uploaded-file.js";
 import { signGoogleWorkspaceReference } from "./reference-signing.js";
+import { decodeGoogleDriveItemReference } from "../google-drive-item-reference.js";
 import {
-  decodeGoogleDriveItemReference,
   getGoogleWorkspaceReferenceExtension,
   type GoogleWorkspaceReferenceFile,
   type GoogleWorkspaceReferenceMimeType,

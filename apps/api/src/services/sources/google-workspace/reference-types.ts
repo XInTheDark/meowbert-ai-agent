@@ -1,6 +1,5 @@
 export const GOOGLE_WORKSPACE_REFERENCE_KIND = "google_workspace_reference" as const;
 export const GOOGLE_WORKSPACE_REFERENCE_VERSION = 1 as const;
-export const GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR = "::resourceKey::";
 
 export const GOOGLE_WORKSPACE_REFERENCE_EXTENSIONS = {
   "application/vnd.google-apps.document": ".gdoc",
@@ -47,13 +46,3 @@ export function getGoogleWorkspaceReferenceExtension(
   return GOOGLE_WORKSPACE_REFERENCE_EXTENSIONS[mimeType];
 }
 
-export function decodeGoogleDriveItemReference(value: string): {
-  itemId: string;
-  resourceKey: string | null;
-} {
-  const [itemId, resourceKey] = value.split(GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR, 2);
-  return {
-    itemId: itemId ?? value,
-    resourceKey: resourceKey?.trim() || null
-  };
-}

@@ -1,3 +1,8 @@
+import {
+  buildGoogleDriveResourceKeyHeader,
+  decodeGoogleDriveItemReference,
+  encodeGoogleDriveItemReference
+} from "../google-drive-item-reference.js";
 import { buildSourceBearerHeaders, buildStoredSourceTokens, fetchJsonOrThrow } from "../provider-http.js";
 import {
   getGoogleWorkspaceExport,
@@ -21,7 +26,6 @@ const GOOGLE_DRIVE_URL_HOSTS = new Set([
   "drive.google.com",
   "docs.google.com"
 ]);
-const GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR = "::resourceKey::";
 
 type GoogleDriveItem = {
   id: string;
@@ -47,32 +51,6 @@ function buildGoogleDriveSearchTextQuery(query: string): string {
     .map((term) => `fullText contains '${escapeGoogleQueryLiteral(term)}'`)
     .join(" and ");
   return `(name contains '${escapeGoogleQueryLiteral(terms.join(" "))}' or (${fullTextClauses}))`;
-}
-
-function encodeGoogleDriveItemReference(itemId: string, resourceKey: string | null): string {
-  if (!resourceKey) {
-    return itemId;
-  }
-
-  return `${itemId}${GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR}${resourceKey}`;
-}
-
-function decodeGoogleDriveItemReference(value: string): { itemId: string; resourceKey: string | null } {
-  const [itemId, resourceKey] = value.split(GOOGLE_DRIVE_RESOURCE_KEY_SEPARATOR, 2);
-  return {
-    itemId: itemId ?? value,
-    resourceKey: resourceKey?.trim() || null
-  };
-}
-
-function buildGoogleDriveResourceKeyHeader(input: { itemId: string; resourceKey: string | null }): Record<string, string> {
-  if (!input.resourceKey) {
-    return {};
-  }
-
-  return {
-    "x-goog-drive-resource-keys": `${input.itemId}/${input.resourceKey}`
-  };
 }
 
 function extractGoogleDriveItemReferenceFromUrl(value: string): { itemId: string; resourceKey: string | null } | null {

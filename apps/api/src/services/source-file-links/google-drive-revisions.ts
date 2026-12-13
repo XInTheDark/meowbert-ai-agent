@@ -12,7 +12,7 @@ import type { GoogleDriveFileReference } from "./google-drive-file-lookup.js";
 import type { DriveRequestContext } from "./google-drive-folder-query.js";
 import { KEPT_FOREVER_NOTE, isUnpinnedDownloadRefusal, markRevisionKeepForever } from "./google-drive-revision-pin.js";
 import { SourceFileLinkActionError, SourceFileLinkProviderError } from "./provider-errors.js";
-import { isPlainObject, parseResponsePayload } from "./remote-http-utils.js";
+import { isPlainObject, parseResponsePayload } from "../sources/provider-http.js";
 
 const GOOGLE_DRIVE_API_BASE_URL = "https://www.googleapis.com/drive/v3";
 const REVISION_LIST_PAGE_SIZE = 1000;

@@ -2,7 +2,7 @@ import type { LiveSyncFileVersionContent, LiveSyncFileVersionList } from "@meowb
 import { resolveWorkspaceSourceAccess } from "../sources/source-access.js";
 import { findGoogleDriveFileInFolder, type GoogleDriveFileReference } from "./google-drive-file-lookup.js";
 import type { DriveRequestContext } from "./google-drive-folder-query.js";
-import { buildGoogleDriveResourceKeyHeader, decodeGoogleDriveItemReference } from "./google-drive-remote.js";
+import { buildGoogleDriveResourceKeyHeader, decodeGoogleDriveItemReference } from "../sources/google-drive-item-reference.js";
 import { downloadGoogleDriveFileRevision, listGoogleDriveFileRevisions } from "./google-drive-revisions.js";
 import { SourceFileLinkActionError } from "./provider-errors.js";
 import { getTaskLiveSyncLinkMetadata } from "./task-link-metadata.js";
