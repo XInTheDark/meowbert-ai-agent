@@ -6,10 +6,18 @@
 
 - **Agents find their tools sooner** — Every agent now starts with one list of what it can use: its everyday tools in full, a line about each of the others, and the skills it can load. Before, less-used tools appeared by name only and most skills had to be looked up first. Loading a skill now tells the agent what each new tool does, and small skills come with their arguments, so there is no extra lookup before the first call.
 - **One tool lookup** — `search_tools` also finds skills and tool groups that are not loaded yet and says how to load them. The separate `list_skills` tool is removed.
+- **Context windows for every task** — Every task now uses context windows: when one fills up, the task moves to a fresh window that opens with the agent's notes and your recent messages, and the agent can still read the earlier windows. The older summary-based compaction and its checkpoint tools are removed. A task that last ran with it continues from its latest summary on its next run.
 
 ### Desktop
 
 - **Bridge tool list** — The external harness bridge no longer offers `meowbert_list_skills`; use `meowbert_search_tools` instead.
+
+### Self-hosting
+
+- **Migrations** — Run `npm run migrate` for migrations 190 and 191 when running from source; Docker installs apply them when the API starts. Migration 191 moves every task onto context windows.
+- **Project API paths only** — The `/api/environments/...` and `/api/workspaces/:wsId/environments` aliases are removed. Scripts that still call them should use `/api/projects/...` and `/api/workspaces/:wsId/projects`.
+- **Model metadata** — The `context_management` key is no longer read, so you can remove it from your **Model metadata** entries. Fallback models no longer skip any target.
+- **Sandbox image** — The deep-ai-search skill is now built inside the worker and sandbox images instead of being shipped prebuilt in the repository. Pull the updated sandbox runtime image.
 
 ## Dec 11, 2026
 
