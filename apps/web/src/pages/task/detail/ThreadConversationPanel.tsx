@@ -18,8 +18,19 @@ import { useThreadMessageDraft, useThreadMessageDraftSync } from "./useThreadMes
 import { useThreadReply } from "./useThreadReply";
 import { useThreadReplyComposer } from "./useThreadReplyComposer";
 import { useThreadRouteContext } from "./useThreadRouteContext";
-import { useThreadScroll } from "./useThreadScroll";
 import { getThreadDisplayStatus, isTaskActiveStatus, useThreadTaskDetail } from "./useThreadTaskDetail";
+import { createConversationScrollController } from "./conversationScrollController";
+
+/** The thread feed's scroll controller; opening another thread pins it to the bottom again. */
+function useThreadScroll(taskId: string) {
+  const [threadScroll] = useState(() => createConversationScrollController());
+
+  useEffect(() => {
+    threadScroll.followBottom();
+  }, [taskId, threadScroll]);
+
+  return threadScroll;
+}
 
 interface ThreadConversationPanelProps {
   api: ApiClient;

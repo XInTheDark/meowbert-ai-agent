@@ -19,7 +19,7 @@ import { buildTaskArtifactDownloadPath } from "../../../task/taskFileDestination
 import { buildTaskChatExport, fetchTaskChatExportMessages, type TaskChatExportFormat } from "../../../task/taskChatExport";
 import { buildDownloadUrl } from "../../../lib/utils";
 import { triggerAuthenticatedBrowserDownload } from "../../../lib/authenticated-download";
-import { downloadTextFile } from "./downloadTextFile";
+import { downloadTextFile } from "../../../lib/browser-download";
 import {
   compactTaskContext,
   requestTaskInterrupt,

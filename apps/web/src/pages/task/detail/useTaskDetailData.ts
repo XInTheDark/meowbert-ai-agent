@@ -1,4 +1,3 @@
-import { useLocalTaskPolling } from "./useLocalTaskPolling";
 import { useCallback, useEffect } from "react";
 import type { ApiClient } from "../../../lib/api";
 import { useLatestValueRef } from "../../../hooks/useLatestValueRef";
@@ -6,6 +5,13 @@ import { useTaskSnapshot } from "./useTaskSnapshot";
 import { useTaskArtifacts } from "./useTaskArtifacts";
 import { useTaskInlineFileTicket } from "./useTaskInlineFileTicket";
 import { useConversationRefreshVersion } from "./useConversationRefreshVersion";
+import type { TaskDetail } from "../../../lib/types";
+import { useVisibleInterval } from "../../../hooks/useVisibleInterval";
+
+function useLocalTaskPolling(task: TaskDetail["task"] | undefined, refresh: () => Promise<void>): void {
+  const waiting = task?.status === "queued" && task.execution_target?.kind === "local";
+  useVisibleInterval(refresh, waiting ? 5_000 : null);
+}
 
 type UseTaskDetailDataOptions = {
   api: ApiClient;

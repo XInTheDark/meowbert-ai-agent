@@ -1,3 +1,5 @@
+import { saveBlobAsFile } from "./browser-download";
+
 interface DownloadErrorPayload {
   error?: string;
 }
@@ -34,16 +36,5 @@ export async function triggerAuthenticatedBrowserDownload(input: {
     throw new Error(await readDownloadError(response));
   }
 
-  const blob = await response.blob();
-  const objectUrl = window.URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = input.suggestedFilename;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => {
-    window.URL.revokeObjectURL(objectUrl);
-  }, 0);
+  saveBlobAsFile(await response.blob(), input.suggestedFilename);
 }

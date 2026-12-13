@@ -7,7 +7,7 @@ import type {
   TaskSortDir,
   TaskStatusFilter,
   TaskTypeFilter
-} from "./environmentOverviewTypes";
+} from "./projectOverviewTypes";
 
 export type TaskTreeRow =
   | {

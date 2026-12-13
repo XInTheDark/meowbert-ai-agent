@@ -19,7 +19,7 @@ import {
   setNetworkRequestLoggingEnabled,
   setTaskCleanupExpirationDays
 } from "./utils";
-import { buildTaskListGridTemplate } from "../pages/environment/overview/environmentOverviewUtils";
+import { buildTaskListGridTemplate } from "../pages/environment/overview/projectOverviewUtils";
 
 describe("formatRelative", () => {
   afterEach(() => {

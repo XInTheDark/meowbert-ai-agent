@@ -1,12 +1,20 @@
 import { useCallback, useEffect } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { TaskConversationPageInfo } from "../../../lib/types";
-import { isWithinOlderPrefetchDistance } from "./conversationOlderPrefetch";
-import { MESSAGE_MAX_WINDOW_ITEMS, NEAR_BOTTOM_THRESHOLD_PX, type TaskDetailTab } from "./taskDetailConstants";
+import { MESSAGE_MAX_WINDOW_ITEMS, NEAR_BOTTOM_THRESHOLD_PX, SCROLL_EDGE_THRESHOLD_PX, type TaskDetailTab } from "./taskDetailConstants";
 import { getNextTopbarCollapsedState } from "./taskDetailTopbarState";
 import { distanceFromBottom } from "./taskDetailUtils";
 import type { ConversationPageLoader } from "./useConversationPageLoader";
 import type { ConversationScrollState } from "./useConversationScrollState";
+
+/** How many screens above the reader older messages start loading, so the page lands before the top is reached. */
+const OLDER_PREFETCH_VIEWPORTS = 1.5;
+
+/** Whether the reader is close enough to the top of the loaded window to fetch the page before it. */
+function isWithinOlderPrefetchDistance(feed: HTMLElement): boolean {
+  const distance = Math.max(SCROLL_EDGE_THRESHOLD_PX, feed.clientHeight * OLDER_PREFETCH_VIEWPORTS);
+  return feed.scrollTop <= distance;
+}
 
 interface UseConversationPagingInput {
   activeTab: TaskDetailTab;

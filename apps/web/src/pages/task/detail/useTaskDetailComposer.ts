@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { normalizeAgentSwarmSettings } from "@meowbert/shared/agent-swarm-config";
 import type { ApiClient } from "../../../lib/api";
 import type {
@@ -18,9 +18,17 @@ import {
   useTaskConversationDraftPersistence
 } from "./useTaskConversationDraftPersistence";
 import { useFollowUpEditState } from "./useFollowUpEditState";
-import { useProjectInputDrafts } from "./useProjectInputDrafts";
 import { useTaskSetupChanges } from "./useTaskSetupChanges";
 import { useComposerAgentSelection } from "./useComposerAgentSelection";
+import { readTaskInputDrafts, writeTaskInputDrafts, type TaskInputDraft } from "../../../task/taskInputDrafts";
+
+/** The composer drafts saved per project in local storage, written back whenever they change. */
+function useProjectInputDrafts(workspaceMemoryEnabled: boolean) {
+  const [draftsByProject, setDraftsByProject] = useState<Record<string, TaskInputDraft>>(() => readTaskInputDrafts());
+  const draftDefaults = useMemo(() => ({ memorySearch: workspaceMemoryEnabled }), [workspaceMemoryEnabled]);
+  useEffect(() => writeTaskInputDrafts(draftsByProject), [draftsByProject]);
+  return { draftsByProject, setDraftsByProject, draftDefaults };
+}
 
 interface AgentSummary {
   id: string;

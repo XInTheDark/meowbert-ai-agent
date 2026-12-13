@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import type { ApiClient } from "../../../lib/api";
+import { downloadTextFile } from "../../../lib/browser-download";
 import type { LiveEvent } from "../../../lib/types";
 import { readString } from "./taskDetailUtils";
 
@@ -33,18 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function downloadJsonFile(filename: string, payload: unknown): void {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
-  const objectUrl = window.URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => {
-    window.URL.revokeObjectURL(objectUrl);
-  }, 0);
+  downloadTextFile({ filename, mimeType: "application/json", content: JSON.stringify(payload, null, 2) });
 }
 
 function buildNetworkDebugEntries(events: LiveEvent[]): NetworkDebugEntry[] {

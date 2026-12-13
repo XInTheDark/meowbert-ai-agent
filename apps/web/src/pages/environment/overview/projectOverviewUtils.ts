@@ -11,7 +11,7 @@ import {
   type TaskSortDir,
   type TaskStatusFilter,
   type TaskTypeFilter
-} from "./environmentOverviewTypes";
+} from "./projectOverviewTypes";
 
 export function readStoredTaskColumnWidths(): Record<ResizableTaskColumn, number> | null {
   if (typeof window === "undefined") {
