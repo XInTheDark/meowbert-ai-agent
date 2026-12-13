@@ -13,16 +13,18 @@ import {
   type EditCurrentTaskScheduleInput,
   type PauseRecurringScheduleResult,
   type TaskScheduleInfo,
-  assertFiveFieldCron,
   assertRecurringTaskLimits,
   buildToolOptionsFromCurrent,
-  computeNextCronRunAt,
   normalizeEnabledTools,
   recurringRunMode,
-  toMessageToolPayload,
+  toMessageToolPayload
+} from "./shared.js";
+import {
+  assertFiveFieldCron,
+  computeNextCronRunAt,
   validateCronCadence,
   validateIanaTimezone
-} from "./shared.js";
+} from "@meowbert/backend-core/tasks/schedule-cron";
 
 // Runs of a recurring task keep reporting to the Master that was following the task it came from,
 // on behalf of the same member.

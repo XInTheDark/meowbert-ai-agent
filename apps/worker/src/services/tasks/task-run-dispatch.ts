@@ -249,23 +249,6 @@ export async function markTaskRunDispatchFinished(
   );
 }
 
-export async function markTaskRunDispatchesCancelled(runIds: string[]): Promise<void> {
-  const normalizedRunIds = Array.from(new Set(runIds));
-  if (normalizedRunIds.length === 0) {
-    return;
-  }
-
-  await query(
-    `UPDATE task_run_dispatches
-        SET queue_state = 'cancelled',
-            finished_at = now(),
-            updated_at = now()
-      WHERE run_id = ANY($1::uuid[])
-        AND queue_state <> 'cancelled'`,
-    [normalizedRunIds]
-  );
-}
-
 export async function loadTaskSchedulerSettings(): Promise<TaskSchedulerSettings> {
   const defaults = buildTaskSchedulerDefaults();
   const result = await query<{ task_scheduler_json: unknown }>(

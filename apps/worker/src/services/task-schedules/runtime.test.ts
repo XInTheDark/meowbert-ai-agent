@@ -4,9 +4,12 @@ vi.mock("../../lib/db.js", () => ({ query: vi.fn(), withTransaction: vi.fn() }))
 vi.mock("../queued-messages/scheduled-send.js", () => ({ sendDueScheduledMessages: vi.fn() }));
 vi.mock("./shared.js", () => ({
   RECURRING_SCHEDULER_BATCH_SIZE: 80, RECURRING_SCHEDULER_INTERVAL_MS: 5_000,
-  assertFiveFieldCron: (value: string) => value, computeNextCronRunAt: () => new Date("2026-12-01"),
   normalizeEnabledTools: () => ({}), normalizeTaskSource: () => "web", prepareRunWithClient: vi.fn(),
-  queuePreparedRun: vi.fn(), recurringRunMode: () => "infinite_auto", validateCronCadence: vi.fn()
+  queuePreparedRun: vi.fn(), recurringRunMode: () => "infinite_auto"
+}));
+vi.mock("@meowbert/backend-core/tasks/schedule-cron", () => ({
+  assertFiveFieldCron: (value: string) => value, computeNextCronRunAt: () => new Date("2026-12-01"),
+  validateCronCadence: vi.fn()
 }));
 vi.mock("./recurring-run-entitlement.js", () => ({
   resolveRecurringRunPromptEntitlementInTx: vi.fn().mockResolvedValue({ accountableUserId: "user", entitlement: {} }),

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@meowbert/shared": "0.1.0",
+    "cron-parser": "5.5.0",
     "pg": "8.18.0"
   },
   "devDependencies": {

@@ -5,7 +5,7 @@ import {
   getProjectMasterTaskId,
   isProjectMasterEnabledForWorkspace
 } from "../../services/project-master/master-task.js";
-import { normalizeTimezoneOrThrow } from "../../services/tasks/task-schedule-config.js";
+import { validateIanaTimezone } from "@meowbert/backend-core/tasks/schedule-cron";
 import { assertEnvironmentMember } from "../../services/workspaces/workspace-access.js";
 import { environmentEntityPaths, environmentParams } from "./shared.js";
 
@@ -30,7 +30,7 @@ async function handleEnsureMaster(request: FastifyRequest) {
     environmentId: params.envId,
     workspaceId: access.workspaceId,
     userId: request.user.id,
-    timezone: normalizeTimezoneOrThrow(body.clientTimezone)
+    timezone: validateIanaTimezone(body.clientTimezone)
   });
   return { taskId };
 }

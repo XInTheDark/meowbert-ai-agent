@@ -1,4 +1,9 @@
-import { CronExpressionParser } from "cron-parser";
+import {
+  assertFiveFieldCron,
+  computeNextCronRunAt,
+  validateCronCadence,
+  validateIanaTimezone
+} from "@meowbert/backend-core/tasks/schedule-cron";
 
 export interface TaskScheduleConfigInput {
   type: "standard" | "scheduled" | "infinite" | "timed";
@@ -16,52 +21,6 @@ export interface ResolvedTaskScheduleConfig {
   runDeadlineAt: string | null;
 }
 
-export function normalizeTimezoneOrThrow(rawTimezone?: string | null): string {
-  const fallbackTimezone = "UTC";
-  const value = rawTimezone?.trim();
-  if (!value) {
-    return fallbackTimezone;
-  }
-
-  try {
-    Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date());
-    return value;
-  } catch {
-    throw new Error("Invalid timezone");
-  }
-}
-
-export function assertFiveFieldCron(repeat: string): string {
-  const normalized = repeat.trim().replace(/\s+/g, " ");
-  const parts = normalized.split(" ");
-  if (parts.length !== 5) {
-    throw new Error("repeat must be a 5-field cron expression (minute hour day-of-month month day-of-week)");
-  }
-  return normalized;
-}
-
-export function computeNextCronRunAt(repeat: string, timezone: string, fromDate: Date): Date {
-  const iterator = CronExpressionParser.parse(repeat, {
-    tz: timezone,
-    currentDate: fromDate
-  });
-  return iterator.next().toDate();
-}
-
-export function validateCronCadence(repeat: string, timezone: string): void {
-  const iterator = CronExpressionParser.parse(repeat, {
-    tz: timezone,
-    currentDate: new Date()
-  });
-
-  const first = iterator.next().toDate();
-  const second = iterator.next().toDate();
-  const deltaSeconds = Math.floor((second.getTime() - first.getTime()) / 1000);
-  if (deltaSeconds < 60) {
-    throw new Error("repeat cadence must be at least 1 minute");
-  }
-}
-
 export function resolveTaskScheduleConfig(
   schedule: TaskScheduleConfigInput | null | undefined,
   options: {
@@ -74,8 +33,8 @@ export function resolveTaskScheduleConfig(
   }
 
   const now = options.now ?? new Date();
-  const defaultTimezone = normalizeTimezoneOrThrow(options.defaultTimezone);
-  const scheduleTimezone = normalizeTimezoneOrThrow(schedule.timezone ?? defaultTimezone);
+  const defaultTimezone = validateIanaTimezone(options.defaultTimezone);
+  const scheduleTimezone = validateIanaTimezone(schedule.timezone ?? defaultTimezone);
 
   if (schedule.type === "scheduled") {
     if (schedule.timeLimitSeconds) {

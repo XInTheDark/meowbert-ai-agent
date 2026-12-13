@@ -1,23 +1,7 @@
 import type { PoolClient } from "pg";
 import { toSafeInteger } from "@meowbert/shared";
-
-export type UserAccessMode = "admin_exempt" | "byo" | "subscription" | "free";
-
-export interface PromptEntitlementStatus {
-  mode: UserAccessMode;
-  allowed: boolean;
-  reason: string | null;
-  freeMessageLimit: number | null;
-  freeMessagesUsed: number;
-  monthlyWeightedTokenLimit: number;
-  monthlyWeightedTokenUsed: number;
-  subscriptionUsageLimitExceeded: boolean;
-}
-
-interface RecurringRunAccountabilityRow {
-  created_by_user_id: string | null;
-  initiator_user_id: string | null;
-}
+import type { PromptEntitlementStatus } from "@meowbert/backend-core/billing/prompt-entitlement";
+import { loadRecurringRunAccountability } from "@meowbert/backend-core/tasks/recurring-run-accountability";
 
 interface UserEntitlementRow {
   is_super_admin: boolean;
@@ -249,27 +233,15 @@ export async function resolveRecurringRunPromptEntitlementInTx(
   client: PoolClient,
   taskId: string
 ): Promise<{ accountableUserId: string; entitlement: PromptEntitlementStatus } | null> {
-  const accountabilityRes = await client.query<RecurringRunAccountabilityRow>(
-    `SELECT ts.created_by_user_id,
-            t.initiator_user_id
-       FROM task_schedules ts
-       JOIN tasks t ON t.id = ts.task_id
-      WHERE ts.task_id = $1
-      FOR UPDATE`,
-    [taskId]
-  );
-
-  if ((accountabilityRes.rowCount ?? 0) === 0) {
+  const accountability = await loadRecurringRunAccountability(client, taskId, { lock: true });
+  if (accountability.kind === "not_recurring") {
     return null;
   }
-
-  const accountableUserId =
-    accountabilityRes.rows[0].created_by_user_id
-    ?? accountabilityRes.rows[0].initiator_user_id;
-  if (!accountableUserId) {
+  if (accountability.kind === "no_accountable_user") {
     await pauseRecurringScheduleInTx(client, taskId);
     return null;
   }
+  const accountableUserId = accountability.userId;
 
   const entitlement = await getPromptEntitlementStatusInTx(client, accountableUserId);
   if (!entitlement.allowed) {

@@ -21,7 +21,8 @@ import {
   getVisiblePlatformAgentsForUser
 } from "../../services/platform/platform-agents.js";
 import { createTaskWithInitialMessage } from "../../services/tasks/task-service/index.js";
-import { resolveTaskScheduleConfig, normalizeTimezoneOrThrow } from "../../services/tasks/task-schedule-config.js";
+import { validateIanaTimezone } from "@meowbert/backend-core/tasks/schedule-cron";
+import { resolveTaskScheduleConfig } from "../../services/tasks/task-schedule-config.js";
 import { assertEnvironmentMember } from "../../services/workspaces/workspace-access.js";
 import { loadWorkspaceDefaultAgentId } from "../../services/workspaces/workspace-default-agent.js";
 import { environmentEntityPaths } from "../environments/shared.js";
@@ -225,7 +226,7 @@ async function handleCreateTask(request: FastifyRequest, reply: FastifyReply) {
     catch (error) { return reply.status(400).send({ error: error instanceof Error ? error.message : String(error) }); }
   }
   if (fileHost.kind === "server" && body.executionTarget?.kind === "local") await ensureEnvironmentStorageRoot(environment);
-  const defaultTimezone = normalizeTimezoneOrThrow(body.clientTimezone);
+  const defaultTimezone = validateIanaTimezone(body.clientTimezone);
   if ((body.workflow || swarmSettings) && body.schedule) {
     return reply.status(400).send({ error: "Workflow tasks cannot use schedules in v1." });
   }

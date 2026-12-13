@@ -1,21 +1,23 @@
 import { loadWorkspaceFileFeatures } from "../workspaces/workspace-file-host.js";
-import fsPromises from "node:fs/promises";
-import path from "node:path";
 import type { PoolClient } from "pg";
 import {
-  isWithinPath,
   parseTaskCleanupSettings,
   TASK_CLEANUP_EXPIRATION_DAYS_MAX,
   TASK_CLEANUP_EXPIRATION_DAYS_MIN
 } from "@meowbert/shared";
+import {
+  CLEANUP_ACTIVE_TASK_STATUSES as ACTIVE_TASK_STATUSES,
+  INCOGNITO_TASK_RETENTION_DAYS,
+  computeCleanupCutoffIso,
+  lockExpiredTaskCandidates,
+  removeDeletedTaskArchives,
+  removeDeletedTaskPaths
+} from "@meowbert/backend-core/tasks/task-cleanup";
 import { query, withTransaction } from "../../lib/db.js";
 import { ensureEnvironmentStorageRoot } from "../environments/environment-storage.js";
 import { deleteTaskHistoryArchive } from "./task-history.js";
 import { removeTasksScratch } from "./task-scratch.js";
 
-const TERMINAL_TASK_STATUSES = ["succeeded", "failed", "cancelled"] as const;
-const ACTIVE_TASK_STATUSES = ["queued", "starting", "running"] as const;
-const INCOGNITO_TASK_RETENTION_DAYS = 1;
 const DEFAULT_TASK_CLEANUP_BATCH_SIZE = 120;
 const MAX_TASK_CLEANUP_BATCH_SIZE = 500;
 
@@ -171,127 +173,14 @@ function normalizeCleanupBatchLimit(rawLimit?: number): number {
   return candidate;
 }
 
-function computeCutoffIso(expirationDays: number): string {
-  const cutoffMs = Date.now() - expirationDays * 24 * 60 * 60 * 1000;
-  return new Date(cutoffMs).toISOString();
-}
-
-function normalizeWorkspacePath(rawPath: string): string {
-  return path.resolve(rawPath);
-}
-
-async function removeTaskWorkspacePaths(input: {
-  envRoot: string;
-  taskIds: string[];
-  taskRootPaths: string[];
-  workspacePaths: string[];
-}): Promise<{
-  deletedPathCount: number;
-  skippedPathCount: number;
-  pathErrorCount: number;
-}> {
-  const envRoot = path.resolve(input.envRoot);
-  const taskRunsRoot = path.resolve(envRoot, ".meowbert", "task-runs");
-  const candidatePaths = new Set<string>();
-
-  for (const taskId of input.taskIds) {
-    candidatePaths.add(path.resolve(taskRunsRoot, taskId));
-  }
-
-  for (const taskRootPath of input.taskRootPaths) {
-    const trimmedRootPath = taskRootPath.trim();
-    if (!trimmedRootPath) {
-      continue;
-    }
-    candidatePaths.add(path.resolve(envRoot, trimmedRootPath));
-  }
-
-  for (const rawPath of input.workspacePaths) {
-    const trimmed = rawPath.trim();
-    if (!trimmed) {
-      continue;
-    }
-    candidatePaths.add(normalizeWorkspacePath(trimmed));
-  }
-
-  let deletedPathCount = 0;
-  let skippedPathCount = 0;
-  let pathErrorCount = 0;
-
-  for (const candidatePath of candidatePaths) {
-    if (candidatePath === taskRunsRoot || !isWithinPath(taskRunsRoot, candidatePath)) {
-      skippedPathCount += 1;
-      continue;
-    }
-
-    try {
-      await fsPromises.rm(candidatePath, { recursive: true, force: true });
-      deletedPathCount += 1;
-    } catch {
-      pathErrorCount += 1;
-    }
-  }
-
-  return {
-    deletedPathCount,
-    skippedPathCount,
-    pathErrorCount
-  };
-}
-
-async function removeTaskArchiveFiles(archiveKeys: string[]): Promise<{
-  deletedPathCount: number;
-  pathErrorCount: number;
-}> {
-  const normalizedArchiveKeys = Array.from(
-    new Set(
-      archiveKeys
-        .map((archiveKey) => archiveKey.trim())
-        .filter((archiveKey) => archiveKey.length > 0)
-    )
-  );
-
-  let deletedPathCount = 0;
-  let pathErrorCount = 0;
-
-  for (const archiveKey of normalizedArchiveKeys) {
-    try {
-      await deleteTaskHistoryArchive(archiveKey);
-      deletedPathCount += 1;
-    } catch {
-      pathErrorCount += 1;
-    }
-  }
-
-  return {
-    deletedPathCount,
-    pathErrorCount
-  };
-}
-
 async function deleteOldTaskRows(input: {
   environmentId: string;
   cutoffIso: string;
   limit: number;
 }): Promise<TaskCleanupCandidateResult> {
   return withTransaction(async (client) => {
-    const candidatesRes = await client.query<{ id: string; task_root_path: string; task_history_archive_key: string | null }>(
-      `SELECT t.id,
-              t.task_root_path,
-              t.task_history_archive_key
-         FROM tasks t
-         LEFT JOIN task_schedules ts ON ts.task_id = t.id
-        WHERE t.environment_id = $1
-          AND t.status = ANY($2::text[])
-          AND COALESCE(t.completed_at, t.updated_at, t.created_at) < $3::timestamptz
-          AND (ts.task_id IS NULL OR ts.schedule_state = 'cancelled')
-        ORDER BY COALESCE(t.completed_at, t.updated_at, t.created_at) ASC, t.id ASC
-        LIMIT $4
-        FOR UPDATE OF t SKIP LOCKED`,
-      [input.environmentId, TERMINAL_TASK_STATUSES, input.cutoffIso, input.limit]
-    );
-
-    return deleteTaskTreesInTx(client, candidatesRes.rows.map((row) => row.id));
+    const candidates = await lockExpiredTaskCandidates(client, input);
+    return deleteTaskTreesInTx(client, candidates.map((row) => row.id));
   });
 }
 
@@ -299,7 +188,7 @@ async function deleteExpiredIncognitoTaskRows(input: {
   environmentId: string;
   limit: number;
 }): Promise<TaskCleanupCandidateResult> {
-  const cutoffIso = computeCutoffIso(INCOGNITO_TASK_RETENTION_DAYS);
+  const cutoffIso = computeCleanupCutoffIso(INCOGNITO_TASK_RETENTION_DAYS);
   const candidatesRes = await query<{ id: string }>(
     `SELECT t.id
        FROM tasks t
@@ -379,14 +268,14 @@ export async function finalizeDeletedTasks(input: {
   }
 
   const serverFiles = (await loadWorkspaceFileFeatures(input.workspaceId)).serverFiles;
-  const pathCleanup = serverFiles ? await removeTaskWorkspacePaths({
+  const pathCleanup = serverFiles ? await removeDeletedTaskPaths({
     envRoot: await ensureEnvironmentStorageRoot({ id: input.environmentId, workspace_id: input.workspaceId, root_path: input.rootPath }),
     taskIds: input.deleted.taskIds,
     taskRootPaths: input.deleted.taskRootPaths,
     workspacePaths: input.deleted.workspacePaths
   }) : { deletedPathCount: 0, skippedPathCount: 0, pathErrorCount: 0 };
   await removeTasksScratch(input.workspaceId, input.deleted.taskIds);
-  const archiveCleanup = await removeTaskArchiveFiles(input.deleted.archiveKeys);
+  const archiveCleanup = await removeDeletedTaskArchives(input.deleted.archiveKeys, deleteTaskHistoryArchive);
 
   return {
     deletedTaskCount: input.deleted.taskIds.length,
@@ -477,7 +366,7 @@ export async function runEnvironmentTaskCleanup(input: RunEnvironmentTaskCleanup
   }
 
   const limit = normalizeCleanupBatchLimit(input.limit);
-  const cutoffIso = computeCutoffIso(input.expirationDays);
+  const cutoffIso = computeCleanupCutoffIso(input.expirationDays);
   const deleted = await deleteOldTaskRows({
     environmentId: input.environmentId,
     cutoffIso,

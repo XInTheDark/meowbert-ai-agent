@@ -1,11 +1,7 @@
-import { query } from "../../lib/db.js";
+import { loadRecurringRunAccountability } from "@meowbert/backend-core/tasks/recurring-run-accountability";
+import * as db from "../../lib/db.js";
 import { getPromptEntitlementStatus, type PromptEntitlementStatus } from "../billing/entitlements.js";
 import { recordUserFreeMessageEvent } from "../billing/subscriptions.js";
-
-interface RecurringRunAccountabilityRow {
-  created_by_user_id: string | null;
-  initiator_user_id: string | null;
-}
 
 export class RecurringRunAccountabilityError extends Error {
   readonly statusCode = 409;
@@ -31,25 +27,14 @@ export async function resolveRecurringRunPromptEntitlement(taskId: string): Prom
   accountableUserId: string;
   entitlement: PromptEntitlementStatus;
 }> {
-  const accountabilityRes = await query<RecurringRunAccountabilityRow>(
-    `SELECT ts.created_by_user_id,
-            t.initiator_user_id
-       FROM task_schedules ts
-       JOIN tasks t ON t.id = ts.task_id
-      WHERE ts.task_id = $1`,
-    [taskId]
-  );
-
-  if ((accountabilityRes.rowCount ?? 0) === 0) {
+  const accountability = await loadRecurringRunAccountability(db, taskId, { lock: false });
+  if (accountability.kind === "not_recurring") {
     throw new Error("Task is not recurring");
   }
-
-  const accountableUserId =
-    accountabilityRes.rows[0].created_by_user_id
-    ?? accountabilityRes.rows[0].initiator_user_id;
-  if (!accountableUserId) {
+  if (accountability.kind === "no_accountable_user") {
     throw new RecurringRunAccountabilityError();
   }
+  const accountableUserId = accountability.userId;
 
   const entitlement = await getPromptEntitlementStatus(accountableUserId);
   if (!entitlement.allowed) {

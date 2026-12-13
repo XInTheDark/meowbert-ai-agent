@@ -8,18 +8,9 @@ import {
   resolveUserFreeMessageLimit
 } from "./subscriptions.js";
 
-export type UserAccessMode = "admin_exempt" | "byo" | "subscription" | "free";
+import type { PromptEntitlementStatus, UserAccessMode } from "@meowbert/backend-core/billing/prompt-entitlement";
 
-export interface PromptEntitlementStatus {
-  mode: UserAccessMode;
-  allowed: boolean;
-  reason: string | null;
-  freeMessageLimit: number | null;
-  freeMessagesUsed: number;
-  monthlyWeightedTokenLimit: number;
-  monthlyWeightedTokenUsed: number;
-  subscriptionUsageLimitExceeded: boolean;
-}
+export type { PromptEntitlementStatus, UserAccessMode };
 
 export async function getPromptEntitlementStatus(userId: string): Promise<PromptEntitlementStatus> {
   if (await isSuperAdmin(userId)) {

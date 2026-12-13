@@ -16,14 +16,9 @@ vi.mock("../runtime/events.js", () => ({
   emitTaskEvent: vi.fn().mockResolvedValue(undefined)
 }));
 
-vi.mock("./task-run-dispatch.js", () => ({
-  markTaskRunDispatchesCancelled: vi.fn().mockResolvedValue(undefined)
-}));
-
 import { query, withTransaction } from "../../lib/db.js";
 import { taskQueue } from "../../lib/queue.js";
 import { emitTaskEvent } from "../runtime/events.js";
-import { markTaskRunDispatchesCancelled } from "./task-run-dispatch.js";
 import { ensureNoActiveTasksForWorkspaces } from "./task-cancellation.js";
 
 function buildRowsResult<Row extends object>(rows: Row[]): QueryResult<Row> {
@@ -36,7 +31,7 @@ function buildRowsResult<Row extends object>(rows: Row[]): QueryResult<Row> {
   };
 }
 
-function mockTimedOutCancellationScenario(): void {
+function mockTimedOutCancellationScenario(): { query: ReturnType<typeof vi.fn> } {
   const mockedQuery = vi.mocked(query);
   const mockedWithTransaction = vi.mocked(withTransaction);
 
@@ -71,12 +66,12 @@ function mockTimedOutCancellationScenario(): void {
     .mockResolvedValueOnce(buildRowsResult([]));
 
   mockedWithTransaction.mockImplementation(async (callback) => callback(client as never));
+  return client;
 }
 
 describe("ensureNoActiveTasksForWorkspaces", () => {
   const mockedGetJob = vi.mocked(taskQueue.getJob);
   const mockedEmitTaskEvent = vi.mocked(emitTaskEvent);
-  const mockedMarkTaskRunDispatchesCancelled = vi.mocked(markTaskRunDispatchesCancelled);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -89,7 +84,7 @@ describe("ensureNoActiveTasksForWorkspaces", () => {
   });
 
   it("continues after the wait timeout when requested", async () => {
-    mockTimedOutCancellationScenario();
+    const client = mockTimedOutCancellationScenario();
 
     const resultPromise = ensureNoActiveTasksForWorkspaces({
       workspaceIds: [" ws-1 ", "ws-1"],
@@ -107,7 +102,7 @@ describe("ensureNoActiveTasksForWorkspaces", () => {
       waitTimedOut: true,
       remainingActiveTaskCount: 1
     });
-    expect(mockedMarkTaskRunDispatchesCancelled).toHaveBeenCalledWith(["run-queued"]);
+    expect(client.query).toHaveBeenCalledWith(expect.stringContaining("UPDATE task_run_dispatches"), [["run-queued"]]);
     expect(mockedEmitTaskEvent).toHaveBeenCalledWith("task-root", "status", { status: "cancelled" });
     expect(mockedEmitTaskEvent).toHaveBeenCalledWith("task-root", "log", {
       message: "Task cancelled by admin migration."
