@@ -1,7 +1,8 @@
 import type { FastifyReply } from "fastify";
 import { query } from "../../lib/db.js";
 
-export const SESSION_TOKEN_TTL = "7d";
+// The web app renews its token every few days, so this is how long someone can stay away.
+export const SESSION_TOKEN_TTL = "30d";
 
 export interface SessionTokenPayload {
   id: string;

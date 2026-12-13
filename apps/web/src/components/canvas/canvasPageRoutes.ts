@@ -8,24 +8,27 @@ export type CanvasPageTarget =
   | { kind: "project"; projectId: string; canvasId: string; relativePath: string }
   | { kind: "public"; shareId: string; relativePath: string };
 
-function withPath(route: string, relativePath: string): string {
-  return `${route}?path=${encodeURIComponent(relativePath)}`;
+// The page has no task or canvas record to read a title from, so the link carries it.
+function withPath(route: string, relativePath: string, title: string | null): string {
+  const search = new URLSearchParams({ path: relativePath });
+  if (title?.trim()) search.set("title", title.trim());
+  return `${route}?${search.toString()}`;
 }
 
-export function buildCanvasPageRoute(target: CanvasPageTarget): string {
+export function buildCanvasPageRoute(target: CanvasPageTarget, title: string | null = null): string {
   if (target.kind === "project") {
-    return withPath(`/canvas/projects/${encodeURIComponent(target.projectId)}/canvases/${encodeURIComponent(target.canvasId)}`, target.relativePath);
+    return withPath(`/canvas/projects/${encodeURIComponent(target.projectId)}/canvases/${encodeURIComponent(target.canvasId)}`, target.relativePath, title);
   }
   if (target.kind === "public") {
-    return withPath(`/share/tasks/${encodeURIComponent(target.shareId)}/canvas`, target.relativePath);
+    return withPath(`/share/tasks/${encodeURIComponent(target.shareId)}/canvas`, target.relativePath, title);
   }
-  return withPath(`/canvas/tasks/${encodeURIComponent(target.taskId)}`, target.relativePath);
+  return withPath(`/canvas/tasks/${encodeURIComponent(target.taskId)}`, target.relativePath, title);
 }
 
 /** The page route for a view inside a task: project canvases by canvas, other pages by task file. */
 export function buildTaskCanvasPageRoute(view: CanvasView, taskId: string | null, projectId: string | null): string | null {
   if (view.canvasId) {
-    return projectId ? buildCanvasPageRoute({ kind: "project", projectId, canvasId: view.canvasId, relativePath: view.relativePath }) : null;
+    return projectId ? buildCanvasPageRoute({ kind: "project", projectId, canvasId: view.canvasId, relativePath: view.relativePath }, view.title) : null;
   }
-  return taskId ? buildCanvasPageRoute({ kind: "task", taskId, relativePath: view.relativePath }) : null;
+  return taskId ? buildCanvasPageRoute({ kind: "task", taskId, relativePath: view.relativePath }, view.title) : null;
 }

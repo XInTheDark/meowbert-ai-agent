@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AppRoutes } from "./app/AppRoutes";
 import { useHostRuntime } from "./app/useHostRuntime";
+import { useSessionRenewal } from "./app/useSessionRenewal";
 import { DesktopComputerExecutorBridge } from "./components/desktop/DesktopComputerExecutorBridge";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { AppRuntimeContext } from "./contexts/AppRuntimeContext";
@@ -39,6 +40,7 @@ function FlashToast(props: { flash: FlashMessage | null; onDismiss: () => void }
 
 export function App() {
   const location = useLocation();
+  const navigate = useNavigate();
   const runtime = useHostRuntime();
   const { token, activeServerProfile, persistAuthToken } = runtime;
   const [flash, setFlash] = useState<FlashMessage | null>(null);
@@ -58,14 +60,20 @@ export function App() {
     void syncWebPushSubscription(createApiClient(token), settings.enablePushNotifications, settings.notifyOnBackgroundResponses);
   }, [serverBaseUrl, token]);
 
-  const handleLogout = useCallback((): void => {
+  const handleSessionExpired = useCallback(async (): Promise<void> => {
     if (token && !platform.capabilities.isDesktop) void unsubscribeWebPushSubscription(createApiClient(token));
-    void persistAuthToken(null);
+    await persistAuthToken(null);
   }, [persistAuthToken, token]);
+
+  // Signing out on purpose starts clean: the next sign-in opens home, not the page left behind.
+  const handleLogout = useCallback((): void => {
+    void handleSessionExpired().then(() => navigate("/auth", { replace: true }));
+  }, [handleSessionExpired, navigate]);
 
   const handleToken = useCallback((nextToken: string): void => {
     void persistAuthToken(nextToken);
   }, [persistAuthToken]);
+  useSessionRenewal(token, handleToken);
 
   const runtimeContextValue = useMemo(() => ({
     platform,
@@ -107,6 +115,7 @@ export function App() {
           setFlash={setFlash}
           onToken={handleToken}
           onLogout={handleLogout}
+          onSessionExpired={handleSessionExpired}
         />
       </div>
     </AppRuntimeContext.Provider>

@@ -30,7 +30,7 @@ interface WorkspaceBootstrapInput {
   activeWorkspaceId: string;
   activeEnvironmentId: string | null;
   navigate: NavigateFunction;
-  onLogout: () => void;
+  onSessionExpired: () => void;
   setFlash: (flash: FlashMessage | null) => void;
   setNavError: (error: string | null) => void;
   targets: WorkspaceBootstrapTargets;
@@ -99,7 +99,7 @@ function useBootstrapWorkspaceLoader(input: WorkspaceBootstrapInput) {
 export function useWorkspaceBootstrap(input: WorkspaceBootstrapInput) {
   const [isBootstrapping, setIsBootstrapping] = useState(true);
   const bootstrapWorkspace = useBootstrapWorkspaceLoader(input);
-  const { api, activeWorkspaceId, activeEnvironmentId, navigate, onLogout, setFlash, setNavError } = input;
+  const { api, activeWorkspaceId, activeEnvironmentId, navigate, onSessionExpired, setFlash, setNavError } = input;
 
   useEffect(() => {
     let cancelled = false;
@@ -112,7 +112,7 @@ export function useWorkspaceBootstrap(input: WorkspaceBootstrapInput) {
       } catch (error) {
         if (!cancelled) {
           if (shouldLogoutForWorkspaceBootstrapError(error)) {
-            onLogout();
+            onSessionExpired();
             setFlash({ tone: "error", text: "Session expired. Please sign in again." });
           } else if (isUnavailableWorkspaceBootstrapError(error)) {
             clearLastWorkspaceId();
@@ -133,7 +133,7 @@ export function useWorkspaceBootstrap(input: WorkspaceBootstrapInput) {
       cancelled = true;
     };
     // The project is read once when the workspace opens; project switches re-bootstrap separately.
-  }, [api, bootstrapWorkspace, activeWorkspaceId, navigate, onLogout, setFlash, setNavError]);
+  }, [api, bootstrapWorkspace, activeWorkspaceId, navigate, onSessionExpired, setFlash, setNavError]);
 
   return { isBootstrapping, bootstrapWorkspace };
 }

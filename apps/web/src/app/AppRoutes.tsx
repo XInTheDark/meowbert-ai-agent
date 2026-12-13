@@ -5,6 +5,7 @@ import type { FlashMessage, ThemeMode } from "../lib/types";
 import { AuthPage } from "../pages/auth/AuthPage";
 import { AuthedHomeRedirect } from "../pages/home/AuthedHomeRedirect";
 import { WorkspaceLayout } from "../pages/workspace/WorkspaceLayout";
+import { SignedInRedirect, SignInRedirect } from "./signInReturn";
 import {
   AdminSettingsPage, AnnouncementsPage, CanvasPage, ChangelogPage, DesktopPreferencesPage, EnvironmentFilesPage,
   EnvironmentIndexPage, EnvironmentOverviewPage, EnvironmentSettingsPage, ProjectCanvasPage, ProjectCanvasesPage,
@@ -24,6 +25,7 @@ export interface AppRoutesProps {
   setFlash: (flash: FlashMessage | null) => void;
   onToken: (token: string) => void;
   onLogout: () => void;
+  onSessionExpired: () => void;
 }
 
 function LegacyEnvironmentRouteRedirect() {
@@ -34,8 +36,8 @@ function LegacyEnvironmentRouteRedirect() {
 export function AppRoutes(props: AppRoutesProps) {
   const { token } = props;
   const guard = (element: JSX.Element): JSX.Element => (props.requiresServerSelection ? <Navigate to="/servers" replace /> : element);
-  const signedIn = (element: JSX.Element): JSX.Element => guard(token ? element : <Navigate to="/auth" replace />);
-  const home = <AuthedHomeRedirect token={token ?? ""} onTokenInvalid={props.onLogout} />;
+  const signedIn = (element: JSX.Element): JSX.Element => guard(token ? element : <SignInRedirect />);
+  const home = <AuthedHomeRedirect token={token ?? ""} onTokenInvalid={props.onSessionExpired} />;
 
   return (
     <Suspense fallback={<LoadingScreen label="Loading..." />}>
@@ -51,10 +53,10 @@ export function AppRoutes(props: AppRoutesProps) {
         <Route path="/canvas/tasks/:taskId" element={signedIn(<CanvasPage kind="task" token={token ?? ""} />)} />
         <Route path="/canvas/projects/:projectId/canvases/:canvasId" element={signedIn(<CanvasPage kind="project" token={token ?? ""} />)} />
         <Route path="/" element={signedIn(home)} />
-        <Route path="/auth" element={guard(token ? home : <AuthPage onToken={props.onToken} setFlash={props.setFlash} />)} />
+        <Route path="/auth" element={guard(token ? <SignedInRedirect home={home} /> : <AuthPage onToken={props.onToken} setFlash={props.setFlash} />)} />
         <Route path="/app" element={signedIn(home)} />
         <Route path="/app/:workspaceId/*" element={signedIn(
-          <WorkspaceLayout token={token ?? ""} onLogout={props.onLogout} onReplaceSessionToken={props.onToken}
+          <WorkspaceLayout token={token ?? ""} onLogout={props.onLogout} onSessionExpired={props.onSessionExpired} onReplaceSessionToken={props.onToken}
             themeMode={props.themeMode} setThemeMode={props.setThemeMode} setFlash={props.setFlash} />
         )}>
           <Route index element={<Navigate to="projects" replace />} />

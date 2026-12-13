@@ -25,7 +25,7 @@ export function PublicTaskPage(props: { token: string | null }) {
       ? null
       : { src: buildPublicTaskInlineFileUrl(shareId, view.relativePath), srcKey: getCanvasViewKey(view) },
     reloadTokenFor: () => 0,
-    pageRoute: (view) => view.canvasId || !shareId ? null : buildCanvasPageRoute({ kind: "public", shareId, relativePath: view.relativePath })
+    pageRoute: (view) => view.canvasId || !shareId ? null : buildCanvasPageRoute({ kind: "public", shareId, relativePath: view.relativePath }, view.title)
   }), [shareId]);
 
   const [taskDetail, setTaskDetail] = useState<TaskDetail | null>(null);

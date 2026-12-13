@@ -837,6 +837,11 @@ export const authRoutes: FastifyPluginAsync = async (fastify) => {
     };
   });
 
+  // A still-valid session swaps its token for a fresh one, so active users are not signed out.
+  fastify.post("/api/auth/session/renew", { preHandler: fastify.authenticate }, async (request, reply) => {
+    return { token: await signSessionToken(reply, { id: request.user.id, email: request.user.email }) };
+  });
+
   fastify.post("/api/auth/logout", { preHandler: fastify.authenticate }, async (request) => {
     await invalidateUserSessions(request.user.id);
     return { ok: true };

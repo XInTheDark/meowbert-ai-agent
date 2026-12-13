@@ -6,6 +6,7 @@ import { CanvasFrame } from "../../components/canvas/CanvasFrame";
 import type { CanvasPageTarget } from "../../components/canvas/canvasPageRoutes";
 import { CanvasViewportControls, type PanelViewport } from "../../components/canvas/CanvasViewportControls";
 import { getCanvasStorageKey, getCanvasViewKey, getCanvasViewTitle } from "../../components/canvas/canvasViews";
+import { useDocumentTitle } from "../../lib/documentTitle";
 import { useCanvasPageSource } from "./useCanvasPageSource";
 
 function useCanvasPageTarget(kind: CanvasPageTarget["kind"]): CanvasPageTarget | null {
@@ -21,6 +22,14 @@ function useCanvasPageTarget(kind: CanvasPageTarget["kind"]): CanvasPageTarget |
   return params.taskId ? { kind, taskId: params.taskId, relativePath } : null;
 }
 
+/** The title the link carried, or the page's file name when it carried none. */
+function useCanvasPageTitle(target: CanvasPageTarget | null): string | null {
+  const [search] = useSearchParams();
+  const title = target ? getCanvasViewTitle({ title: search.get("title")?.trim() || null, relativePath: target.relativePath }) : null;
+  useDocumentTitle(title);
+  return title;
+}
+
 function CanvasPageMessage(props: { children: ReactNode }) {
   return <section className="canvas-page canvas-page-standalone"><div className="canvas-card-unavailable">{props.children}</div></section>;
 }
@@ -33,13 +42,13 @@ export function CanvasPage(props: { kind: CanvasPageTarget["kind"]; token: strin
   const [documentFit, setDocumentFit] = useState(true);
   const [kind, setKind] = useState<CanvasDocumentKind | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const title = useCanvasPageTitle(target);
 
-  if (!target) return <CanvasPageMessage>This canvas link is incomplete.</CanvasPageMessage>;
+  if (!target || !title) return <CanvasPageMessage>This canvas link is incomplete.</CanvasPageMessage>;
   if (error && !src) return <CanvasPageMessage>{error}</CanvasPageMessage>;
   if (!src) return <CanvasPageMessage><Loader2 className="spin" size={16} /> Loading canvas…</CanvasPageMessage>;
 
   const view = { canvasId: target.kind === "project" ? target.canvasId : null, relativePath: target.relativePath };
-  const title = getCanvasViewTitle({ title: null, relativePath: target.relativePath });
   const isDocument = kind === "document";
   return (
     <section className="canvas-page canvas-page-standalone">

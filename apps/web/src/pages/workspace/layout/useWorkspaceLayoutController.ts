@@ -23,7 +23,7 @@ interface UseWorkspaceLayoutControllerInput {
   activeEnvironmentId: string | null;
   navigate: NavigateFunction;
   pathname: string;
-  onLogout: () => void;
+  onSessionExpired: () => void;
   onReplaceSessionToken: (token: string) => void;
   setFlash: (flash: FlashMessage | null) => void;
 }
@@ -77,7 +77,7 @@ export function useWorkspaceLayoutController(
     activeWorkspaceId,
     activeEnvironmentId,
     navigate,
-    onLogout: input.onLogout,
+    onSessionExpired: input.onSessionExpired,
     setFlash: input.setFlash,
     setNavError,
     targets: {

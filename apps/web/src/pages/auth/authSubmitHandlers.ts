@@ -48,8 +48,8 @@ function signIn(context: AuthSubmitContext, token: string | undefined, welcome: 
   }
 
   context.onToken(token);
+  // The sign-in route itself leaves for the remembered page, or home, once the token is stored.
   context.setFlash({ tone: "success", text: welcome });
-  context.navigate("/app", { replace: true });
 }
 
 /** A new account may still need its email verified or an admin's approval before it can sign in. */

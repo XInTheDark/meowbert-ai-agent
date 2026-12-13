@@ -125,6 +125,7 @@ function buildWorkspaceRouteTitleParts(input: {
 export function WorkspaceLayout(props: {
   token: string;
   onLogout: () => void;
+  onSessionExpired: () => void;
   onReplaceSessionToken: (token: string) => void;
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
@@ -146,7 +147,7 @@ export function WorkspaceLayout(props: {
     activeEnvironmentId: activeProjectId,
     navigate,
     pathname: location.pathname,
-    onLogout: props.onLogout,
+    onSessionExpired: props.onSessionExpired,
     onReplaceSessionToken: props.onReplaceSessionToken,
     setFlash: props.setFlash
   });
