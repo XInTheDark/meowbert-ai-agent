@@ -53,6 +53,8 @@ startInstructionSkillServer({ name: "my-skill", version: "1.0.0" }).catch((error
 
 To give the skill its own tools, write a full MCP server instead. `skills/image-generation` is a good example. Set `"requiresSuperAdmin": true` to limit the skill to admins.
 
+Agents can load any skill in the catalog. They are told what a skill is for up front only when its manifest sets `"listInPrompt": true`; otherwise they see its ID and look the description up when they need it. Set it for a skill agents should consider on most tasks.
+
 ## 3. Build the sandbox image
 
 ```bash

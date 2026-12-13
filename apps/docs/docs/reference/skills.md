@@ -262,6 +262,7 @@ To add a new skill:
    ```
    - `{{SKILL_DIR}}` is replaced at runtime with the absolute path to the skill's directory.
    - `requiresSuperAdmin: true` can be added to restrict visibility to super-admin accounts.
+   - `listInPrompt: true` can be added to describe the skill to every agent up front. Without it agents see only the skill's ID and look its description up when needed.
 3. Create `skill.md` with documentation shown to the agent when the skill is active.
 4. Implement the MCP server (e.g., `server.mjs`) that exposes the tools.
 5. Restart the worker to load the new skill.

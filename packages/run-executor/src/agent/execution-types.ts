@@ -5,7 +5,7 @@ import type { RunScheduleInfo } from "./ports/run-bootstrap.js";
 import type { LoadedWorkflowRunContext, WorkflowPromptContext } from "../task-workflows/context-types.js";
 import type { PreparedAgentRunContext } from "./runtime.js";
 import type { TaskDebugLogger } from "./run-debug-logger.js";
-import type { SkillSummary } from "./skill-registry.js";
+import type { LoadableCapability } from "../code-mode/tools-prompt.js";
 import type { ContextManagementState } from "../context-management-v2/types.js";
 import type { ResponseInputItem } from "openai/resources/responses/responses";
 import type { SwarmRunContext } from "../agent-swarm/run-context.js";
@@ -96,7 +96,7 @@ export interface AgentExecutionContext {
   // enable_skill entry point: skills, plus the built-in tool groups this run may load.
   enableSkillById: (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
   // Skills and tool groups enable_skill can load in this run, for the prompt's tools section and search_tools.
-  onDemandCapabilities: SkillSummary[];
+  onDemandCapabilities: LoadableCapability[];
   allowSubtaskTools: boolean;
   allowStopTask: boolean;
   maxRunSteps: number;

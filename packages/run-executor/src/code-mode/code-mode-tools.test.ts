@@ -75,6 +75,22 @@ describe("buildCodeModeToolSet", () => {
     expect(catalog(false)).toBe("");
   });
 
+  it("names the skills marked for lookup by kind, and describes them where search_tools is not offered", () => {
+    const loadable = [
+      { id: "typst", description: "Create PDF-only reports." },
+      { id: "deep-ai-search", description: "Search the web in depth.", listedUnder: "web" },
+      { id: "browser-use", description: "Automate websites.", listedUnder: "web" }
+    ];
+    const runShell = buildResponseTools(options, [], {}).filter((tool): tool is FunctionTool => toolName(tool) === "run_shell");
+    const catalog = (nestedTools: FunctionTool[]) => buildToolsPromptDeltas({ nestedTools, loadable, canEnableSkills: true })
+      .find((delta) => delta.reason === TOOL_CATALOG_PROMPT_REASON)!.content;
+
+    expect(catalog(runShell)).toContain("- `typst`: Create PDF-only reports.");
+    expect(catalog(runShell)).toContain("- web: `deep-ai-search`, `browser-use`");
+    expect(catalog(runShell)).not.toContain("Search the web in depth.");
+    expect(catalog([])).toContain("- `deep-ai-search`: Search the web in depth.");
+  });
+
   it("documents the media viewers in the prompt and leaves out the PDF viewer when the model can't take PDFs", () => {
     const warmPrompt = (allowPdfFileTool: boolean) => toolsPrompt(
       buildCodeModeToolSet(buildResponseTools(options, [], { allowPdfFileTool }), 600).nestedTools, WARM_TOOLS_PROMPT_REASON

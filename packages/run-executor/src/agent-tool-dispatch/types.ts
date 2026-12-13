@@ -6,7 +6,7 @@ import type { MachineHandle as DockerSandboxHandle } from "@meowbert/shared/dock
 import type { FunctionTool, ResponseInputItem } from "openai/resources/responses/responses";
 import type { TaskMessageToolOptions } from "../agent/types.js";
 import type { McpConnection } from "../agent/mcp-client.js";
-import type { SkillSummary } from "../agent/skill-registry.js";
+import type { LoadableCapability } from "../code-mode/tools-prompt.js";
 import type { TaskLiveSyncFileSummary } from "../agent/live-sync-types.js";
 import type { WorkspaceImageDetail } from "../workspaces/workspace-model-settings.js";
 import type { LoadedWorkflowRunContext } from "../task-workflows/context-types.js";
@@ -84,7 +84,7 @@ export interface ToolDispatchContext {
   codeModeParentCallId?: string;
   enableSkillById: (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
   // Skills and tool groups enable_skill can load in this run, which search_tools reports until loaded.
-  onDemandSkills?: SkillSummary[];
+  onDemandSkills?: LoadableCapability[];
   initializeSandbox?: () => Promise<{ alreadyInitialized: boolean }>;
   appendPromptDelta?: (input: { reason: string; content: string; role?: "developer" | "system" }) => void;
   refreshGitHubToken?: () => Promise<{ ok: boolean; login?: string; expiresAt?: string | null; error?: string }>;

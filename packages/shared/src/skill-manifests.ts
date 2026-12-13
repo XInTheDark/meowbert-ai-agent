@@ -44,6 +44,7 @@ const rawSkillManifestSchema = z.object({
   hidden: z.boolean().optional(),
   surface: z.enum(["skill", "source", "internal"]).optional(),
   catalogGroup: skillCatalogGroupSchema.optional(),
+  listInPrompt: z.boolean().optional(),
   source: sourceMetadataSchema.optional(),
   sourceAccess: sourceAccessSchema.optional(),
   mcp: z.discriminatedUnion("transport", [mcpStdioSchema, mcpSseSchema])
@@ -73,6 +74,7 @@ export function parseSkillManifest(raw: unknown): SkillManifest {
     hidden: parsed.hidden,
     surface: parsed.surface ?? "skill",
     catalogGroup: parsed.catalogGroup ?? "custom",
+    listInPrompt: parsed.listInPrompt,
     source: parsed.source,
     sourceAccess: parsed.sourceAccess,
     mcp: parsed.mcp as SkillManifestMcp

@@ -5,7 +5,8 @@ import { appendPromptEnvelopeDelta, type PromptEnvelope } from "./prompt-envelop
 import type { PreparedAgentRunContext } from "./runtime.js";
 import { isSkillEnabledByConfig } from "@meowbert/shared";
 import { isCodeModeRun } from "./run-code-mode.js";
-import { getAvailableSkills, getSkillEntry, type SkillSummary } from "./skill-registry.js";
+import { getAvailableSkills, getSkillEntry } from "./skill-registry.js";
+import type { LoadableCapability } from "../code-mode/tools-prompt.js";
 import { buildSkillEnabledPromptDelta, findEnabledTools, findSkillsEnabledInHistory } from "./skill-prompt.js";
 
 type EnableSkill = (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
@@ -100,20 +101,26 @@ async function restoreSkillsEnabledInHistory(input: RunCapabilityInput): Promise
   }
 }
 
-// The skills a run may load that the composer did not already select, in catalog order.
-function listCatalogSkills(prepared: PreparedAgentRunContext): SkillSummary[] {
-  if (!prepared.skillsRootDir) return [];
+// The skills a run may load that the composer did not already select, in catalog order. The prompt
+// describes a skill whose manifest asks for that, or that this run was offered for a reason (a file the
+// user attached, say), and only names the rest under their catalog group.
+function listCatalogSkills(prepared: PreparedAgentRunContext): LoadableCapability[] {
+  const rootDir = prepared.skillsRootDir;
+  if (!rootDir) return [];
   const selected = new Set(prepared.runToolOptions.enabledSkills);
-  return getAvailableSkills(prepared.skillsRootDir, prepared.resolvedRunActorIsSuperAdmin, {
+  return getAvailableSkills(rootDir, prepared.resolvedRunActorIsSuperAdmin, {
     isSkillEnabled: (manifest) => isSkillEnabledByConfig(prepared.settings, manifest.id)
       && (!prepared.settings.hostMode || manifest.host === "supported")
-  }).filter((skill) => !selected.has(skill.id));
+  }).filter((skill) => !selected.has(skill.id)).map((skill) => {
+    const described = prepared.onDemandSkills.includes(skill.id) || getSkillEntry(rootDir, skill.id)?.manifest.listInPrompt === true;
+    return { id: skill.id, name: skill.name, description: skill.description, ...(described ? {} : { listedUnder: skill.catalogGroup ?? "custom" }) };
+  });
 }
 
 // Everything enable_skill can load in this run: catalog skills, skills offered only to this run (which
 // the catalog may hide), and built-in tool groups. The tools section of the prompt lists them on every
 // run, loaded or not, so the cached prompt prefix stays the same across runs.
-export function resolveOnDemandCapabilities(prepared: PreparedAgentRunContext, onDemandToolGroups: string[]): SkillSummary[] {
+export function resolveOnDemandCapabilities(prepared: PreparedAgentRunContext, onDemandToolGroups: string[]): LoadableCapability[] {
   // The Project Master has no enable_skill tool.
   if (prepared.isProjectMaster === true) return [];
   const catalog = listCatalogSkills(prepared);

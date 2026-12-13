@@ -18,6 +18,8 @@ export interface LoadableCapability {
   id: string;
   name?: string;
   description: string;
+  // Set for a skill the prompt only names, under this heading, leaving its description to search_tools.
+  listedUnder?: string;
 }
 
 export interface ToolsPromptDelta {
@@ -53,11 +55,26 @@ function buildColdToolsSection(nestedTools: FunctionTool[]): string | null {
   ].join("\n\n");
 }
 
-function buildLoadableSection(loadable: LoadableCapability[]): string | null {
+function renderNamedOnly(capabilities: LoadableCapability[]): string[] {
+  const byHeading = new Map<string, string[]>();
+  for (const capability of capabilities) {
+    const heading = capability.listedUnder!;
+    byHeading.set(heading, [...(byHeading.get(heading) ?? []), `\`${capability.id}\``]);
+  }
+  return [...byHeading].map(([heading, ids]) => `- ${heading}: ${ids.join(", ")}`);
+}
+
+// Without search_tools there is nowhere to read a description, so every entry is described.
+function buildLoadableSection(loadable: LoadableCapability[], canSearch: boolean): string | null {
   if (loadable.length === 0) return null;
+  const namedOnly = canSearch ? loadable.filter((capability) => capability.listedUnder !== undefined) : [];
+  const described = loadable.filter((capability) => !namedOnly.includes(capability));
   return [
     `Not loaded yet. Call \`${ENABLE_SKILL_TOOL_NAME}\` with the ID before you need one, and its tools are then described to you:`,
-    ...loadable.map((capability) => `- \`${capability.id}\`: ${capability.description}`)
+    ...described.map((capability) => `- \`${capability.id}\`: ${capability.description}`),
+    ...(namedOnly.length > 0
+      ? [`More skills you can load, by kind. ${SEARCH_TOOLS_TOOL_NAME} says what each is for:`, ...renderNamedOnly(namedOnly)]
+      : [])
   ].join("\n");
 }
 
@@ -70,7 +87,7 @@ export function buildToolsPromptDeltas(input: {
 }): ToolsPromptDelta[] {
   const catalog = [
     buildColdToolsSection(input.nestedTools),
-    input.canEnableSkills ? buildLoadableSection(input.loadable) : null
+    input.canEnableSkills ? buildLoadableSection(input.loadable, input.nestedTools.length > 0) : null
   ].filter((section): section is string => section !== null);
   return [
     { reason: WARM_TOOLS_PROMPT_REASON, content: buildWarmToolsPrompt(input.nestedTools) },

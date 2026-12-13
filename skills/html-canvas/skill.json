@@ -3,6 +3,7 @@
   "name": "Canvas",
   "description": "Build designed documents, web pages, interactive visuals, small apps, HTML slide decks and project sites, inline or beside the conversation. Honor requests for documents in Canvas; prefer Word or Typst when native document output is requested.",
   "catalogGroup": "visuals",
+  "listInPrompt": true,
   "mcp": {
     "transport": "stdio",
     "command": "node",

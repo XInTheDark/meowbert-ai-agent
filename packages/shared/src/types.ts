@@ -129,6 +129,9 @@ export interface SkillManifest {
   hidden?: boolean;
   surface?: SkillManifestSurface;
   catalogGroup?: SkillCatalogGroup;
+  // Describes the skill to every agent up front. Other catalog skills are named under their catalog
+  // group, and the agent looks one up when it needs it.
+  listInPrompt?: boolean;
   source?: SkillManifestSourceMetadata;
   sourceAccess?: SkillManifestSourceAccess;
   mcp: SkillManifestMcp;

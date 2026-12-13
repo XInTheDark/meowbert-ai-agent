@@ -51,7 +51,7 @@ afterEach(() => {
   for (const root of temporaryRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-function writeSkills(skills: Array<{ id: string; hidden?: boolean }>): string {
+function writeSkills(skills: Array<{ id: string; hidden?: boolean; listInPrompt?: boolean; catalogGroup?: string }>): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "meowbert-skills-"));
   temporaryRoots.push(root);
   for (const skill of skills) {
@@ -75,6 +75,24 @@ describe("resolveOnDemandCapabilities", () => {
 
     expect(resolveOnDemandCapabilities(run, [TASK_SCHEDULING_TOOL_GROUP_ID]).map((capability) => capability.id))
       .toEqual(["typst", "google-workspace", TASK_SCHEDULING_TOOL_GROUP_ID]);
+  });
+
+  it("has the prompt only name a catalog skill unless its manifest or this run asks for a description", () => {
+    const run = prepared({
+      skillsRootDir: writeSkills([
+        { id: "typst", listInPrompt: true, catalogGroup: "documents" },
+        { id: "deep-ai-search", catalogGroup: "web" },
+        { id: "packvcs" },
+        { id: "browser-use", catalogGroup: "web" }
+      ]),
+      onDemandSkills: ["browser-use"],
+      resolvedRunActorIsSuperAdmin: false,
+      settings: {}
+    });
+
+    expect(resolveOnDemandCapabilities(run, []).map((capability) => [capability.id, capability.listedUnder])).toEqual([
+      ["browser-use", undefined], ["deep-ai-search", "web"], ["packvcs", "custom"], ["typst", undefined]
+    ]);
   });
 
   it("offers nothing to the Project Master, which cannot load skills", () => {
