@@ -10,6 +10,10 @@ import {
   inspectConfiguredLocalXfsProjectQuotaBackend,
   listConfiguredLocalXfsProjectQuotaBackends
 } from "../storage/local-xfs-project-quotas.js";
+import type { AdminRuntimeMigrationRunSummary } from "@meowbert/shared";
+
+export type { AdminRuntimeMigrationRunSummary };
+
 
 export type { AdminRuntimeMigrationKey };
 export type AdminRuntimeMigrationStatus = "ready" | "up_to_date" | "action_required" | "queued" | "running" | "failed";
@@ -24,17 +28,6 @@ interface AdminRuntimeMigrationRunRow {
   updated_at: string;
   started_at: string | null;
   completed_at: string | null;
-}
-
-export interface AdminRuntimeMigrationRunSummary {
-  id: string;
-  status: "queued" | "running" | "failed" | "completed" | "cancelled";
-  errorSummary: string | null;
-  summary: Record<string, unknown>;
-  createdAt: string;
-  updatedAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
 }
 
 export interface AdminRuntimeMigrationSummary {

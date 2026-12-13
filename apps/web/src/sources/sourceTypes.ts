@@ -1,3 +1,7 @@
+import type { SourceFileEntry, SourceFolderInfo } from "@meowbert/shared";
+
+export type { SourceFileEntry, SourceFolderInfo };
+
 export type SourceProvider = "google-drive" | "onedrive" | "outlook" | "youtube" | "pcloud" | "rclone";
 export type SourceFileLinkProvider = "google-drive" | "onedrive" | "pcloud" | "rclone";
 export type WorkspaceSourceAttachmentMode = "file" | "note";
@@ -59,23 +63,6 @@ export interface WorkspaceSourceManualConfigResponse {
   sourceId: string;
   connected: boolean;
   accountLabel: string;
-}
-
-export interface SourceFileEntry {
-  id: string;
-  name: string;
-  displayPath?: string | null;
-  kind: "file" | "folder";
-  mimeType: string | null;
-  sizeBytes: number | null;
-  modifiedAt: string | null;
-  parentId: string | null;
-}
-
-export interface SourceFolderInfo {
-  id: string | null;
-  name: string;
-  parentId: string | null;
 }
 
 export interface SourceSearchResponse {

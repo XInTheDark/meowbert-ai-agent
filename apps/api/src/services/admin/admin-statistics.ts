@@ -1,4 +1,4 @@
-import { toSignedInteger, type TokenUsageTotals } from "@meowbert/shared";
+import { toSignedInteger } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
 import {
   TOKEN_USAGE_AGGREGATE_COLUMNS,
@@ -6,9 +6,10 @@ import {
   tokenUsageAggregateSql,
   type TokenUsageAggregateRow
 } from "../billing/token-usage-aggregate.js";
+import type { AdminStatisticsBucket, AdminStatisticsRange, AdminUsageStatisticsBreakdown, AdminUsageStatisticsFilterOption, AdminUsageStatisticsPoint, AdminUsageStatisticsSummary } from "@meowbert/shared";
 
-export type AdminStatisticsBucket = "hour" | "day" | "week" | "month";
-export type AdminStatisticsRange = "24h" | "7d" | "30d" | "90d" | "custom";
+export type { AdminStatisticsBucket, AdminStatisticsRange, AdminUsageStatisticsBreakdown, AdminUsageStatisticsFilterOption, AdminUsageStatisticsPoint, AdminUsageStatisticsSummary };
+
 
 export interface AdminUsageStatisticsFilters {
   range: AdminStatisticsRange;
@@ -18,30 +19,6 @@ export interface AdminUsageStatisticsFilters {
   models: string[];
   users: string[];
   userSearch?: string;
-}
-
-export interface AdminUsageStatisticsSummary extends TokenUsageTotals {
-  activeUserCount: number;
-  modelCount: number;
-  averageTokensPerRequest: number;
-}
-
-export interface AdminUsageStatisticsPoint extends TokenUsageTotals {
-  bucketStart: string;
-}
-
-export interface AdminUsageStatisticsBreakdown extends TokenUsageTotals {
-  id: string;
-  label: string;
-  detail: string | null;
-}
-
-export interface AdminUsageStatisticsFilterOption {
-  id: string;
-  label: string;
-  detail: string | null;
-  requestCount: number;
-  totalTokens: number;
 }
 
 export interface AdminUsageStatisticsResult {

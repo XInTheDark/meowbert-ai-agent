@@ -1,3 +1,7 @@
+import type { DesktopShortcutPreferences } from "@meowbert/shared";
+
+export type { DesktopShortcutPreferences };
+
 export type DesktopShortcutActionId =
   | "quickAgent"
   | "commandPalette"
@@ -5,15 +9,6 @@ export type DesktopShortcutActionId =
   | "openFiles"
   | "uploadFiles"
   | "revealFolder";
-
-export interface DesktopShortcutPreferences {
-  quickAgent: string | null;
-  commandPalette: string | null;
-  newTask: string | null;
-  openFiles: string | null;
-  uploadFiles: string | null;
-  revealFolder: string | null;
-}
 
 export interface DesktopShortcutDefinition {
   id: DesktopShortcutActionId;

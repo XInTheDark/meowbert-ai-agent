@@ -3,13 +3,10 @@ import { query, withTransaction } from "../../../lib/db.js";
 import { appendTaskEvent } from "../../runtime/events.js";
 import type { ProjectCanvasIntent } from "../../canvases/project-canvases.js";
 import { applyFollowUpTaskSettingsInTx } from "./follow-up-settings.js";
+import type { TaskQueuedMessage } from "@meowbert/shared";
 
-export interface TaskQueuedMessage {
-  id: string;
-  text: string;
-  created_at: string;
-  send_at?: string | null;
-}
+export type { TaskQueuedMessage };
+
 
 const ACTIVE_RUN_STATUSES = new Set(["queued", "starting", "running"]);
 // Runs that carry the conversation forward. Compaction, memory and reviewer runs are interrupted

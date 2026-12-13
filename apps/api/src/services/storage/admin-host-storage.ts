@@ -9,6 +9,10 @@ import {
 } from "@meowbert/shared";
 import { query, withConnection } from "../../lib/db.js";
 import { getConfiguredTaskHistoryArchiveHealth } from "../tasks/task-history.js";
+import type { AdminHostStorageOverview, AdminPostgresRelationStorage, AdminTaskHistoryArchiveRun } from "@meowbert/shared";
+
+export type { AdminHostStorageOverview, AdminPostgresRelationStorage, AdminTaskHistoryArchiveRun };
+
 
 const HOST_STORAGE_RELATION_LIMIT = 12;
 const HOST_STORAGE_ARCHIVE_RUN_LIMIT = 20;
@@ -69,68 +73,6 @@ interface TaskHistoryArchiveRunRow {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
-}
-
-export interface AdminPostgresRelationStorage {
-  name: string;
-  tableBytes: number;
-  indexBytes: number;
-  totalBytes: number;
-  estimatedLiveRows: number;
-  estimatedDeadRows: number;
-  lastVacuumAt: string | null;
-  lastAutovacuumAt: string | null;
-}
-
-export interface AdminTaskHistoryArchiveRun {
-  id: string;
-  taskId: string | null;
-  taskTitle: string | null;
-  triggerSource: "scheduled" | "manual";
-  status: "queued" | "running" | "completed" | "skipped" | "failed";
-  archiveKey: string | null;
-  originalSizeBytes: number | null;
-  compressedSizeBytes: number | null;
-  messageCount: number | null;
-  eventCount: number | null;
-  revisionCount: number | null;
-  workflowMessageCount: number | null;
-  errorSummary: string | null;
-  createdAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
-}
-
-export interface AdminHostStorageOverview {
-  postgres: {
-    databaseName: string;
-    databaseBytes: number;
-    relations: AdminPostgresRelationStorage[];
-  };
-  eventRetention: {
-    debugMode: boolean;
-    pruningEnabled: boolean;
-    retainedEventsPerTask: number;
-    insertPruneBatchSize: number;
-    backlogIntervalSeconds: number;
-    backlogDeleteBatchSize: number;
-    safetyIntervalHours: number;
-  };
-  taskHistoryArchive: {
-    enabled: boolean;
-    mountPath: string | null;
-    rootPath: string | null;
-    mounted: boolean;
-    healthState: "ready" | "error" | "disabled";
-    healthMessage: string | null;
-    warmRetentionDays: number;
-    warmTaskCount: number;
-    archivingTaskCount: number;
-    archivedTaskCount: number;
-    failedTaskCount: number;
-    eligibleTaskCount: number;
-    recentRuns: AdminTaskHistoryArchiveRun[];
-  };
 }
 
 export interface AdminTaskEventsVacuumFullResult {

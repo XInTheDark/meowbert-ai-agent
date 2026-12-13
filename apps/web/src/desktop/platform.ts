@@ -3,8 +3,12 @@ import type {
   BridgeServerStatus,
   BridgeToolMode,
   ComputerToolName,
+  DesktopActiveContext,
   DesktopComputerExecutorResult,
-  DesktopComputerStatus
+  DesktopComputerStatus,
+  DesktopLocalExecutionSettings,
+  DesktopLocalExecutionStatus,
+  DesktopPickedFile
 } from "@meowbert/shared";
 import {
   DEFAULT_DESKTOP_SHORTCUT_PREFERENCES,
@@ -12,6 +16,8 @@ import {
   type DesktopShortcutPreferences
 } from "./desktopShortcuts";
 import { apiBaseUrl as runtimeApiBaseUrl, defaultApiBaseUrl } from "../lib/runtime";
+
+export type { DesktopActiveContext, DesktopLocalExecutionSettings, DesktopLocalExecutionStatus, DesktopPickedFile };
 
 const AUTH_TOKEN_STORAGE_KEY = "meowbert_token";
 const SERVER_PROFILES_STORAGE_KEY = "meowbert_server_profiles_v1";
@@ -32,43 +38,6 @@ export interface ServerProfile {
 export interface ServerProfilesState {
   profiles: ServerProfile[];
   activeProfileId: string | null;
-}
-
-export interface DesktopActiveContext {
-  workspaceId: string | null;
-  environmentId: string | null;
-}
-
-export interface DesktopLocalExecutionSettings {
-  liveDriveEnabled?: boolean;
-  liveDriveConsents?: Record<string, boolean>;
-  workspaceRoots?: Record<string, string>;
-  defaultMode?: "sandbox" | "host";
-  hostConsent?: boolean;
-  hostShellEnabled?: boolean;
-  computerUseEnabled?: boolean;
-  hostBrowserEnabled?: boolean;
-  maxConcurrentRuns: number;
-  serverBaseUrl: string | null;
-  downloadConsent: boolean;
-  enabled: boolean;
-  deviceId: string;
-  storageBackendId: string;
-  storageRoot: string | null;
-}
-
-export interface DesktopLocalExecutionStatus {
-  state: "disabled" | "starting" | "checking" | "downloading" | "running" | "error";
-  message: string | null;
-  hostReady?: boolean;
-  sandboxReady?: boolean;
-  runIssues?: Array<{ taskId: string; runId: string; message: string }>;
-  sandbox?: {
-    image: string | null;
-    digest: string | null;
-    lastCheckedAt: string | null;
-    lastUpdatedAt: string | null;
-  };
 }
 
 export interface PublicServerConfig {
@@ -103,12 +72,6 @@ export interface PlatformNotificationInput {
   body?: string;
   tag?: string;
   route?: string;
-}
-
-export interface DesktopPickedFile {
-  name: string;
-  type: string;
-  dataBase64: string;
 }
 
 export interface PlatformDownloadInput {

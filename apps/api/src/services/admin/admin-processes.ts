@@ -1,4 +1,8 @@
 import { query } from "../../lib/db.js";
+import type { AdminProcessOverview, AdminTaskProcessSummary } from "@meowbert/shared";
+
+export type { AdminProcessOverview, AdminTaskProcessSummary };
+
 
 const ACTIVE_PROCESS_STATUSES = ["queued", "starting", "running"] as const;
 
@@ -26,40 +30,6 @@ interface AdminProcessRow {
   dispatch_class: string | null;
   dispatch_queued_at: string | null;
   dispatch_started_at: string | null;
-}
-
-export interface AdminTaskProcessSummary {
-  taskId: string;
-  taskTitle: string | null;
-  taskStatus: typeof ACTIVE_PROCESS_STATUSES[number];
-  taskSource: string;
-  workflowType: string | null;
-  createdAt: string;
-  updatedAt: string;
-  workspaceId: string;
-  workspaceName: string;
-  projectId: string;
-  projectName: string;
-  initiatorUserId: string | null;
-  initiatorEmail: string | null;
-  initiatorDisplayName: string | null;
-  runId: string | null;
-  runAttemptNo: number | null;
-  runKind: string | null;
-  runStartedAt: string | null;
-  workerId: string | null;
-  dispatchQueueState: string | null;
-  dispatchClass: string | null;
-  dispatchQueuedAt: string | null;
-  dispatchStartedAt: string | null;
-}
-
-export interface AdminProcessOverview {
-  totalCount: number;
-  queuedCount: number;
-  startingCount: number;
-  runningCount: number;
-  processes: AdminTaskProcessSummary[];
 }
 
 function countProcessesByStatus(

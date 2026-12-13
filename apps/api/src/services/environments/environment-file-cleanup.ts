@@ -3,19 +3,12 @@ import path from "node:path";
 import { calculatePathUsageBytes } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
 import { toIsoTimestamp } from "../files/file-paths.js";
+import type { EnvironmentCleanupSuggestion } from "@meowbert/shared";
+
+export type { EnvironmentCleanupSuggestion };
+
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export interface EnvironmentCleanupSuggestion {
-  relativePath: string;
-  taskId: string | null;
-  taskTitle: string | null;
-  taskStatus: string | null;
-  sizeBytes: number;
-  modifiedAt: string | null;
-  ageDays: number;
-  heuristicScore: number;
-}
 
 export interface EnvironmentCleanupPlan {
   targetPercent: number;

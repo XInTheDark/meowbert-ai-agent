@@ -3,30 +3,10 @@ import type { StorageUsageSummary } from "@meowbert/shared";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../../lib/db.js";
 import { getWorkspaceStorageUsage } from "./workspace-storage-usage.js";
+import type { WorkspaceInviteActor, WorkspaceInviteSummary, WorkspacePendingInvite } from "@meowbert/shared";
 
-export interface WorkspaceInviteActor {
-  id: string;
-  email: string;
-  displayName: string | null;
-}
+export type { WorkspaceInviteActor, WorkspaceInviteSummary, WorkspacePendingInvite };
 
-export interface WorkspacePendingInvite {
-  id: string;
-  invitedUserId: string;
-  email: string;
-  displayName: string | null;
-  invitedAt: string;
-  invitedBy: WorkspaceInviteActor;
-}
-
-export interface WorkspaceInviteSummary {
-  id: string;
-  workspaceId: string;
-  workspaceName: string;
-  invitedAt: string;
-  owner: WorkspaceInviteActor;
-  invitedBy: WorkspaceInviteActor;
-}
 
 export interface WorkspaceInviteDetail extends WorkspaceInviteSummary {
   workspaceCreatedAt: string;

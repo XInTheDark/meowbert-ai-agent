@@ -11,6 +11,10 @@ import {
   updateUserChatGptForcedModel,
   type UserChatGptAuthStatus
 } from "./chatgpt-oauth.js";
+import type { SubscriptionUsageLimit } from "@meowbert/shared";
+
+export type { SubscriptionUsageLimit };
+
 
 export interface SubscriptionPlan {
   id: string;
@@ -66,11 +70,6 @@ export interface UserSubscriptionUsageSummary {
   weightedTokensUsed: number;
   weightedTokensLimit: number;
   weightedTokensRemaining: number;
-}
-
-export interface SubscriptionUsageLimit {
-  weightedTokens: number;
-  durationDays: number;
 }
 
 export interface SubscriptionUsageLimitStatus extends SubscriptionUsageLimit {

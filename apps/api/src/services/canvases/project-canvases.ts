@@ -7,8 +7,10 @@ import {
 } from "@meowbert/shared";
 import { resolveRealPathWithinRoot } from "@meowbert/shared/server-security";
 import { query } from "../../lib/db.js";
+import type { ProjectCanvasIntent, ProjectCanvasSummary } from "@meowbert/shared";
 
-export type ProjectCanvasIntent = "create" | "update" | "view";
+export type { ProjectCanvasIntent, ProjectCanvasSummary };
+
 
 export interface ProjectCanvasRow {
   id: string;
@@ -22,19 +24,6 @@ export interface ProjectCanvasRow {
   last_task_id: string | null;
   created_at: string;
   updated_at: string;
-}
-
-export interface ProjectCanvasSummary {
-  id: string;
-  workspaceId: string;
-  projectId: string;
-  name: string;
-  slug: string;
-  rootPath: string;
-  entryPath: string;
-  lastTaskId: string | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
 const CANVAS_COLUMNS = `id,

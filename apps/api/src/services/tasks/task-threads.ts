@@ -13,6 +13,10 @@ import {
 } from "./task-service/index.js";
 import type { ProjectCanvasIntent } from "../canvases/project-canvases.js";
 import { buildThreadContextMessageContent, loadParentOutline, selectConversationOnlyMessages } from "./thread-context.js";
+import type { TaskThreadSummary } from "@meowbert/shared";
+
+export type { TaskThreadSummary };
+
 
 interface ParentTaskRow {
   id: string;
@@ -60,18 +64,6 @@ interface ThreadSummaryRow {
 export interface TaskThreadCount {
   parent_message_id: string;
   count: number;
-}
-
-export interface TaskThreadSummary {
-  task_id: string;
-  parent_message_id: string;
-  title: string | null;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  selected_text: string | null;
-  selected_text_location: string | null;
-  latest_assistant_preview: string | null;
 }
 
 function buildThreadRootPath(parentTaskRootPath: string, taskId: string): string {

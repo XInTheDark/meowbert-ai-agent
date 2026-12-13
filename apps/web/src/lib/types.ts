@@ -7,6 +7,36 @@ import type { TaskSearchPreview } from "@meowbert/shared/task-history-search";
 import type { TaskMessageDisplay } from "@meowbert/shared/task-message-display";
 import type { WorkspaceIconKey } from "@meowbert/shared/workspace-icons";
 import { ApiClient } from "./api";
+import type {
+  EnvironmentCleanupSuggestion,
+  ProjectCanvasIntent,
+  ProjectCanvasSummary,
+  TaskAssistantMessageDisplayPreferences,
+  TaskPagePreferences,
+  TaskQueuedMessage,
+  TaskThreadSummary,
+  TaskUiPreferences,
+  TaskWorkflowType,
+  WorkspaceInviteActor,
+  WorkspaceInviteSummary,
+  WorkspacePendingInvite
+} from "@meowbert/shared";
+
+export type {
+  EnvironmentCleanupSuggestion,
+  ProjectCanvasIntent,
+  ProjectCanvasSummary,
+  TaskAssistantMessageDisplayPreferences,
+  TaskPagePreferences,
+  TaskQueuedMessage,
+  TaskThreadSummary,
+  TaskUiPreferences,
+  TaskWorkflowType,
+  WorkspaceInviteActor,
+  WorkspaceInviteSummary,
+  WorkspacePendingInvite
+};
+
 
 export { THEME_MODE_VALUES };
 export type { ThemeMode };
@@ -14,10 +44,7 @@ export type AuthMode = "login" | "register";
 export type FlashTone = "success" | "error";
 export type ShellConnectionState = "disconnected" | "connecting" | "connected" | "closed";
 export type TaskType = "standard" | "scheduled" | "infinite" | "timed" | "long_horizon" | "agent_swarm";
-export type TaskWorkflowType = "long_horizon" | "agent_swarm";
 export type TaskWorkflowComposerType = "standard" | TaskWorkflowType | "deep_research" | "quality_control";
-export type ProjectCanvasIntent = "create" | "update" | "view";
-
 export interface FlashMessage {
   tone: FlashTone;
   text: string;
@@ -36,31 +63,6 @@ export interface UserProfile {
   task_page_preferences?: TaskPagePreferences | null;
 }
 
-export interface TaskAssistantMessageDisplayPreferences {
-  collapseLongMessages: boolean;
-  renderMarkdown: boolean;
-  renderCommonHtml: boolean;
-  hideCitationMarkers: boolean;
-  renderUserMessages: boolean;
-  renderLatex: boolean;
-  allowSingleDollarLatex: boolean;
-  showThoughts: boolean;
-  showMessageSummaries: boolean;
-  showScrollToBottomButton: boolean;
-  showSelectionThreadActions: boolean;
-  showSelectionThreadHighlights: boolean;
-}
-
-export interface TaskUiPreferences {
-  enableThreadsPopup: boolean;
-  sendWithShiftEnter: boolean;
-}
-
-export interface TaskPagePreferences {
-  assistantMessageDisplay: TaskAssistantMessageDisplayPreferences;
-  ui: TaskUiPreferences;
-}
-
 export type WorkspaceRole = "owner" | "member";
 
 export interface Workspace {
@@ -73,30 +75,6 @@ export interface Workspace {
   memberCount?: number;
   /** A super admin viewing a workspace they are not a member of. */
   visiting?: boolean;
-}
-
-export interface WorkspaceInviteActor {
-  id: string;
-  email: string;
-  displayName: string | null;
-}
-
-export interface WorkspacePendingInvite {
-  id: string;
-  invitedUserId: string;
-  email: string;
-  displayName: string | null;
-  invitedAt: string;
-  invitedBy: WorkspaceInviteActor;
-}
-
-export interface WorkspaceInviteSummary {
-  id: string;
-  workspaceId: string;
-  workspaceName: string;
-  invitedAt: string;
-  owner: WorkspaceInviteActor;
-  invitedBy: WorkspaceInviteActor;
 }
 
 export interface WorkspaceInviteDetail extends WorkspaceInviteSummary {
@@ -288,26 +266,6 @@ export interface TaskDetail {
   harness?: HarnessSettings | null;
 }
 
-export interface TaskQueuedMessage {
-  id: string;
-  text: string;
-  created_at: string;
-  send_at?: string | null;
-}
-
-export interface ProjectCanvasSummary {
-  id: string;
-  workspaceId: string;
-  projectId: string;
-  name: string;
-  slug: string;
-  rootPath: string;
-  entryPath: string;
-  lastTaskId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface ProjectCanvasListResponse {
   items: ProjectCanvasSummary[];
 }
@@ -354,18 +312,6 @@ export interface TaskContextUsage {
 export interface TaskMessageThreadCount {
   parent_message_id: string;
   count: number;
-}
-
-export interface TaskThreadSummary {
-  task_id: string;
-  parent_message_id: string;
-  title: string | null;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  selected_text: string | null;
-  selected_text_location: string | null;
-  latest_assistant_preview: string | null;
 }
 
 export interface LongHorizonWorkflowOverview {
@@ -650,17 +596,6 @@ export interface FileDeleteResponse {
   deletedCount: number;
   deletedPaths: string[];
   storage: StorageSummary | null;
-}
-
-export interface EnvironmentCleanupSuggestion {
-  relativePath: string;
-  taskId: string | null;
-  taskTitle: string | null;
-  taskStatus: string | null;
-  sizeBytes: number;
-  modifiedAt: string | null;
-  ageDays: number;
-  heuristicScore: number;
 }
 
 export type ProjectCleanupSuggestion = EnvironmentCleanupSuggestion;

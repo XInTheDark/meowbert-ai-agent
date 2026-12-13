@@ -1,3 +1,7 @@
+import type { SourceFileEntry, SourceFolderInfo } from "@meowbert/shared";
+
+export type { SourceFileEntry, SourceFolderInfo };
+
 export const SOURCE_PROVIDERS = ["google-drive", "onedrive", "outlook", "youtube", "pcloud", "rclone"] as const;
 export type SourceProvider = (typeof SOURCE_PROVIDERS)[number];
 
@@ -49,23 +53,6 @@ export interface WorkspaceSourceOauthState {
 export interface SourceAccountProfile {
   accountId: string | null;
   accountLabel: string | null;
-}
-
-export interface SourceFileEntry {
-  id: string;
-  name: string;
-  displayPath?: string | null;
-  kind: "file" | "folder";
-  mimeType: string | null;
-  sizeBytes: number | null;
-  modifiedAt: string | null;
-  parentId: string | null;
-}
-
-export interface SourceFolderInfo {
-  id: string | null;
-  name: string;
-  parentId: string | null;
 }
 
 export interface SourceBrowseResult {

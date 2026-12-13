@@ -3,92 +3,13 @@ import { query, withTransaction } from "../../lib/db.js";
 import { storageBackendRegistry } from "./backend-registry.js";
 import { getDefaultWorkspaceStorageBackendId, updateDefaultWorkspaceStorageBackendId } from "./default-backend.js";
 import { getConfiguredTaskHistoryArchiveHealth } from "../tasks/task-history.js";
+import type { AdminStorageBackendSummary, AdminStorageMigrationActivitySummary, AdminStorageOverview, AdminStorageUserSummary, AdminTaskHistoryArchiveSummary, AdminWorkspaceStorageSummary, AdminActiveWorkspaceStorageMigrationSummary, AdminWorkspaceStorageMigrationSummary } from "@meowbert/shared";
+
+export type { AdminStorageBackendSummary, AdminStorageMigrationActivitySummary, AdminStorageOverview, AdminStorageUserSummary, AdminTaskHistoryArchiveSummary, AdminWorkspaceStorageSummary, AdminActiveWorkspaceStorageMigrationSummary, AdminWorkspaceStorageMigrationSummary };
+
 
 export type WorkspaceStorageMigrationRequestSource = "manual" | "default_change_bulk";
 export const TASK_HISTORY_WARM_RETENTION_DAYS_MAX = 3650;
-
-export interface AdminStorageBackendSummary {
-  id: string;
-  type: "local" | "mounted";
-  label: string;
-  workspaceCount: number;
-  mounted: boolean;
-  healthState: "ready" | "error";
-  healthMessage: string | null;
-}
-
-export interface AdminWorkspaceStorageMigrationSummary {
-  id: string;
-  sourceBackendId: string;
-  targetBackendId: string;
-  status: "queued" | "running" | "failed" | "completed" | "cancelled";
-  errorSummary: string | null;
-  requestSource: WorkspaceStorageMigrationRequestSource;
-  createdAt: string;
-  updatedAt: string;
-  startedAt: string | null;
-  completedAt: string | null;
-}
-
-export interface AdminWorkspaceStorageSummary {
-  id: string;
-  name: string;
-  ownerEmail: string | null;
-  storageBackendId: string;
-  storageBackendLabel: string;
-  rootPath: string;
-  latestMigration: AdminWorkspaceStorageMigrationSummary | null;
-}
-
-export interface AdminStorageUserSummary {
-  id: string;
-  email: string;
-  displayName: string | null;
-  ownedWorkspaceCount: number;
-}
-
-export interface AdminActiveWorkspaceStorageMigrationSummary {
-  id: string;
-  workspaceId: string;
-  workspaceName: string;
-  ownerEmail: string | null;
-  sourceBackendId: string;
-  sourceBackendLabel: string;
-  targetBackendId: string;
-  targetBackendLabel: string;
-  status: "queued" | "running";
-  requestSource: WorkspaceStorageMigrationRequestSource;
-  createdAt: string;
-  updatedAt: string;
-  startedAt: string | null;
-}
-
-export interface AdminStorageMigrationActivitySummary {
-  queuedCount: number;
-  runningCount: number;
-  hiddenActiveCount: number;
-  activeMigrations: AdminActiveWorkspaceStorageMigrationSummary[];
-}
-
-export interface AdminTaskHistoryArchiveSummary {
-  enabled: boolean;
-  mountPath: string | null;
-  rootPath: string | null;
-  mounted: boolean;
-  healthState: "ready" | "error" | "disabled";
-  healthMessage: string | null;
-  warmRetentionDays: number;
-  taskCount: number;
-}
-
-export interface AdminStorageOverview {
-  defaultWorkspaceBackendId: string;
-  configuredDefaultWorkspaceBackendId: string;
-  backends: AdminStorageBackendSummary[];
-  migrationActivity: AdminStorageMigrationActivitySummary;
-  taskHistoryArchive: AdminTaskHistoryArchiveSummary;
-  workspaces: AdminWorkspaceStorageSummary[];
-}
 
 interface WorkspaceRow {
   id: string;

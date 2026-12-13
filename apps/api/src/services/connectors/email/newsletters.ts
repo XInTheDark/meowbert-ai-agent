@@ -8,23 +8,14 @@ import {
   normalizeNewsletterRecipientEmails,
   renderNewsletterBodyHtml
 } from "./newsletter-composition.js";
+import type { NewsletterCampaignSummary } from "@meowbert/shared";
+
+export type { NewsletterCampaignSummary };
+
 
 interface NewsletterRecipientRow {
   id: string;
   email: string;
-}
-
-export interface NewsletterCampaignSummary {
-  id: string;
-  subject: string;
-  bodyText: string;
-  status: "queued" | "sending" | "completed" | "failed";
-  createdByUserId: string | null;
-  createdAt: string;
-  totalRecipients: number;
-  queuedCount: number;
-  sentCount: number;
-  failedCount: number;
 }
 
 function buildAppUrl(pathname: string, params: Record<string, string> = {}): string {
