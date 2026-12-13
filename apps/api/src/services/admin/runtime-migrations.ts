@@ -1,12 +1,17 @@
-import path from "node:path";
-import { query, withTransaction } from "../../lib/db.js";
+import {
+  listPendingEnvironmentRootMoves,
+  listXfsQuotaWorkspaces,
+  xfsWorkspaceNeedsMigration,
+  type AdminRuntimeMigrationKey
+} from "@meowbert/backend-core/admin/runtime-migration-candidates";
+import * as db from "../../lib/db.js";
 import { storageBackendRegistry } from "../storage/backend-registry.js";
 import {
   inspectConfiguredLocalXfsProjectQuotaBackend,
   listConfiguredLocalXfsProjectQuotaBackends
 } from "../storage/local-xfs-project-quotas.js";
 
-export type AdminRuntimeMigrationKey = "nest_environment_roots" | "provision_local_xfs_project_quotas";
+export type { AdminRuntimeMigrationKey };
 export type AdminRuntimeMigrationStatus = "ready" | "up_to_date" | "action_required" | "queued" | "running" | "failed";
 
 interface AdminRuntimeMigrationRunRow {
@@ -19,20 +24,6 @@ interface AdminRuntimeMigrationRunRow {
   updated_at: string;
   started_at: string | null;
   completed_at: string | null;
-}
-
-interface EnvironmentMigrationCandidateRow {
-  id: string;
-  workspace_id: string;
-  root_path: string;
-  storage_backend_id: string;
-}
-
-interface XfsWorkspaceRow {
-  id: string;
-  root_path: string;
-  storage_backend_id: string;
-  storage_project_id: number | null;
 }
 
 export interface AdminRuntimeMigrationRunSummary {
@@ -98,7 +89,7 @@ function deriveMigrationStatus(input: {
 }
 
 async function listLatestMigrationRuns(): Promise<Map<AdminRuntimeMigrationKey, AdminRuntimeMigrationRunRow>> {
-  const runsRes = await query<AdminRuntimeMigrationRunRow>(
+  const runsRes = await db.query<AdminRuntimeMigrationRunRow>(
     `SELECT DISTINCT ON (migration_key)
             id,
             migration_key,
@@ -117,36 +108,7 @@ async function listLatestMigrationRuns(): Promise<Map<AdminRuntimeMigrationKey, 
 }
 
 async function countPendingEnvironmentRootMigrations(): Promise<number> {
-  const environmentsRes = await query<EnvironmentMigrationCandidateRow>(
-    `SELECT e.id,
-            e.workspace_id,
-            e.root_path,
-            w.storage_backend_id
-       FROM environments e
-       JOIN workspaces w ON w.id = e.workspace_id
-      WHERE w.file_host->>'kind' IS DISTINCT FROM 'device'
-      ORDER BY e.created_at ASC, e.id ASC`
-  );
-
-  let pendingCount = 0;
-  for (const environment of environmentsRes.rows) {
-    const targetRoot = storageBackendRegistry.resolveManagedEnvironmentRoot(
-      environment.storage_backend_id,
-      environment.workspace_id,
-      environment.id
-    );
-    const currentRoot = environment.root_path.trim();
-    if (!currentRoot) {
-      pendingCount += 1;
-      continue;
-    }
-
-    if (path.resolve(currentRoot) !== targetRoot) {
-      pendingCount += 1;
-    }
-  }
-
-  return pendingCount;
+  return (await listPendingEnvironmentRootMoves(db, storageBackendRegistry)).length;
 }
 
 async function summarizeEnvironmentRootMigration(
@@ -242,22 +204,8 @@ async function summarizeLocalXfsProjectQuotaMigration(
     };
   }
 
-  const backendIds = xfsBackends.map((backend) => backend.id);
-  const workspacesRes = await query<XfsWorkspaceRow>(
-    `SELECT id, root_path, storage_backend_id, storage_project_id
-       FROM workspaces
-      WHERE storage_backend_id = ANY($1::text[])
-        AND file_host->>'kind' IS DISTINCT FROM 'device'
-      ORDER BY created_at ASC, id ASC`,
-    [backendIds]
-  );
-  const pendingItems = workspacesRes.rows.filter((workspace) => {
-    const currentRoot = workspace.root_path.trim();
-    const targetRoot = storageBackendRegistry.resolveManagedWorkspaceRoot(workspace.storage_backend_id, workspace.id);
-    const needsWorkspaceMove = !currentRoot || path.resolve(currentRoot) !== targetRoot;
-    const needsProjectId = workspace.storage_project_id === null;
-    return needsWorkspaceMove || needsProjectId;
-  }).length;
+  const workspaces = await listXfsQuotaWorkspaces(db, xfsBackends.map((backend) => backend.id));
+  const pendingItems = workspaces.filter((workspace) => xfsWorkspaceNeedsMigration(workspace, storageBackendRegistry)).length;
 
   return {
     key: "provision_local_xfs_project_quotas",
@@ -273,7 +221,7 @@ async function summarizeLocalXfsProjectQuotaMigration(
     detail:
       pendingItems > 0
         ? `${pendingItems} workspace${pendingItems === 1 ? "" : "s"} still need to move onto the managed xfs path and/or receive a project quota.`
-        : workspacesRes.rows.length > 0
+        : workspaces.length > 0
           ? "All xfs-backed local workspaces already use the managed xfs path and have project quotas provisioned."
           : "No workspaces currently use the configured xfs-backed local backend.",
     latestRun
@@ -300,7 +248,7 @@ export async function queueAdminRuntimeMigration(input: {
     throw new Error(targetMigration.blockedReason);
   }
 
-  return withTransaction(async (client) => {
+  return db.withTransaction(async (client) => {
     const activeRes = await client.query<{ id: string }>(
       `SELECT id
          FROM admin_runtime_migrations

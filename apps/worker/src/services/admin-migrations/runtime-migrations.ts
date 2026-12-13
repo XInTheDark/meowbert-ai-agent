@@ -1,31 +1,21 @@
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { isStoragePathEmpty } from "@meowbert/shared/storage-backend-runtime";
-import { query, withTransaction } from "../../lib/db.js";
+import {
+  listPendingEnvironmentRootMoves,
+  listXfsQuotaWorkspaces,
+  type AdminRuntimeMigrationKey
+} from "@meowbert/backend-core/admin/runtime-migration-candidates";
+import * as db from "../../lib/db.js";
 import { storageBackendRegistry } from "../storage/backend-registry.js";
 import { ensureWorkspaceLocalXfsProjectQuota, listConfiguredLocalXfsProjectQuotaBackends } from "../storage/local-xfs-project-quotas.js";
 import { ensureNoActiveTasksForWorkspaces } from "../tasks/task-cancellation.js";
 
 const ADMIN_RUNTIME_MIGRATION_INTERVAL_MS = 5_000;
 
-type AdminRuntimeMigrationKey = "nest_environment_roots" | "provision_local_xfs_project_quotas";
-
 interface ClaimedAdminRuntimeMigration {
   id: string;
   migration_key: AdminRuntimeMigrationKey;
-}
-
-interface EnvironmentMigrationCandidateRow {
-  id: string;
-  workspace_id: string;
-  root_path: string;
-  storage_backend_id: string;
-}
-
-interface XfsWorkspaceRow {
-  id: string;
-  root_path: string;
-  storage_backend_id: string;
 }
 
 function formatMigrationError(error: unknown): string {
@@ -77,7 +67,7 @@ async function moveDirectoryTree(sourceRoot: string, targetRoot: string): Promis
 }
 
 async function claimQueuedAdminRuntimeMigration(): Promise<ClaimedAdminRuntimeMigration | null> {
-  return withTransaction(async (client) => {
+  return db.withTransaction(async (client) => {
     const candidateRes = await client.query<{ id: string }>(
       `SELECT id
          FROM admin_runtime_migrations
@@ -113,7 +103,7 @@ async function updateAdminRuntimeMigrationProgress(input: {
   completedItems: number;
   extraSummary?: Record<string, unknown>;
 }): Promise<void> {
-  await query(
+  await db.query(
     `UPDATE admin_runtime_migrations
         SET summary_json = $2::jsonb,
             updated_at = now()
@@ -135,7 +125,7 @@ async function markAdminRuntimeMigrationStatus(input: {
   errorSummary?: string | null;
   summary?: Record<string, unknown>;
 }): Promise<void> {
-  await query(
+  await db.query(
     `UPDATE admin_runtime_migrations
         SET status = $2,
             error_summary = $3,
@@ -152,39 +142,8 @@ async function markAdminRuntimeMigrationStatus(input: {
   );
 }
 
-async function loadPendingEnvironmentMigrationCandidates(): Promise<Array<EnvironmentMigrationCandidateRow & { target_root: string }>> {
-  const candidatesRes = await query<EnvironmentMigrationCandidateRow>(
-    `SELECT e.id,
-            e.workspace_id,
-            e.root_path,
-            w.storage_backend_id
-       FROM environments e
-       JOIN workspaces w ON w.id = e.workspace_id
-      WHERE COALESCE(w.file_host->>'kind', 'server') <> 'device'
-      ORDER BY e.created_at ASC, e.id ASC`
-  );
-
-  const pending: Array<EnvironmentMigrationCandidateRow & { target_root: string }> = [];
-  for (const environment of candidatesRes.rows) {
-    const targetRoot = storageBackendRegistry.resolveManagedEnvironmentRoot(
-      environment.storage_backend_id,
-      environment.workspace_id,
-      environment.id
-    );
-    const currentRoot = environment.root_path.trim();
-    if (!currentRoot || path.resolve(currentRoot) !== targetRoot) {
-      pending.push({
-        ...environment,
-        target_root: targetRoot
-      });
-    }
-  }
-
-  return pending;
-}
-
 async function runNestEnvironmentRootsMigration(migrationId: string): Promise<void> {
-  const candidates = await loadPendingEnvironmentMigrationCandidates();
+  const candidates = await listPendingEnvironmentRootMoves(db, storageBackendRegistry);
   const affectedWorkspaceIds = Array.from(new Set(candidates.map((candidate) => candidate.workspace_id)));
   const taskCancellation = await ensureNoActiveTasksForWorkspaces({
     workspaceIds: affectedWorkspaceIds,
@@ -215,7 +174,7 @@ async function runNestEnvironmentRootsMigration(migrationId: string): Promise<vo
       await moveDirectoryTree(path.resolve(sourceRoot), targetRoot);
     }
 
-    await query(
+    await db.query(
       `UPDATE environments
           SET root_path = $2,
               updated_at = now()
@@ -241,26 +200,8 @@ async function runNestEnvironmentRootsMigration(migrationId: string): Promise<vo
   });
 }
 
-async function loadLocalXfsQuotaWorkspaces(): Promise<XfsWorkspaceRow[]> {
-  const backendIds = listConfiguredLocalXfsProjectQuotaBackends().map((backend) => backend.id);
-  if (backendIds.length === 0) {
-    return [];
-  }
-
-  const workspacesRes = await query<XfsWorkspaceRow>(
-    `SELECT id, root_path, storage_backend_id
-       FROM workspaces
-      WHERE storage_backend_id = ANY($1::text[])
-        AND COALESCE(file_host->>'kind', 'server') <> 'device'
-      ORDER BY created_at ASC, id ASC`,
-    [backendIds]
-  );
-
-  return workspacesRes.rows;
-}
-
 async function runProvisionLocalXfsProjectQuotaMigration(migrationId: string): Promise<void> {
-  const workspaces = await loadLocalXfsQuotaWorkspaces();
+  const workspaces = await listXfsQuotaWorkspaces(db, listConfiguredLocalXfsProjectQuotaBackends().map((backend) => backend.id));
   await ensureNoActiveTasksForWorkspaces({
     workspaceIds: workspaces.map((workspace) => workspace.id),
     cancellationMessage: "Task cancelled by admin migration: workspace storage is being moved onto XFS."
@@ -284,7 +225,7 @@ async function runProvisionLocalXfsProjectQuotaMigration(migrationId: string): P
 
     if (!currentRoot) {
       await fsPromises.mkdir(targetWorkspaceRoot, { recursive: true });
-      await query(
+      await db.query(
         `UPDATE workspaces
             SET root_path = $2,
                 updated_at = now()
@@ -299,7 +240,7 @@ async function runProvisionLocalXfsProjectQuotaMigration(migrationId: string): P
         }
 
         await moveDirectoryTree(resolvedCurrentRoot, targetWorkspaceRoot);
-        await query(
+        await db.query(
           `UPDATE workspaces
               SET root_path = $2,
                   updated_at = now()
