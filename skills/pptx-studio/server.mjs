@@ -1,15 +1,26 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import Docxtemplater from "docxtemplater";
 import PizZip from "pizzip";
-import { convertOfficeDocumentToPdf } from "../shared/office-utils.mjs";
 import { replaceTextInPptxBuffer } from "../shared/ooxml-edit-utils.mjs";
-import { resolveTaskScopedUserPath } from "../shared/task-path-utils.mjs";
-import { fetchTemplateToPath, searchTemplateCatalog } from "../shared/template-utils.mjs";
+import {
+  VISUAL_ITEM_SCHEMA,
+  createOfficeStudioServer,
+  escapeRegExp,
+  jsonToolResult,
+  parseJsonPayload,
+  readBinaryFile,
+  registerDrawSvgTool,
+  registerRenderPdfTool,
+  registerReplaceTextTool,
+  registerTemplateTools,
+  resolveUserPath,
+  safeDocxtemplaterError,
+  startOfficeStudioServer,
+  summarizeTemplateData,
+  writeBinaryFile
+} from "../shared/office-studio-server.mjs";
 import { VISUAL_KIND_KEYS, defaultVisualTheme, writeBusinessSvg } from "../shared/visual-utils.mjs";
 
 const require = createRequire(import.meta.url);
@@ -63,23 +74,6 @@ const DECK_PRESETS = {
 
 const SLIDE_LAYOUT_KEYS = ["balanced", "visual-focus", "metrics-grid", "section-break", "quote"];
 
-const TEXT_REPLACEMENT_SCHEMA = z.object({
-  find: z.string().min(1).describe("Literal text to find."),
-  replace: z.string().describe("Replacement text."),
-  replace_all: z.boolean().nullable().optional().describe("Replace every matching occurrence, default true."),
-  ignore_case: z.boolean().nullable().optional().describe("Perform a case-insensitive match.")
-});
-
-const VISUAL_ITEM_SCHEMA = z.union([
-  z.string().min(1),
-  z.object({
-    label: z.string().min(1).nullable().optional(),
-    title: z.string().min(1).nullable().optional(),
-    body: z.string().min(1).nullable().optional(),
-    value: z.string().min(1).nullable().optional()
-  })
-]);
-
 const VISUAL_SPEC_SCHEMA = z.object({
   kind: z.enum(VISUAL_KIND_KEYS),
   title: z.string().min(1).nullable().optional(),
@@ -89,92 +83,6 @@ const VISUAL_SPEC_SCHEMA = z.object({
   height: z.number().int().positive().nullable().optional(),
   items: z.array(VISUAL_ITEM_SCHEMA).min(1).nullable().optional()
 });
-
-function resolveUserPath(inputPath) {
-  return resolveTaskScopedUserPath(inputPath);
-}
-
-async function readBinaryFile(inputPath) {
-  const absolutePath = resolveUserPath(inputPath);
-  return { absolutePath, data: await fs.readFile(absolutePath) };
-}
-
-async function writeBinaryFile(outputPath, data) {
-  const absolutePath = resolveUserPath(outputPath);
-  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
-  await fs.writeFile(absolutePath, data);
-  return absolutePath;
-}
-
-function parseJsonPayload(payloadText, fieldName) {
-  try {
-    return JSON.parse(payloadText);
-  } catch {
-    throw new Error(`${fieldName} must be valid JSON.`);
-  }
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function safeDocxtemplaterError(error) {
-  if (!error || typeof error !== "object") {
-    return "Unknown template error";
-  }
-
-  const message = error instanceof Error ? error.message : String(error);
-  const properties = "properties" in error ? error.properties : null;
-
-  if (properties && typeof properties === "object" && Array.isArray(properties.errors)) {
-    const details = properties.errors
-      .map((entry) => {
-        if (!entry || typeof entry !== "object") {
-          return null;
-        }
-        const explanation = entry.properties?.explanation;
-        const id = entry.properties?.id;
-        if (typeof explanation === "string" && typeof id === "string") {
-          return `${id}: ${explanation}`;
-        }
-        if (typeof explanation === "string") {
-          return explanation;
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    if (details.length > 0) {
-      return `${message}. ${details.join(" | ")}`;
-    }
-  }
-
-  return message;
-}
-
-function summarizeTemplateData(data) {
-  if (Array.isArray(data)) {
-    return {
-      kind: "array",
-      top_level_keys: [],
-      item_count: data.length
-    };
-  }
-
-  if (data && typeof data === "object") {
-    return {
-      kind: "object",
-      top_level_keys: Object.keys(data).sort(),
-      item_count: null
-    };
-  }
-
-  return {
-    kind: typeof data,
-    top_level_keys: [],
-    item_count: null
-  };
-}
 
 function inspectPptxTokens(buffer, delimiters) {
   const zip = new PizZip(buffer.toString("binary"));
@@ -880,10 +788,7 @@ function addContentSlide(pptx, preset, slideInput, slideIndex, slideVisual) {
   addBalancedSlide(pptx, preset, slideInput, slideIndex, slideVisual);
 }
 
-const server = new McpServer({
-  name: "pptx-studio",
-  version: "1.2.0"
-});
+const server = createOfficeStudioServer("pptx-studio", "1.2.0");
 
 server.tool(
   "pptx_create_styled_deck",
@@ -960,82 +865,28 @@ server.tool(
     const outputBuffer = Buffer.isBuffer(rendered) ? rendered : Buffer.from(rendered);
     const absoluteOutputPath = await writeBinaryFile(output_path, outputBuffer);
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              output_path: absoluteOutputPath,
-              style_preset: presetKey,
-              title_slide_included: shouldIncludeTitleSlide,
-              generated_slide_count: slides.length + (shouldIncludeTitleSlide ? 1 : 0),
-              slide_layouts: slideLayouts,
-              generated_assets: generatedAssets
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
+    return jsonToolResult({
+      ok: true,
+      output_path: absoluteOutputPath,
+      style_preset: presetKey,
+      title_slide_included: shouldIncludeTitleSlide,
+      generated_slide_count: slides.length + (shouldIncludeTitleSlide ? 1 : 0),
+      slide_layouts: slideLayouts,
+      generated_assets: generatedAssets
+    },);
   }
 );
 
-server.tool(
-  "pptx_draw_slide_svg",
-  "Create a detailed SVG visual for a slide so decks can include richer diagrams instead of plain text boxes.",
-  {
-    output_path: z.string().min(1).describe("Destination path for generated .svg file."),
-    style_preset: z
-      .enum(["modern-product", "investor-clean", "academic-minimal"])
-      .nullable()
-      .optional()
-      .describe("Optional palette preset used for the SVG."),
-    kind: z.enum(VISUAL_KIND_KEYS).describe("Visual layout to render."),
-    title: z.string().min(1).describe("Visual title."),
-    subtitle: z.string().min(1).nullable().optional().describe("Optional supporting subtitle."),
-    footer: z.string().min(1).nullable().optional().describe("Optional footer or source note."),
-    width: z.number().int().positive().nullable().optional().describe("Optional SVG width, default 1600."),
-    height: z.number().int().positive().nullable().optional().describe("Optional SVG height, default 900."),
-    items: z.array(VISUAL_ITEM_SCHEMA).min(1).describe("Structured items shown inside the visual.")
-  },
-  async ({ output_path, style_preset, kind, title, subtitle, footer, width, height, items }) => {
-    const presetKey = style_preset ?? "modern-product";
-    const written = await writeBusinessSvg(output_path, {
-      kind,
-      title,
-      subtitle: subtitle ?? "",
-      footer: footer ?? "",
-      width: width ?? 1600,
-      height: height ?? 900,
-      items,
-      theme: visualThemeFromPreset(DECK_PRESETS[presetKey])
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              output_path: written.outputPath,
-              kind: written.kind,
-              style_preset: presetKey,
-              width: written.width,
-              height: written.height,
-              item_count: items.length
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
+registerDrawSvgTool(server, {
+  name: "pptx_draw_slide_svg",
+  description: "Create a detailed SVG visual for a slide so decks can include richer diagrams instead of plain text boxes.",
+  presets: DECK_PRESETS,
+  noun: "Visual",
+  subtitleDescription: "Optional supporting subtitle.",
+  defaultWidth: 1600,
+  defaultHeight: 900,
+  themeForPreset: visualThemeFromPreset
+});
 
 server.tool(
   "pptx_fill_template",
@@ -1076,24 +927,13 @@ server.tool(
       const absoluteOutputPath = await writeBinaryFile(output_path, rendered);
       const dataSummary = summarizeTemplateData(data);
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                ok: true,
-                template_path: absoluteTemplatePath,
-                output_path: absoluteOutputPath,
-                delimiters,
-                data_summary: dataSummary
-              },
-              null,
-              2
-            )
-          }
-        ]
-      };
+      return jsonToolResult({
+        ok: true,
+        template_path: absoluteTemplatePath,
+        output_path: absoluteOutputPath,
+        delimiters,
+        data_summary: dataSummary
+      },);
     } catch (error) {
       throw new Error(`pptx_fill_template failed: ${safeDocxtemplaterError(error)}`);
     }
@@ -1118,186 +958,37 @@ server.tool(
 
     const inspection = inspectPptxTokens(templateBuffer, delimiters);
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              template_path: absoluteTemplatePath,
-              delimiters,
-              tokens: inspection.tokens,
-              files_with_hits: inspection.filesWithTokenHits,
-              counts: {
-                token_count: inspection.tokens.length,
-                files_with_hits: inspection.filesWithTokenHits.length,
-                scanned_xml_files: inspection.scannedXmlFiles
-              }
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
+    return jsonToolResult({
+      ok: true,
+      template_path: absoluteTemplatePath,
+      delimiters,
+      tokens: inspection.tokens,
+      files_with_hits: inspection.filesWithTokenHits,
+      counts: {
+        token_count: inspection.tokens.length,
+        files_with_hits: inspection.filesWithTokenHits.length,
+        scanned_xml_files: inspection.scannedXmlFiles
+      }
+    },);
   }
 );
 
-server.tool(
-  "pptx_replace_text",
-  "Replace literal text inside an existing PPTX deck while keeping the surrounding slide layout intact.",
-  {
-    source_path: z.string().min(1).describe("Path to the source .pptx file."),
-    output_path: z.string().min(1).describe("Path for the edited .pptx output."),
-    replacements: z
-      .array(TEXT_REPLACEMENT_SCHEMA)
-      .min(1)
-      .describe("Literal find/replace operations applied paragraph by paragraph across slide text.")
-  },
-  async ({ source_path, output_path, replacements }) => {
-    const { absolutePath: absoluteSourcePath, data: sourceBuffer } = await readBinaryFile(source_path);
-    const edited = replaceTextInPptxBuffer(sourceBuffer, replacements);
-    const absoluteOutputPath = await writeBinaryFile(output_path, edited.buffer);
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              source_path: absoluteSourcePath,
-              output_path: absoluteOutputPath,
-              replacement_count: edited.replacementCount,
-              changed_parts: edited.changedParts
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.tool(
-  "pptx_render_pdf",
-  "Convert a PPTX/POTX deck to PDF so an agent can preview the whole deck or a slide range with view_pdf_file.",
-  {
-    source_path: z.string().min(1).describe("Path to the source .pptx/.potx file."),
-    output_path: z.string().min(1).describe("Destination path for the rendered .pdf file."),
-    start_page: z.number().int().positive().nullable().optional().describe("Optional first slide number to export."),
-    end_page: z.number().int().positive().nullable().optional().describe("Optional last slide number to export.")
-  },
-  async ({ source_path, output_path, start_page, end_page }) => {
-    const rendered = await convertOfficeDocumentToPdf({
-      inputPath: source_path,
-      outputPath: output_path,
-      exportFilter: "impress_pdf_Export",
-      startPage: start_page,
-      endPage: end_page
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              source_path: rendered.inputPath,
-              output_path: rendered.outputPath,
-              export_filter: rendered.exportFilter,
-              page_range: rendered.pageRange
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.tool(
-  "pptx_find_templates",
-  "Search the web for PPTX/POTX templates that can be downloaded and reused.",
-  {
-    query: z.string().min(1).describe("Search phrase describing the template you want."),
-    limit: z.number().int().positive().max(10).nullable().optional().describe("Maximum number of results to return.")
-  },
-  async ({ query, limit }) => {
-    const search = await searchTemplateCatalog({
-      query,
-      extensions: ["pptx", "potx"],
-      limit: limit ?? 5
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              ...search,
-              supported_extensions: [".pptx", ".potx"]
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.tool(
-  "pptx_get_template",
-  "Download a PPTX/POTX template from a direct link or from a web page that exposes template files.",
-  {
-    url: z.string().url().describe("Direct file URL or template page URL."),
-    output_path: z.string().min(1).describe("Destination path for the downloaded template."),
-    allow_page_link_discovery: z.boolean().nullable().optional().describe("When true, scan HTML pages for .pptx/.potx links.")
-  },
-  async ({ url, output_path, allow_page_link_discovery }) => {
-    const downloaded = await fetchTemplateToPath({
-      url,
-      outputPath: output_path,
-      extensions: ["pptx", "potx"],
-      allowPageLinkDiscovery: allow_page_link_discovery ?? true
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              output_path: downloaded.outputPath,
-              source_url: downloaded.sourceUrl,
-              final_url: downloaded.finalUrl,
-              filename: downloaded.filename,
-              content_type: downloaded.contentType,
-              discovered_links: downloaded.discoveredLinks
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-}
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
+registerReplaceTextTool(server, {
+  name: "pptx_replace_text",
+  description: "Replace literal text inside an existing PPTX deck while keeping the surrounding slide layout intact.",
+  extension: ".pptx",
+  replacementsDescription: "Literal find/replace operations applied paragraph by paragraph across slide text.",
+  replaceText: replaceTextInPptxBuffer
 });
+
+registerRenderPdfTool(server, {
+  name: "pptx_render_pdf",
+  description: "Convert a PPTX/POTX deck to PDF so an agent can preview the whole deck or a slide range with view_pdf_file.",
+  sourceExtensions: ".pptx/.potx",
+  unit: "slide",
+  exportFilter: "impress_pdf_Export"
+});
+
+registerTemplateTools(server, { prefix: "pptx", extensions: ["pptx", "potx"] });
+
+startOfficeStudioServer(server);

@@ -1,14 +1,26 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import Docxtemplater from "docxtemplater";
 import PizZip from "pizzip";
-import { convertOfficeDocumentToPdf } from "../shared/office-utils.mjs";
 import { replaceTextInDocxBuffer } from "../shared/ooxml-edit-utils.mjs";
-import { resolveTaskScopedUserPath } from "../shared/task-path-utils.mjs";
-import { fetchTemplateToPath, searchTemplateCatalog } from "../shared/template-utils.mjs";
+import {
+  VISUAL_ITEM_SCHEMA,
+  createOfficeStudioServer,
+  escapeRegExp,
+  jsonToolResult,
+  parseJsonPayload,
+  readBinaryFile,
+  registerDrawSvgTool,
+  registerRenderPdfTool,
+  registerReplaceTextTool,
+  registerTemplateTools,
+  resolveUserPath,
+  safeDocxtemplaterError,
+  startOfficeStudioServer,
+  summarizeTemplateData,
+  writeBinaryFile
+} from "../shared/office-studio-server.mjs";
 import {
   VISUAL_KIND_KEYS,
   createTransparentPngFallback,
@@ -82,23 +94,6 @@ const STYLE_PRESETS = {
 
 const SECTION_LAYOUT_KEYS = ["body", "summary", "callout", "quote"];
 
-const TEXT_REPLACEMENT_SCHEMA = z.object({
-  find: z.string().min(1).describe("Literal text to find."),
-  replace: z.string().describe("Replacement text."),
-  replace_all: z.boolean().nullable().optional().describe("Replace every matching occurrence, default true."),
-  ignore_case: z.boolean().nullable().optional().describe("Perform a case-insensitive match.")
-});
-
-const VISUAL_ITEM_SCHEMA = z.union([
-  z.string().min(1),
-  z.object({
-    label: z.string().min(1).nullable().optional(),
-    title: z.string().min(1).nullable().optional(),
-    body: z.string().min(1).nullable().optional(),
-    value: z.string().min(1).nullable().optional()
-  })
-]);
-
 const VISUAL_SPEC_SCHEMA = z.object({
   kind: z.enum(VISUAL_KIND_KEYS),
   title: z.string().min(1).nullable().optional(),
@@ -108,34 +103,6 @@ const VISUAL_SPEC_SCHEMA = z.object({
   height: z.number().int().positive().nullable().optional(),
   items: z.array(VISUAL_ITEM_SCHEMA).min(1).nullable().optional()
 });
-
-function resolveUserPath(inputPath) {
-  return resolveTaskScopedUserPath(inputPath);
-}
-
-async function readBinaryFile(inputPath) {
-  const absolutePath = resolveUserPath(inputPath);
-  return { absolutePath, data: await fs.readFile(absolutePath) };
-}
-
-async function writeBinaryFile(outputPath, data) {
-  const absolutePath = resolveUserPath(outputPath);
-  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
-  await fs.writeFile(absolutePath, data);
-  return absolutePath;
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function parseJsonPayload(payloadText, fieldName) {
-  try {
-    return JSON.parse(payloadText);
-  } catch {
-    throw new Error(`${fieldName} must be valid JSON.`);
-  }
-}
 
 function countWords(text) {
   const normalized = text.trim();
@@ -158,30 +125,6 @@ function contentWordCount(sections) {
     );
     return total + eyebrowWords + headingWords + calloutWords + paragraphWords + bulletWords + metricWords;
   }, 0);
-}
-
-function summarizeTemplateData(data) {
-  if (Array.isArray(data)) {
-    return {
-      kind: "array",
-      top_level_keys: [],
-      item_count: data.length
-    };
-  }
-
-  if (data && typeof data === "object") {
-    return {
-      kind: "object",
-      top_level_keys: Object.keys(data).sort(),
-      item_count: null
-    };
-  }
-
-  return {
-    kind: typeof data,
-    top_level_keys: [],
-    item_count: null
-  };
 }
 
 function parseDocxtemplaterTokensFromBuffer(buffer, delimiters) {
@@ -217,40 +160,6 @@ function parseDocxtemplaterTokensFromBuffer(buffer, delimiters) {
   }
 
   return Array.from(tokens).sort();
-}
-
-function safeDocxtemplaterError(error) {
-  if (!error || typeof error !== "object") {
-    return "Unknown template error";
-  }
-
-  const message = error instanceof Error ? error.message : String(error);
-  const properties = "properties" in error ? error.properties : null;
-
-  if (properties && typeof properties === "object" && Array.isArray(properties.errors)) {
-    const details = properties.errors
-      .map((entry) => {
-        if (!entry || typeof entry !== "object") {
-          return null;
-        }
-        const explanation = entry.properties?.explanation;
-        const id = entry.properties?.id;
-        if (typeof explanation === "string" && typeof id === "string") {
-          return `${id}: ${explanation}`;
-        }
-        if (typeof explanation === "string") {
-          return explanation;
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    if (details.length > 0) {
-      return `${message}. ${details.join(" | ")}`;
-    }
-  }
-
-  return message;
 }
 
 function patchRunsFromText(value) {
@@ -569,10 +478,7 @@ async function buildSectionVisualChildren(section, preset, outputPath, sectionIn
   };
 }
 
-const server = new McpServer({
-  name: "docx-studio",
-  version: "1.2.0"
-});
+const server = createOfficeStudioServer("docx-studio", "1.2.0");
 
 server.tool(
   "docx_create_styled_document",
@@ -732,155 +638,30 @@ server.tool(
     const outputBuffer = await Packer.toBuffer(doc);
     const absoluteOutputPath = await writeBinaryFile(output_path, outputBuffer);
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              output_path: absoluteOutputPath,
-              style_preset: presetKey,
-              section_count: sections.length,
-              section_layouts: sectionLayouts,
-              approximate_word_count: contentWordCount(sections),
-              generated_assets: generatedAssets
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
+    return jsonToolResult({
+      ok: true,
+      output_path: absoluteOutputPath,
+      style_preset: presetKey,
+      section_count: sections.length,
+      section_layouts: sectionLayouts,
+      approximate_word_count: contentWordCount(sections),
+      generated_assets: generatedAssets
+    },);
   }
 );
 
+registerDrawSvgTool(server, {
+  name: "docx_draw_figure_svg",
+  description: "Create a detailed SVG figure for inclusion in DOCX reports and briefs.",
+  presets: STYLE_PRESETS,
+  noun: "Figure",
+  subtitleDescription: "Optional subtitle or explanatory line.",
+  defaultWidth: 1400,
+  defaultHeight: 800,
+  themeForPreset: visualThemeFromPreset
+});
 
-server.tool(
-  "docx_draw_figure_svg",
-  "Create a detailed SVG figure for inclusion in DOCX reports and briefs.",
-  {
-    output_path: z.string().min(1).describe("Destination path for generated .svg file."),
-    style_preset: z
-      .enum(["modern-report", "executive-brief", "academic-clean"])
-      .nullable()
-      .optional()
-      .describe("Optional palette preset used for the SVG."),
-    kind: z.enum(VISUAL_KIND_KEYS).describe("Visual layout to render."),
-    title: z.string().min(1).describe("Figure title."),
-    subtitle: z.string().min(1).nullable().optional().describe("Optional subtitle or explanatory line."),
-    footer: z.string().min(1).nullable().optional().describe("Optional footer or source note."),
-    width: z.number().int().positive().nullable().optional().describe("Optional SVG width, default 1400."),
-    height: z.number().int().positive().nullable().optional().describe("Optional SVG height, default 800."),
-    items: z.array(VISUAL_ITEM_SCHEMA).min(1).describe("Structured items shown inside the figure.")
-  },
-  async ({ output_path, style_preset, kind, title, subtitle, footer, width, height, items }) => {
-    const presetKey = style_preset ?? "modern-report";
-    const written = await writeBusinessSvg(output_path, {
-      kind,
-      title,
-      subtitle: subtitle ?? "",
-      footer: footer ?? "",
-      width: width ?? 1400,
-      height: height ?? 800,
-      items,
-      theme: visualThemeFromPreset(STYLE_PRESETS[presetKey])
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              output_path: written.outputPath,
-              kind: written.kind,
-              style_preset: presetKey,
-              width: written.width,
-              height: written.height,
-              item_count: items.length
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.tool(
-  "docx_find_templates",
-  "Search the web for DOCX/DOTX templates that can be downloaded and reused.",
-  {
-    query: z.string().min(1).describe("Search phrase describing the template you want."),
-    limit: z.number().int().positive().max(10).nullable().optional().describe("Maximum number of results to return.")
-  },
-  async ({ query, limit }) => {
-    const search = await searchTemplateCatalog({
-      query,
-      extensions: ["docx", "dotx"],
-      limit: limit ?? 5
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              ...search,
-              supported_extensions: [".docx", ".dotx"]
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.tool(
-  "docx_get_template",
-  "Download a DOCX/DOTX template from a direct link or from a web page that exposes template files.",
-  {
-    url: z.string().url().describe("Direct file URL or template page URL."),
-    output_path: z.string().min(1).describe("Destination path for the downloaded template."),
-    allow_page_link_discovery: z.boolean().nullable().optional().describe("When true, scan HTML pages for .docx/.dotx links.")
-  },
-  async ({ url, output_path, allow_page_link_discovery }) => {
-    const downloaded = await fetchTemplateToPath({
-      url,
-      outputPath: output_path,
-      extensions: ["docx", "dotx"],
-      allowPageLinkDiscovery: allow_page_link_discovery ?? true
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              output_path: downloaded.outputPath,
-              source_url: downloaded.sourceUrl,
-              final_url: downloaded.finalUrl,
-              filename: downloaded.filename,
-              content_type: downloaded.contentType,
-              discovered_links: downloaded.discoveredLinks
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
+registerTemplateTools(server, { prefix: "docx", extensions: ["docx", "dotx"] });
 
 server.tool(
   "docx_fill_template",
@@ -929,24 +710,13 @@ server.tool(
       const absoluteOutputPath = await writeBinaryFile(output_path, rendered);
       const dataSummary = summarizeTemplateData(data);
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              {
-                ok: true,
-                template_path: absoluteTemplatePath,
-                output_path: absoluteOutputPath,
-                delimiters,
-                data_summary: dataSummary
-              },
-              null,
-              2
-            )
-          }
-        ]
-      };
+      return jsonToolResult({
+        ok: true,
+        template_path: absoluteTemplatePath,
+        output_path: absoluteOutputPath,
+        delimiters,
+        data_summary: dataSummary
+      },);
     } catch (error) {
       throw new Error(`docx_fill_template failed: ${safeDocxtemplaterError(error)}`);
     }
@@ -981,106 +751,35 @@ server.tool(
       }
     }
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              template_path: absoluteTemplatePath,
-              delimiters,
-              docxtemplater_tokens: docxtemplaterTokens,
-              patch_tokens: patchTokens,
-              counts: {
-                docxtemplater_tokens: docxtemplaterTokens.length,
-                patch_tokens: patchTokens.length
-              }
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
+    return jsonToolResult({
+      ok: true,
+      template_path: absoluteTemplatePath,
+      delimiters,
+      docxtemplater_tokens: docxtemplaterTokens,
+      patch_tokens: patchTokens,
+      counts: {
+        docxtemplater_tokens: docxtemplaterTokens.length,
+        patch_tokens: patchTokens.length
+      }
+    },);
   }
 );
 
-server.tool(
-  "docx_replace_text",
-  "Replace literal text inside an existing DOCX file while preserving the surrounding document structure.",
-  {
-    source_path: z.string().min(1).describe("Path to the source .docx file."),
-    output_path: z.string().min(1).describe("Path for the edited .docx output."),
-    replacements: z
-      .array(TEXT_REPLACEMENT_SCHEMA)
-      .min(1)
-      .describe("Literal find/replace operations applied paragraph by paragraph across main body, headers, and footers.")
-  },
-  async ({ source_path, output_path, replacements }) => {
-    const { absolutePath: absoluteSourcePath, data: sourceBuffer } = await readBinaryFile(source_path);
-    const edited = replaceTextInDocxBuffer(sourceBuffer, replacements);
-    const absoluteOutputPath = await writeBinaryFile(output_path, edited.buffer);
+registerReplaceTextTool(server, {
+  name: "docx_replace_text",
+  description: "Replace literal text inside an existing DOCX file while preserving the surrounding document structure.",
+  extension: ".docx",
+  replacementsDescription: "Literal find/replace operations applied paragraph by paragraph across main body, headers, and footers.",
+  replaceText: replaceTextInDocxBuffer
+});
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              source_path: absoluteSourcePath,
-              output_path: absoluteOutputPath,
-              replacement_count: edited.replacementCount,
-              changed_parts: edited.changedParts
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
-
-server.tool(
-  "docx_render_pdf",
-  "Convert a DOCX/DOTX document to PDF so an agent can preview the whole file or a page range with view_pdf_file.",
-  {
-    source_path: z.string().min(1).describe("Path to the source .docx/.dotx file."),
-    output_path: z.string().min(1).describe("Destination path for the rendered .pdf file."),
-    start_page: z.number().int().positive().nullable().optional().describe("Optional first page number to export."),
-    end_page: z.number().int().positive().nullable().optional().describe("Optional last page number to export.")
-  },
-  async ({ source_path, output_path, start_page, end_page }) => {
-    const rendered = await convertOfficeDocumentToPdf({
-      inputPath: source_path,
-      outputPath: output_path,
-      exportFilter: "writer_pdf_Export",
-      startPage: start_page,
-      endPage: end_page
-    });
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              source_path: rendered.inputPath,
-              output_path: rendered.outputPath,
-              export_filter: rendered.exportFilter,
-              page_range: rendered.pageRange
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
-  }
-);
+registerRenderPdfTool(server, {
+  name: "docx_render_pdf",
+  description: "Convert a DOCX/DOTX document to PDF so an agent can preview the whole file or a page range with view_pdf_file.",
+  sourceExtensions: ".docx/.dotx",
+  unit: "page",
+  exportFilter: "writer_pdf_Export"
+});
 
 server.tool(
   "docx_patch_tokens",
@@ -1132,32 +831,13 @@ server.tool(
 
     const absoluteOutputPath = await writeBinaryFile(output_path, patchedBuffer);
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              ok: true,
-              source_path: absoluteSourcePath,
-              output_path: absoluteOutputPath,
-              patched_tokens: replacements.map((item) => item.token)
-            },
-            null,
-            2
-          )
-        }
-      ]
-    };
+    return jsonToolResult({
+      ok: true,
+      source_path: absoluteSourcePath,
+      output_path: absoluteOutputPath,
+      patched_tokens: replacements.map((item) => item.token)
+    },);
   }
 );
 
-async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-}
-
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+startOfficeStudioServer(server);
