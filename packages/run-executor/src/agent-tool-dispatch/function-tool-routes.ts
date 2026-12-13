@@ -14,7 +14,6 @@ import {
   MARK_ARTIFACT_TOOL_NAME,
   GET_LIVE_SYNC_STATUS_TOOL_NAME,
   INIT_SANDBOX_TOOL_NAME,
-  LIST_SKILLS_TOOL_NAME,
   LIST_LIVE_SYNC_FILES_TOOL_NAME,
   MEMORY_SEARCH_TOOL_NAME,
   INDEX_LOOKUP_TOOL_NAME,
@@ -70,7 +69,7 @@ import { handleEditCurrentTaskSchedule, handleScheduleTask, handleStopTask } fro
 import { handleSearchTools } from "./handlers/search-tools.js";
 import { handleFinalResponse, handleRefreshGitHubToken, handleRunShell, handleSendMessage } from "./handlers/shell.js";
 import { handleShowCanvas } from "./handlers/show-canvas.js";
-import { handleEnableSkill, handleListSkills } from "./handlers/skills.js";
+import { handleEnableSkill } from "./handlers/skills.js";
 import { runStopCheck } from "./handlers/stop-check.js";
 import { handleCreateSubtask, handleStartSubtask } from "./handlers/subtasks.js";
 import { handleWaitTool } from "./handlers/wait.js";
@@ -194,7 +193,6 @@ export const FUNCTION_TOOL_ROUTES = buildRouteTable([
   [PUSH_LIVE_SYNC_FILE_TOOL_NAME, handlePushLiveSyncFile],
   [SEARCH_DRIVE_FOLDER_TOOL_NAME, handleSearchDriveFolder],
   [LIVE_SYNC_FILE_VERSIONS_TOOL_NAME, handleLiveSyncFileVersions],
-  [LIST_SKILLS_TOOL_NAME, handleListSkills],
   [ENABLE_SKILL_TOOL_NAME, handleEnableSkill],
   [SCHEDULE_TASK_TOOL_NAME, handleScheduleTask],
   [EDIT_CURRENT_TASK_SCHEDULE_TOOL_NAME, handleEditCurrentTaskSchedule],

@@ -83,7 +83,7 @@ export interface ToolDispatchContext {
   // Set while a tool runs inside exec, so its display message is never replayed as a model call.
   codeModeParentCallId?: string;
   enableSkillById: (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
-  // Offered without being loaded; list_skills shows them even when the skill is hidden from the catalog.
+  // Skills and tool groups enable_skill can load in this run, which search_tools reports until loaded.
   onDemandSkills?: SkillSummary[];
   initializeSandbox?: () => Promise<{ alreadyInitialized: boolean }>;
   appendPromptDelta?: (input: { reason: string; content: string; role?: "developer" | "system" }) => void;

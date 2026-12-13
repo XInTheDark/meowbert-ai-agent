@@ -32,7 +32,6 @@ export const QUERY_TASKS_TOOL_NAME = "query_tasks";
 // Earlier runs recorded calls under this name; dispatch still accepts it for replay.
 export const LEGACY_SEARCH_TASK_HISTORY_TOOL_NAME = "search_task_history";
 export const VIEW_TASK_HISTORY_TOOL_NAME = "view_task_history";
-export const LIST_SKILLS_TOOL_NAME = "list_skills";
 export const ENABLE_SKILL_TOOL_NAME = "enable_skill";
 export const SCHEDULE_TASK_TOOL_NAME = "schedule_task";
 export const EDIT_CURRENT_TASK_SCHEDULE_TOOL_NAME = "edit_current_task_schedule";

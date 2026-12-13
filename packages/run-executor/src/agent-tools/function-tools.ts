@@ -41,7 +41,6 @@ import {
   GET_LIVE_SYNC_STATUS_TOOL_NAME,
   INIT_SANDBOX_TOOL_NAME,
   LIST_LIVE_SYNC_FILES_TOOL_NAME,
-  LIST_SKILLS_TOOL_NAME,
   MEMORY_SEARCH_TOOL_NAME,
   INDEX_LOOKUP_TOOL_NAME,
   INDEX_SAVE_TOOL_NAME,
@@ -739,7 +738,7 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
     type: "function",
     name: LIVE_SYNC_FILE_VERSIONS_TOOL_NAME,
     description:
-      "Google Drive version history for a linked file. Without version_id, lists past versions newest first. With version_id, saves that version as a separate local file and leaves the Drive file unchanged. Docs, Sheets and Slides are saved as Office files.",
+      "List the past Google Drive versions of a linked file, or save one as a separate local file. Without version_id, lists past versions newest first. With version_id, saves that version as a separate local file and leaves the Drive file unchanged. Docs, Sheets and Slides are saved as Office files.",
     strict: true,
     parameters: {
       type: "object",
@@ -870,29 +869,16 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
   },
   {
     type: "function",
-    name: LIST_SKILLS_TOOL_NAME,
-    description:
-      "List available skills that can be enabled. Each skill provides specialized tools (e.g. document creation, browser automation). Call enable_skill to activate one.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {},
-      required: [],
-      additionalProperties: false
-    }
-  },
-  {
-    type: "function",
     name: ENABLE_SKILL_TOOL_NAME,
     description:
-      "Enable a skill to gain access to its specialized tools. Returns the skill documentation and makes the skill's tools available for subsequent calls. Use list_skills first to see available options.",
+      "Load a skill or tool group so you can call its tools. Returns its guidance and describes the tools it adds. Your system prompt lists what you can load.",
     strict: true,
     parameters: {
       type: "object",
       properties: {
         skill: {
           type: "string",
-          description: "The skill ID to enable (from list_skills)."
+          description: "The ID of the skill or tool group to load, as your system prompt lists it."
         }
       },
       required: ["skill"],
@@ -989,7 +975,7 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
     type: "function",
     name: HARNESS_SETTINGS_TOOL_NAME,
     description:
-      "Change how the harness runs this task between your runs: keep it running until a deadline, wake it on an interval, require a check before it finishes, cap its tokens, choose notifications, or keep its sandbox warm. Every key is required; null leaves a setting unchanged. Call with all nulls to read the current settings.",
+      "Change how the harness runs this task between your runs. It can keep the task running until a deadline, wake it on an interval, require a check before it finishes, cap its tokens, choose notifications, or keep its sandbox warm. Every key is required; null leaves a setting unchanged. Call with all nulls to read the current settings.",
     strict: true,
     parameters: {
       type: "object",

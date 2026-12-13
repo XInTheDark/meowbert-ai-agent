@@ -31,7 +31,7 @@ export const SUBAGENT_FUNCTION_TOOLS: FunctionTool[] = [
   tool("followup_subagent", "Give an existing subagent another assignment, retaining its history and model. Starts an idle subagent; a running subagent receives it at its next model turn.", {
     target, message: { type: "string" }
   }),
-  tool("wait_subagent", "Yield only when you have no useful work left. Wake on a message, result, user input, or timeout. Timeout does not cancel subagents.", {
+  tool("wait_subagent", "Wait for a message or result from your subagents. Yield only when you have no useful work left. Wake on a message, result, user input, or timeout. Timeout does not cancel subagents.", {
     timeout_seconds: { type: ["integer", "null"], minimum: 1, maximum: 3600, description: "Maximum wait; null uses 60 seconds." }
   }),
   tool("list_subagents", "List subagents and their current status in this task tree. Results arrive automatically; do not repeatedly poll.", {}),

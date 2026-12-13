@@ -378,7 +378,7 @@ The milestone 0 phase 2 table. "Platform host" means the call goes through `RunC
 
 | Tools | Class | How it crosses the boundary |
 |---|---|---|
-| `final_response`, `update_conversation_outline`, `update_conversation_map`, `context_checkpoint_and_compact`, `context_checkpoint_and_trim`, `init_sandbox`, `list_skills`, `enable_skill`, `search_tools`, `exec` (code mode) | Executor-state | Run state only; persisted by finalize, checkpoints and the context store. Code mode dispatches nested calls through the same table. |
+| `final_response`, `update_conversation_outline`, `update_conversation_map`, `context_checkpoint_and_compact`, `context_checkpoint_and_trim`, `init_sandbox`, `enable_skill`, `search_tools`, `exec` (code mode) | Executor-state | Run state only; persisted by finalize, checkpoints and the context store. Code mode dispatches nested calls through the same table. |
 | Context management v2 tools (windows, notes, history) | Executor-state | `RunControl.context`, scoped to the run's task. |
 | `run_shell`, `apply_patch`, `view_image`, `view_pdf_file`, skill tools, MCP tools | Machine | `MachineHost` and the storage roots. |
 | `shell_session`, persistent `run_shell` | Server | `platform.persistentShell`; the session broker is on the server. |

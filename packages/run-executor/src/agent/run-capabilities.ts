@@ -3,8 +3,10 @@ import { isSandboxCapacityError } from "@meowbert/shared/docker-sandbox";
 import { getToolGroupSummary } from "../agent-tools/index.js";
 import { appendPromptEnvelopeDelta, type PromptEnvelope } from "./prompt-envelope.js";
 import type { PreparedAgentRunContext } from "./runtime.js";
-import { getSkillEntry, type SkillSummary } from "./skill-registry.js";
-import { buildOnDemandSkillsPromptDelta, buildSkillEnabledPromptDelta, findSkillsEnabledInHistory } from "./skill-prompt.js";
+import { isSkillEnabledByConfig } from "@meowbert/shared";
+import { isCodeModeRun } from "./run-code-mode.js";
+import { getAvailableSkills, getSkillEntry, type SkillSummary } from "./skill-registry.js";
+import { buildSkillEnabledPromptDelta, findEnabledTools, findSkillsEnabledInHistory } from "./skill-prompt.js";
 
 type EnableSkill = (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
 
@@ -13,7 +15,6 @@ export interface RunCapabilityInput {
   promptEnvelope: PromptEnvelope;
   // enable_skill entry point for this run, including on-demand built-in tool groups.
   enableSkillById: EnableSkill;
-  onDemandCapabilities: SkillSummary[];
   conversationItems: ResponseInputItem[];
 }
 
@@ -37,7 +38,12 @@ async function autoEnableSelectedSkills(input: RunCapabilityInput): Promise<bool
         reason: "skill_enabled",
         role: "system",
         runScoped: true,
-        content: buildSkillEnabledPromptDelta({ skillId, doc: enabledSkill.doc, toolNames: enabledSkill.toolNames })
+        content: buildSkillEnabledPromptDelta({
+          skillId,
+          doc: enabledSkill.doc,
+          tools: findEnabledTools(enabledSkill.toolNames, input.prepared.activeSkillTools),
+          insideExec: isCodeModeRun(input.prepared)
+        })
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -61,7 +67,8 @@ async function autoEnableSelectedSources(input: RunCapabilityInput): Promise<boo
         content: buildSkillEnabledPromptDelta({
           skillId: sourceId,
           doc: enabledSource.doc,
-          toolNames: enabledSource.toolNames,
+          tools: findEnabledTools(enabledSource.toolNames, input.prepared.activeSkillTools),
+          insideExec: isCodeModeRun(input.prepared),
           kindLabel: "Source"
         })
       });
@@ -93,11 +100,25 @@ async function restoreSkillsEnabledInHistory(input: RunCapabilityInput): Promise
   }
 }
 
-// Skills and built-in tool groups this run offers without loading them, for the prompt hint and list_skills.
+// The skills a run may load that the composer did not already select, in catalog order.
+function listCatalogSkills(prepared: PreparedAgentRunContext): SkillSummary[] {
+  if (!prepared.skillsRootDir) return [];
+  const selected = new Set(prepared.runToolOptions.enabledSkills);
+  return getAvailableSkills(prepared.skillsRootDir, prepared.resolvedRunActorIsSuperAdmin, {
+    isSkillEnabled: (manifest) => isSkillEnabledByConfig(prepared.settings, manifest.id)
+      && (!prepared.settings.hostMode || manifest.host === "supported")
+  }).filter((skill) => !selected.has(skill.id));
+}
+
+// Everything enable_skill can load in this run: catalog skills, skills offered only to this run (which
+// the catalog may hide), and built-in tool groups. The tools section of the prompt lists them on every
+// run, loaded or not, so the cached prompt prefix stays the same across runs.
 export function resolveOnDemandCapabilities(prepared: PreparedAgentRunContext, onDemandToolGroups: string[]): SkillSummary[] {
   // The Project Master has no enable_skill tool.
   if (prepared.isProjectMaster === true) return [];
-  const skills = prepared.onDemandSkills.flatMap((skillId) => {
+  const catalog = listCatalogSkills(prepared);
+  const listed = new Set(catalog.map((skill) => skill.id));
+  const runSkills = prepared.onDemandSkills.filter((skillId) => !listed.has(skillId)).flatMap((skillId) => {
     const manifest = prepared.skillsRootDir ? getSkillEntry(prepared.skillsRootDir, skillId)?.manifest : undefined;
     return manifest ? [{ id: skillId, name: manifest.name, description: manifest.description }] : [];
   });
@@ -105,22 +126,10 @@ export function resolveOnDemandCapabilities(prepared: PreparedAgentRunContext, o
     const summary = getToolGroupSummary(groupId);
     return summary ? [{ id: groupId, ...summary }] : [];
   });
-  return [...skills, ...toolGroups];
-}
-
-// Listed on every run, restored or not, so the cached prompt prefix stays the same across runs.
-function announceOnDemandCapabilities(input: RunCapabilityInput): void {
-  if (input.onDemandCapabilities.length === 0) return;
-  appendPromptEnvelopeDelta(input.promptEnvelope, {
-    reason: "on-demand-skills",
-    role: "system",
-    runScoped: true,
-    content: buildOnDemandSkillsPromptDelta(input.onDemandCapabilities)
-  });
+  return [...catalog, ...runSkills, ...toolGroups];
 }
 
 export async function enableRunCapabilities(input: RunCapabilityInput): Promise<void> {
-  announceOnDemandCapabilities(input);
   if (input.prepared.skillsRootDir) {
     if (!(await autoEnableSelectedSkills(input)) || !(await autoEnableSelectedSources(input))) return;
   }

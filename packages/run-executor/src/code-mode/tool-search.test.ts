@@ -28,8 +28,7 @@ describe("searchTools", () => {
       groups: [
         { group: "google_workspace", tools: 2, tool_names: ["google_workspace__upload_file", "google_workspace__search_files"] },
         { group: "live_sync", tools: 1, tool_names: ["list_live_sync_files"] }
-      ],
-      note: expect.stringContaining("enable_skill")
+      ]
     });
   });
 
@@ -76,11 +75,41 @@ describe("searchTools", () => {
     expect("tools" in historyResult && historyResult.tools[0]?.name).toBe("query_tasks");
   });
 
-  it("includes available groups and skill note when a query matches nothing", () => {
+  it("includes the available groups when a query matches nothing", () => {
     expect(searchTools(tools, { ...none, query: "nonexistentxyz" })).toEqual({
       tools: [],
-      groups: ["google_workspace", "live_sync"],
+      groups: ["google_workspace", "live_sync"]
+    });
+  });
+
+  describe("with skills and tool groups that are not loaded", () => {
+    const typst = { id: "typst", name: "Typst", description: "Create PDF-only reports and handouts." };
+    const scheduling = { id: "task-scheduling", name: "Task scheduling", description: "Create recurring tasks or reminders." };
+    // google-workspace is loaded: its tools are among the ones exec can call.
+    const loadable = [typst, scheduling, { id: "google-workspace", name: "Google Workspace", description: "Edit Google files." }];
+    const notLoaded = (entries: Array<{ id: string; description: string }>) => ({
+      not_loaded: entries.map(({ id, description }) => ({ id, description })),
       note: expect.stringContaining("enable_skill")
+    });
+
+    it("lists them beside the groups, leaving out what is already loaded", () => {
+      expect(searchTools(tools, none, loadable)).toMatchObject({
+        groups: [{ group: "google_workspace" }, { group: "live_sync" }],
+        ...notLoaded([typst, scheduling])
+      });
+    });
+
+    it("answers a lookup of one by saying it must be loaded first", () => {
+      expect(searchTools(tools, { ...none, group: "task_scheduling" }, loadable)).toEqual({ tools: [], ...notLoaded([scheduling]) });
+    });
+
+    it("matches them by query alongside the loaded tools", () => {
+      expect(searchTools(tools, { ...none, query: "pdf reports" }, loadable)).toEqual({
+        tools: [],
+        groups: ["google_workspace", "live_sync"],
+        ...notLoaded([typst])
+      });
+      expect(searchTools(tools, { ...none, query: "upload files" }, loadable)).not.toHaveProperty("not_loaded");
     });
   });
 

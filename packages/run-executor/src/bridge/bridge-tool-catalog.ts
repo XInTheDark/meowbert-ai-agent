@@ -4,7 +4,6 @@ import {
   buildWaitFunctionTool,
   ENABLE_SKILL_TOOL_NAME,
   FINAL_RESPONSE_TOOL_NAME,
-  LIST_SKILLS_TOOL_NAME,
   RESPONSE_FUNCTION_TOOLS,
   SEND_MESSAGE_TOOL_NAME,
   STOP_TASK_TOOL_NAME,
@@ -115,14 +114,13 @@ export const BRIDGE_META_TOOLS: StaticMcpToolSpec[] = [
 // Bridge runs always use code mode, so this mirrors a code-mode turn's direct tools. Shell, file
 // viewing, artifacts, memory and web search run inside exec, or through meowbert_call_tool.
 export const BRIDGE_CORE_PROXY_TOOLS: StaticMcpToolSpec[] = [
-  wrapExecutorTool("meowbert_exec", buildExecTool([], BRIDGE_MAX_RUN_SHELL_TIMEOUT_SECONDS)),
+  wrapExecutorTool("meowbert_exec", buildExecTool(BRIDGE_MAX_RUN_SHELL_TIMEOUT_SECONDS)),
   wrapExecutorTool("meowbert_search_tools", SEARCH_TOOLS_TOOL),
   wrapExecutorTool("meowbert_update_progress", UPDATE_PROGRESS_TOOL),
   wrapExecutorTool(`meowbert_${SEND_MESSAGE_TOOL_NAME}`, requireBuiltinTool(SEND_MESSAGE_TOOL_NAME)),
   wrapExecutorTool(`meowbert_${FINAL_RESPONSE_TOOL_NAME}`, bridgeFinalResponseTool()),
   wrapExecutorTool(`meowbert_${WAIT_TOOL_NAME}`, buildWaitFunctionTool(false)),
   wrapExecutorTool(`meowbert_${STOP_TASK_TOOL_NAME}`, requireBuiltinTool(STOP_TASK_TOOL_NAME)),
-  wrapExecutorTool(`meowbert_${LIST_SKILLS_TOOL_NAME}`, requireBuiltinTool(LIST_SKILLS_TOOL_NAME)),
   wrapExecutorTool(`meowbert_${ENABLE_SKILL_TOOL_NAME}`, requireBuiltinTool(ENABLE_SKILL_TOOL_NAME))
 ];
 

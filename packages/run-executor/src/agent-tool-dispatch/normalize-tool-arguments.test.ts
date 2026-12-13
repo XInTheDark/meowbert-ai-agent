@@ -37,7 +37,7 @@ describe("normalizeToolArguments", () => {
   });
 
   it("lets an exec call omit timeout_seconds or quote it", () => {
-    const parameters = buildExecTool([], 600).parameters;
+    const parameters = buildExecTool(600).parameters;
     const omitted = JSON.parse(normalizeToolArgumentsText(parameters, JSON.stringify({ code: "return 1" })));
     expect(execArgumentsSchema.parse(omitted)).toMatchObject({ timeout_seconds: null, summary: null });
     const quoted = JSON.parse(normalizeToolArgumentsText(parameters, JSON.stringify({ code: "return 1", timeout_seconds: "100", summary: null })));

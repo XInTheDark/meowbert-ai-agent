@@ -95,7 +95,7 @@ export interface AgentExecutionContext {
   loadedToolGroups: Set<string>;
   // enable_skill entry point: skills, plus the built-in tool groups this run may load.
   enableSkillById: (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
-  // Skills and tool groups offered without being loaded (hidden ones included), for list_skills.
+  // Skills and tool groups enable_skill can load in this run, for the prompt's tools section and search_tools.
   onDemandCapabilities: SkillSummary[];
   allowSubtaskTools: boolean;
   allowStopTask: boolean;

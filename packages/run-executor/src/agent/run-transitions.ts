@@ -1,4 +1,3 @@
-import type { SkillSummary } from "./skill-registry.js";
 import type { AgentExecutionState, AgentRunTimingState, PromptEnvelopeState } from "./execution-types.js";
 import { appendPromptEnvelopeDelta } from "./prompt-envelope.js";
 import { enableRunCapabilities } from "./run-capabilities.js";
@@ -39,7 +38,6 @@ export function createQuickModeSandboxInitializer(input: {
   state: AgentExecutionState;
   fullSystemPrompt: string;
   enableSkillById: (skillId: string) => Promise<{ doc: string | null; toolNames: string[] }>;
-  onDemandCapabilities: SkillSummary[];
   onFullSystemPrompt: (systemPrompt: string) => void;
 }): () => Promise<{ alreadyInitialized: boolean }> {
   const { prepared, promptEnvelope, state } = input;
@@ -60,7 +58,6 @@ export function createQuickModeSandboxInitializer(input: {
         prepared,
         promptEnvelope,
         enableSkillById: input.enableSkillById,
-        onDemandCapabilities: input.onDemandCapabilities,
         conversationItems: state.dispatchState.conversationItems
       });
       input.onFullSystemPrompt(input.fullSystemPrompt);

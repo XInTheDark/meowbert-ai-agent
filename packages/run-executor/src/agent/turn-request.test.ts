@@ -40,6 +40,32 @@ describe("buildPromptCacheKey", () => {
 });
 
 describe("buildAgentTurnRequest", () => {
+  const loadableCapabilities = [{ id: "typst", description: "Create PDF-only reports." }];
+  const prefixText = (request: { promptPrefixItems: unknown[] }) => JSON.stringify(request.promptPrefixItems);
+
+  it("puts the tools section in the prompt prefix once, and keeps it there on a turn limited to note tools", () => {
+    const base = { taskId: "task", promptEnvelope: createPromptEnvelope("Policy"), activeSkillTools: [],
+      runToolOptions: { ...createBaseToolOptions(), subtasks: true }, codeMode: true, loadableCapabilities };
+    const first = buildAgentTurnRequest({ ...base, availability: { contextManagementVersion: "v2" } });
+    sealPromptEnvelope(base.promptEnvelope);
+    const noteTurn = buildAgentTurnRequest({ ...base, availability: { contextManagementVersion: "v2", contextRecoveryPhase: "needs_note" } });
+    const next = buildAgentTurnRequest({ ...base, availability: { contextManagementVersion: "v2" } });
+
+    expect(prefixText(first)).toContain("- spawn_subagent: Start a subagent");
+    expect(prefixText(first)).toContain("- `typst`: Create PDF-only reports.");
+    expect(prefixText(noteTurn)).toBe(prefixText(first));
+    expect(next.promptPrefixHash).toBe(first.promptPrefixHash);
+    expect(base.promptEnvelope.conversationDeltas).toEqual([]);
+  });
+
+  it("lists what can be loaded without code mode, where every tool already has its definition", () => {
+    const request = buildAgentTurnRequest({ taskId: "task", promptEnvelope: createPromptEnvelope("Policy"), activeSkillTools: [],
+      runToolOptions: { ...createBaseToolOptions(), subtasks: true }, availability: {}, codeMode: false, loadableCapabilities });
+
+    expect(prefixText(request)).toContain("- `typst`: Create PDF-only reports.");
+    expect(prefixText(request)).not.toContain("spawn_subagent:");
+  });
+
   it.each([false, true])("removes revoked native tools inherited from a fork (code mode %s)", (codeMode) => {
     const base = { taskId: "lane", promptEnvelope: createPromptEnvelope("Policy"),
       activeSkillTools: [], availability: {}, codeMode };

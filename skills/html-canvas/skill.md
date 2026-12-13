@@ -7,7 +7,7 @@ The HTML source is the editable source of truth. PNG and PDF files are review an
 ## Choose the format
 
 - Prefer Word (`docx-studio` or `openai-doc`) for general documents with no specified format, editable Office output, and existing Word templates. Export the same Word document when a matching PDF is needed.
-- For new PDF-only reports, proposals, guides, and handouts, prefer `typst`. Check `list_skills` and activate it with `enable_skill` (`{"skill": "typst"}`) before authoring. Branding, attractive typography, or a custom cover alone does not call for HTML.
+- For new PDF-only reports, proposals, guides, and handouts, prefer `typst`. Activate it with `enable_skill` (`{"skill": "typst"}`) before authoring. Branding, attractive typography, or a custom cover alone does not call for HTML.
 - Use Canvas when the user asks for a document in Canvas, HTML or interactive output, when reusing existing HTML, or when the composition is awkward to express with a document engine. Reports, proposals, letters, and handouts belong here when Canvas is the requested medium. Keep native Word or PowerPoint when that is the requested editable format.
 
 These are defaults, not conversion requirements. Preserve the user's format choice and useful existing source. The page-oriented rules below apply after choosing Canvas, not to every document request.

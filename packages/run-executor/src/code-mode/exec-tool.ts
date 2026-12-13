@@ -2,7 +2,6 @@ import type { FunctionTool } from "openai/resources/responses/responses";
 import { z } from "zod";
 import { MAX_PARALLEL_TOOL_CALLS } from "./script-runtime.js";
 import { SEARCH_TOOLS_TOOL_NAME } from "./search-tools-tool.js";
-import { groupColdTools, isLoadedOnDemand, type ToolCatalogGroup } from "./tool-catalog.js";
 
 export const EXEC_TOOL_NAME = "exec";
 
@@ -47,30 +46,20 @@ const EXEC_DESCRIPTION = [
   "If a large script fails, it is saved under `$TASK_SCRATCH_DIR/failed-exec/` so you can patch it in place and re-run it with `script_path` instead of rewriting it."
 ].join(" ");
 
-function renderGroupLine(group: ToolCatalogGroup): string {
-  return `- ${group.id}: ${group.tools.map((tool) => tool.name).join(", ")}`;
-}
-
+// The tools themselves are listed in the system prompt (see tool-catalog-prompt.ts), not here:
+// providers that translate the request for another API may cut a long tool description short, and a
+// context window keeps the description it started with.
 const LOOKUP_GUIDANCE = [
-  "The tools you use most are documented in the system prompt.",
-  `Look up any other tool with ${SEARCH_TOOLS_TOOL_NAME} before its first use: pass a group or query with full_docs: true to get arguments in one call, or pass exact names.`,
+  "Your system prompt lists the tools: the ones you use most with their full signatures, the others with one line each.",
+  `Get the arguments of the others from ${SEARCH_TOOLS_TOOL_NAME} before first use: pass a group or query with full_docs: true, or pass exact names.`,
   "Tools that enable_skill loads join `tools` under the names it lists."
 ].join(" ");
 
-// Warm tools' signatures live in the system prompt (see code-mode-prompt.ts), not here.
-function describeTools(nestedTools: FunctionTool[]): string {
-  const listedGroups = groupColdTools(nestedTools.filter((tool) => !isLoadedOnDemand(tool)));
-  return [
-    EXEC_DESCRIPTION,
-    [LOOKUP_GUIDANCE, ...(listedGroups.length > 0 ? ["More tools, by group:", ...listedGroups.map(renderGroupLine)] : [])].join("\n")
-  ].join("\n\n");
-}
-
-export function buildExecTool(nestedTools: FunctionTool[], maxTimeoutSeconds: number): FunctionTool {
+export function buildExecTool(maxTimeoutSeconds: number): FunctionTool {
   return {
     type: "function",
     name: EXEC_TOOL_NAME,
-    description: describeTools(nestedTools),
+    description: `${EXEC_DESCRIPTION}\n\n${LOOKUP_GUIDANCE}`,
     strict: true,
     parameters: {
       type: "object",

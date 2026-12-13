@@ -21,5 +21,5 @@ export async function handleSearchTools(
     inputLabel: names?.length ? "Tools" : query ? "Query" : "Group",
     inputText: names?.length ? names.join(", ") : [group, query].filter(Boolean).join(": ") || null
   });
-  return finishBuiltinToolSuccess(ctx, execution, searchTools(ctx.codeModeTools ?? [], parsed.value));
+  return finishBuiltinToolSuccess(ctx, execution, searchTools(ctx.codeModeTools ?? [], parsed.value, ctx.onDemandSkills ?? []));
 }

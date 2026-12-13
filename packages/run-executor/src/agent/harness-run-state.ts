@@ -25,8 +25,7 @@ const CYCLE_BOOKKEEPING_TOOLS = new Set([
   "send_message",
   "harness_settings",
   "update_progress",
-  "enable_skill",
-  "list_skills"
+  "enable_skill"
 ]);
 
 export function createHarnessRunState(harness: RunHarnessState | null | undefined): HarnessRunState {

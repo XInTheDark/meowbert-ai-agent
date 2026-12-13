@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { FunctionTool, Tool } from "openai/resources/responses/responses";
 import { buildResponseTools } from "../agent-tools/index.js";
-import { buildCodeModeToolsPrompt } from "./code-mode-prompt.js";
+import { buildToolsPromptDeltas, TOOL_CATALOG_PROMPT_REASON, WARM_TOOLS_PROMPT_REASON } from "./tools-prompt.js";
 import { buildCodeModeToolSet } from "./code-mode-tools.js";
 
 const options = { webSearch: true, memorySearch: true, scheduleTask: false, subtasks: true, computerUse: false, enabledSkills: [], enabledSources: [] };
+
+function toolsPrompt(nestedTools: FunctionTool[], reason: string, loadable: Array<{ id: string; description: string }> = []): string {
+  return buildToolsPromptDeltas({ nestedTools, loadable, canEnableSkills: true }).find((delta) => delta.reason === reason)?.content ?? "";
+}
 
 function toolName(tool: Tool): string {
   return "name" in tool && typeof tool.name === "string" ? tool.name : tool.type;
@@ -38,7 +42,7 @@ describe("buildCodeModeToolSet", () => {
     }
   });
 
-  it("lists cold built-ins by group in exec, documents warm tools in the prompt, and leaves skill tools to their prompt update", () => {
+  it("documents warm tools in full and cold built-ins by summary in the prompt, and leaves skill tools to their prompt update", () => {
     const skillTool: FunctionTool = {
       type: "function",
       name: "google_drive__upload_file",
@@ -49,26 +53,37 @@ describe("buildCodeModeToolSet", () => {
     const tools = buildResponseTools({ ...options, scheduleTask: true }, [skillTool], { allowLiveSyncTools: true });
     const { responseTools, nestedTools } = buildCodeModeToolSet(tools, 600);
     const exec = responseTools.find((tool): tool is FunctionTool => tool.type === "function" && tool.name === "exec")!;
+    const catalog = toolsPrompt(nestedTools, TOOL_CATALOG_PROMPT_REASON);
 
     expect(nestedTools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["run_shell", "list_live_sync_files", skillTool.name]));
+    expect(toolsPrompt(nestedTools, WARM_TOOLS_PROMPT_REASON)).toContain("tools.run_shell(args:");
+    expect(catalog).toContain("live_sync:\n- list_live_sync_files: List the task or project-context files");
+    expect(catalog).toContain("subagents:\n- spawn_subagent: ");
+    expect(catalog).not.toContain("run_shell");
+    expect(catalog).not.toContain("google_drive");
+    // exec only says where the tools are listed, so a change in them leaves its definition alone.
+    expect(exec.description).not.toContain("list_live_sync_files");
     expect(exec.description).not.toContain("tools.run_shell(");
-    expect(buildCodeModeToolsPrompt(nestedTools)).toContain("tools.run_shell(args:");
-    expect(exec.description).not.toContain("google_drive");
-    expect(exec.description).toContain("- live_sync: list_live_sync_files, get_live_sync_status, pull_live_sync_file, push_live_sync_file");
-    expect(exec.description).not.toContain("tools.list_live_sync_files(");
-    expect(exec.description).toContain("- subagents: spawn_subagent, send_subagent_message");
-    expect(exec.description).not.toContain("tools.spawn_subagent(");
+  });
+
+  it("lists what enable_skill can load only when the turn offers enable_skill", () => {
+    const loadable = [{ id: "typst", description: "Create PDF-only reports." }];
+    const catalog = (canEnableSkills: boolean) => buildToolsPromptDeltas({ nestedTools: [], loadable, canEnableSkills })
+      .map((delta) => delta.content).join("\n");
+
+    expect(catalog(true)).toContain("- `typst`: Create PDF-only reports.");
+    expect(catalog(false)).toBe("");
   });
 
   it("documents the media viewers in the prompt and leaves out the PDF viewer when the model can't take PDFs", () => {
-    const toolsPrompt = (allowPdfFileTool: boolean) => buildCodeModeToolsPrompt(
-      buildCodeModeToolSet(buildResponseTools(options, [], { allowPdfFileTool }), 600).nestedTools
+    const warmPrompt = (allowPdfFileTool: boolean) => toolsPrompt(
+      buildCodeModeToolSet(buildResponseTools(options, [], { allowPdfFileTool }), 600).nestedTools, WARM_TOOLS_PROMPT_REASON
     );
 
-    expect(toolsPrompt(true)).toContain("tools.view_image(args:");
-    expect(toolsPrompt(true)).toContain("tools.view_pdf_file(args:");
-    expect(toolsPrompt(false)).toContain("tools.view_image(args:");
-    expect(toolsPrompt(false)).not.toContain("view_pdf_file");
+    expect(warmPrompt(true)).toContain("tools.view_image(args:");
+    expect(warmPrompt(true)).toContain("tools.view_pdf_file(args:");
+    expect(warmPrompt(false)).toContain("tools.view_image(args:");
+    expect(warmPrompt(false)).not.toContain("view_pdf_file");
   });
 
   it("always offers search_tools alongside exec", () => {
@@ -98,6 +113,6 @@ describe("buildCodeModeToolSet", () => {
     expect(nestedNames).toContain("list_lanes");
     expect(directNames).not.toContain("list_lanes");
     expect(directNames).toEqual(expect.arrayContaining(["split", "diverge", "check", "steer", "stop", "resume", "share", "submit"]));
-    expect(buildCodeModeToolsPrompt(nestedTools)).toContain("tools.list_lanes(");
+    expect(toolsPrompt(nestedTools, WARM_TOOLS_PROMPT_REASON)).toContain("tools.list_lanes(");
   });
 });

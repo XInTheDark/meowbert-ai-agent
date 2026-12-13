@@ -1,5 +1,16 @@
 # Changelog
 
+## Dec 13, 2026
+
+### AI and agents
+
+- **Agents find their tools sooner** — Every agent now starts with one list of what it can use: its everyday tools in full, a line about each of the others, and the skills it can load. Before, less-used tools appeared by name only and most skills had to be looked up first. Loading a skill now tells the agent what each new tool does, and small skills come with their arguments, so there is no extra lookup before the first call.
+- **One tool lookup** — `search_tools` also finds skills and tool groups that are not loaded yet and says how to load them. The separate `list_skills` tool is removed.
+
+### Desktop
+
+- **Bridge tool list** — The external harness bridge no longer offers `meowbert_list_skills`; use `meowbert_search_tools` instead.
+
 ## Dec 11, 2026
 
 ### Memory

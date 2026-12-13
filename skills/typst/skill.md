@@ -14,7 +14,7 @@ Use Typst for new PDF-only reports, proposals, guides, handouts, and technical d
 - Use `html-canvas` for browser-based or interactive output, existing HTML, or visual compositions that are awkward to express with document layout. Keep existing LaTeX sources or required LaTeX templates in that format.
 - For operations on an existing PDF, edit the PDF directly (for example with `pypdf` or `pymupdf`) instead of recreating its pages in Typst.
 
-Use `list_skills` to find available skills and `enable_skill` with their ID when switching workflows. Respect the user's requested format, supplied template, and existing source.
+Your system prompt lists the skills you can load; call `enable_skill` with a skill's ID when switching workflows. Respect the user's requested format, supplied template, and existing source.
 
 ## Author and compile
 

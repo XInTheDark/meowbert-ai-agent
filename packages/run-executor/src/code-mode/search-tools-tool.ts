@@ -15,18 +15,18 @@ export type SearchToolsArguments = z.infer<typeof searchToolsArgumentsSchema>;
 export const SEARCH_TOOLS_TOOL: FunctionTool = {
   type: "function",
   name: SEARCH_TOOLS_TOOL_NAME,
-  description: "Look up tools you can call from exec. With everything null, lists groups and their tool names. Pass group or query (with full_docs: true to get full argument signatures in one call), or pass exact names.",
+  description: "Look up the tools you can call from exec, and the skills and tool groups you can load. With everything null, lists every group with its tool names and everything that is not loaded yet. Pass group or query (with full_docs: true to get full argument signatures in one call), or pass exact names.",
   strict: true,
   parameters: {
     type: "object",
     properties: {
       group: {
         type: ["string", "null"],
-        description: "A group from exec's tool list, e.g. \"live_sync\" or a skill such as \"google_workspace\"."
+        description: "A group from the tool list in your system prompt, e.g. \"live_sync\", or a skill ID such as \"google-workspace\"."
       },
       query: {
         type: ["string", "null"],
-        description: "Keywords for what you need, e.g. \"upload file\"."
+        description: "Keywords for what you need, e.g. \"upload file\". Also matches skills that are not loaded."
       },
       names: {
         type: ["array", "null"],

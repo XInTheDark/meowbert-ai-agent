@@ -1,7 +1,5 @@
 import type { ResponseFunctionToolCall } from "openai/resources/responses/responses";
-import { isSkillEnabledByConfig } from "@meowbert/shared";
 import { callMcpTool, parseSkillToolName, providerSafeSkillToolId, type McpConnection } from "../../agent/mcp-client.js";
-import { getAvailableSkills } from "../../agent/skill-registry.js";
 import {
   ENABLE_SKILL_TOOL_NAME,
   enableSkillArgumentsSchema
@@ -15,7 +13,7 @@ import {
 import { toolErrorResult, type ToolCallResult } from "../tool-call-result.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../types.js";
 import { rethrowIfTaskCancelled, summarizeToolEventValue } from "../utils.js";
-import { buildSkillEnabledPromptDelta } from "../../agent/skill-prompt.js";
+import { buildSkillEnabledPromptDelta, findEnabledTools } from "../../agent/skill-prompt.js";
 import { normalizeSkillToolArguments } from "../../agent/skill-tool-paths.js";
 
 function getActiveMcpConnection(
@@ -34,34 +32,6 @@ function getActiveMcpConnection(
   }
 
   return null;
-}
-
-export async function handleListSkills(
-  outputItem: ResponseFunctionToolCall,
-  ctx: ToolDispatchContext,
-  state: ToolDispatchState
-): Promise<ToolCallResult> {
-  const execution = await startBuiltinToolExecution(ctx, state, outputItem, {
-    inputLabel: "Action",
-    inputText: "List available skills"
-  });
-  const catalog = ctx.skillsRootDir
-    ? getAvailableSkills(ctx.skillsRootDir, ctx.isSkillAdmin, {
-        isSkillEnabled: (manifest) => isSkillEnabledByConfig(ctx.settings, manifest.id) && (!ctx.settings.hostMode || manifest.host === "supported")
-      })
-    : [];
-  const onDemand = (ctx.onDemandSkills ?? []).filter((skill) => !catalog.some((entry) => entry.id === skill.id));
-  const skills = [...catalog, ...onDemand];
-  const output = {
-    skills,
-    enabled: Array.from(ctx.activeMcpConnections.keys())
-  };
-  return finishBuiltinToolSuccess(ctx, execution, output, {
-    eventPayload: {
-      skillCount: skills.length,
-      enabledSkillCount: output.enabled.length
-    }
-  });
 }
 
 export async function handleEnableSkill(
@@ -96,7 +66,8 @@ export async function handleEnableSkill(
         content: buildSkillEnabledPromptDelta({
           skillId: parsed.value.skill,
           doc: result.doc,
-          toolNames: result.toolNames
+          tools: findEnabledTools(result.toolNames, ctx.activeSkillTools),
+          insideExec: ctx.codeModeTools !== undefined
         })
       });
     }

@@ -654,7 +654,6 @@ async function autoEnableRunCapabilities(input: {
       prepared,
       promptEnvelope: capabilityEnvelope,
       enableSkillById: access.enableSkillById,
-      onDemandCapabilities: access.onDemandCapabilities,
       conversationItems: input.conversationItems
     }),
     successPayload: {
@@ -731,7 +730,6 @@ export async function initializeAgentExecution(
     state,
     fullSystemPrompt: prompts.fullSystemPrompt,
     enableSkillById: access.enableSkillById,
-    onDemandCapabilities: access.onDemandCapabilities,
     onFullSystemPrompt: (systemPrompt) => {
       if (executionContext) {
         executionContext.systemPrompt = systemPrompt;

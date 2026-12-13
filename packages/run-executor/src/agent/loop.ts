@@ -1,7 +1,7 @@
 import { BRIDGE_MAX_RUN_SHELL_TIMEOUT_SECONDS, normalizeWorkspaceFileHost, parseRetryDeadlineMs, workspaceFileFeatures } from "@meowbert/shared";
 import { BridgeSessionError } from "../bridge/bridge-session.js";
 import { runBridgeWebSearch } from "../bridge/bridge-web-search.js";
-import { getVisiblePlatformAgentPresets, resolveCodeModeForModel } from "@meowbert/shared";
+import { getVisiblePlatformAgentPresets } from "@meowbert/shared";
 import { getSandboxNetworkEnabled, WORKSPACE_DEFAULT_TOOLSET_CANVAS_SKILL_ID as CANVAS_SKILL_ID } from "@meowbert/shared";
 import { resolvePersistentRuntimeEnabled } from "./runtime.js";
 import { calculateContextUsagePercent } from "@meowbert/shared/context-usage";
@@ -35,6 +35,7 @@ import {
   shouldCompactExpiredCache
 } from "./expired-cache-compaction.js";
 import { buildAgentTurnRequest, type AgentTurnRequest } from "./turn-request.js";
+import { isBridgeRun, isCodeModeRun } from "./run-code-mode.js";
 import { appendRuntimeNotice, persistRuntimeNotices } from "./runtime-notices.js";
 import { prepareWindowTurnRequest } from "./window-request.js";
 import type { FunctionTool } from "openai/resources/responses/responses";
@@ -336,17 +337,11 @@ interface ModelTurnResult {
 }
 
 function isBridgeMode(execution: AgentExecutionContext): boolean {
-  return execution.prepared.settings.bridgeMode === true || execution.prepared.runtimeModelType === "agy_acp";
+  return isBridgeRun(execution.prepared);
 }
 
-// Code mode is a workspace experiment that each model can opt out of; the Master never uses it.
-// Bridge runs always use it: the Desktop MCP tool list is fixed to the code-mode layout, and the
-// task's model, whose opt-out this is, never sees the tools there.
 function isCodeModeEnabled(execution: AgentExecutionContext): boolean {
-  if (isBridgeMode(execution)) return true;
-  return execution.prepared.snapshot.code_mode_enabled === true
-    && execution.prepared.isProjectMaster !== true
-    && resolveCodeModeForModel(execution.prepared.runtimeModel, execution.prepared.snapshot.platform_model_metadata);
+  return isCodeModeRun(execution.prepared);
 }
 
 // Development check that forks read the parent's cache: a same-model lane's first prefix hash must
@@ -513,7 +508,8 @@ async function requestModelTurn(input: {
       swarmTools: execution.swarm ? (execution.swarm.lane?.kind === "check" ? "check" : "all") : undefined,
       swarmRouter: execution.swarm?.router ?? null
     },
-    codeMode: isCodeModeEnabled(execution)
+    codeMode: isCodeModeEnabled(execution),
+    loadableCapabilities: execution.onDemandCapabilities
   }), resolveModelToolChoice(execution, availability, step));
   sealPromptEnvelope(execution.promptEnvelope);
   if (execution.prepared.snapshot.task.scratch_was_evicted) {

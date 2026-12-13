@@ -2,7 +2,7 @@ import type { AgentExecutionContext } from "./execution-types.js";
 import { resetV2ContextWindow } from "./context-window.js";
 import { isExhaustedModelRequest } from "./model-request-exhaustion.js";
 import { appendRuntimeNotice, persistRuntimeNotices } from "./runtime-notices.js";
-import { CODE_MODE_TOOLS_PROMPT_REASON } from "../code-mode/code-mode-prompt.js";
+import { TOOLS_PROMPT_REASONS } from "../code-mode/tools-prompt.js";
 
 export async function activateFallbackModel(execution: AgentExecutionContext, error: unknown): Promise<boolean> {
   if (execution.state.contextManagement.version !== "v2" || !isExhaustedModelRequest(error)) return false;
@@ -24,7 +24,7 @@ export async function activateFallbackModel(execution: AgentExecutionContext, er
   execution.laneSeed = null;
   await resetV2ContextWindow(execution, "model_fallback");
   // Code mode is resolved again for the target when the new turn's tools are built.
-  execution.promptEnvelope.deltas = execution.promptEnvelope.deltas.filter((delta) => delta.reason !== CODE_MODE_TOOLS_PROMPT_REASON);
+  execution.promptEnvelope.deltas = execution.promptEnvelope.deltas.filter((delta) => !TOOLS_PROMPT_REASONS.includes(delta.reason));
   appendRuntimeNotice(execution, {
     role: "system",
     content: `The previous model (${previousModel}) failed after its recovery attempts. You are the fallback model (${route.model}). Continue or complete the task using the retained context, notes, and history.`

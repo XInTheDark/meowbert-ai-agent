@@ -85,7 +85,8 @@ export function renderToolDocumentation(tool: FunctionTool): string {
 
 const SUMMARY_MAX_CHARS = 140;
 
-// The first sentence of a tool's description, for listings that skip the arguments.
+// The first sentence of a tool's description, for listings that skip the arguments: the system prompt's
+// catalog, enable_skill updates and search_tools. A description therefore opens with what the tool does.
 export function summarizeTool(tool: FunctionTool): string {
   const description = collapseWhitespace(tool.description ?? "");
   const firstSentence = description.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? description;

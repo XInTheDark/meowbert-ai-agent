@@ -1,22 +1,27 @@
 import type { FunctionTool } from "openai/resources/responses/responses";
 import type { SearchToolsArguments } from "./search-tools-tool.js";
-import { groupColdTools, normalizeGroupId, OTHER_GROUP, toolGroupId } from "./tool-catalog.js";
+import { groupColdTools, normalizeGroupId, toolGroupId } from "./tool-catalog.js";
+import type { LoadableCapability } from "./tools-prompt.js";
 import { renderToolDocumentation, summarizeTool } from "./tool-signatures.js";
 
 // A search across every tool stops here; a search within one group returns every match.
 const MAX_RESULTS_ACROSS_GROUPS = 20;
 const MAX_GROUP_PREVIEW_TOOLS = 10;
 const MAX_NAME_SUGGESTIONS = 5;
+const MAX_NOT_LOADED_MATCHES = 5;
 
 type ToolEntry = { name: string; summary: string } | { name: string; documentation: string };
 type GroupEntry = { group: string; tools: number; tool_names: string[] };
+// A skill or tool group whose tools exec cannot call until enable_skill loads it.
+type NotLoadedEntry = { id: string; description: string };
 
 export type ToolSearchResult =
-  | { groups: GroupEntry[]; note: string }
-  | { tools: ToolEntry[]; not_found?: string[]; suggestions?: string[]; groups?: string[]; note?: string }
+  | { groups: GroupEntry[]; not_loaded?: NotLoadedEntry[]; note?: string }
+  | { tools: ToolEntry[]; not_found?: string[]; suggestions?: string[]; groups?: string[]; not_loaded?: NotLoadedEntry[]; note?: string }
   | { error: string; groups: string[] };
 
-const SKILLS_NOTE = "Skills that are not loaded yet are not listed; find them with list_skills and load one with enable_skill.";
+const NOT_LOADED_NOTE = "Entries under not_loaded are skills and tool groups whose tools you cannot call yet. Load one with enable_skill and its tools are described to you.";
+const NOT_FOUND_NOTE = "A tool of a skill that is not loaded is not listed. Search by query to find the skill, then load it with enable_skill.";
 
 function words(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 1);
@@ -56,9 +61,7 @@ function parameterNames(tool: FunctionTool): string[] {
 // Name matches count most, then group, then parameter names and description.
 function scoreTool(tool: FunctionTool, queryWords: string[]): number {
   const nameWords = words(tool.name);
-  // Tools outside any group share the catch-all "other", which says nothing about them.
-  const group = toolGroupId(tool);
-  const groupWords = group === OTHER_GROUP ? [] : words(group);
+  const groupWords = words(toolGroupId(tool) ?? "");
   const parameterWords = parameterNames(tool).flatMap(words);
   const descriptionWords = words(tool.description ?? "");
   return queryWords.reduce((score, word) => score
@@ -117,24 +120,54 @@ function findByName(tools: FunctionTool[], names: string[], fullDocs: boolean): 
   const suggestions = notFound.length > 0 ? suggestToolsForMissingNames(tools, notFound) : [];
   return {
     tools: describe(normalized.flatMap((name) => byName.get(name) ?? []), fullDocs),
-    ...(notFound.length > 0 ? { not_found: notFound, note: SKILLS_NOTE } : {}),
+    ...(notFound.length > 0 ? { not_found: notFound, note: NOT_FOUND_NOTE } : {}),
     ...(suggestions.length > 0 ? { suggestions } : {})
   };
 }
 
-// `tools` is everything exec can call this turn. Names and queries reach all of them; groups cover
-// the cold tools exec lists only by name.
-export function searchTools(tools: FunctionTool[], args: SearchToolsArguments): ToolSearchResult {
+function notLoadedEntry(capability: LoadableCapability): NotLoadedEntry {
+  return { id: capability.id, description: capability.description };
+}
+
+function withNotLoaded(entries: LoadableCapability[]): { not_loaded?: NotLoadedEntry[]; note?: string } {
+  return entries.length > 0 ? { not_loaded: entries.map(notLoadedEntry), note: NOT_LOADED_NOTE } : {};
+}
+
+// ID and name matches count most, as a tool's name does.
+function rankNotLoaded(capabilities: LoadableCapability[], query: string): LoadableCapability[] {
+  const queryWords = words(query);
+  return capabilities
+    .map((capability) => ({
+      capability,
+      score: queryWords.reduce((score, word) => score
+        + scoreField([...words(capability.id), ...words(capability.name ?? "")], word, 4, 2)
+        + scoreField(words(capability.description), word, 1.5, 0.5), 0)
+    }))
+    .filter((entry) => entry.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, MAX_NOT_LOADED_MATCHES)
+    .map((entry) => entry.capability);
+}
+
+// `tools` is everything exec can call this turn, and `loadable` everything enable_skill can load.
+// Names and queries reach every tool; groups cover the cold ones, which the prompt lists by summary.
+// A skill that is not loaded has no tools to show, so it is reported under not_loaded instead.
+export function searchTools(tools: FunctionTool[], args: SearchToolsArguments, loadable: LoadableCapability[] = []): ToolSearchResult {
   if (args.names && args.names.length > 0) {
     return findByName(tools, args.names, args.full_docs ?? true);
   }
 
   const fullDocs = args.full_docs ?? false;
   const groups = groupColdTools(tools);
+  const loadedGroupIds = new Set(groups.map((entry) => normalizeGroupId(entry.id)));
+  const notLoaded = loadable.filter((capability) => !loadedGroupIds.has(normalizeGroupId(capability.id)));
   const groupId = args.group?.trim() ? normalizeGroupId(args.group) : null;
-  const group = groupId ? groups.find((entry) => entry.id === groupId) : undefined;
+  const group = groupId ? groups.find((entry) => normalizeGroupId(entry.id) === groupId) : undefined;
   if (groupId && !group) {
-    return { error: `Unknown group: ${args.group}`, groups: groups.map((entry) => entry.id) };
+    const match = notLoaded.filter((capability) => normalizeGroupId(capability.id) === groupId);
+    return match.length > 0
+      ? { tools: [], ...withNotLoaded(match) }
+      : { error: `Unknown group: ${args.group}`, groups: groups.map((entry) => entry.id) };
   }
 
   const query = args.query?.trim();
@@ -142,7 +175,8 @@ export function searchTools(tools: FunctionTool[], args: SearchToolsArguments): 
     const matches = group ? rankByQuery(group.tools, query) : rankByQuery(tools, query).slice(0, MAX_RESULTS_ACROSS_GROUPS);
     return {
       tools: describe(matches, fullDocs),
-      ...(matches.length === 0 ? { note: SKILLS_NOTE, ...(!group ? { groups: groups.map((entry) => entry.id) } : {}) } : {})
+      ...(matches.length === 0 && !group ? { groups: groups.map((entry) => entry.id) } : {}),
+      ...(group ? {} : withNotLoaded(rankNotLoaded(notLoaded, query)))
     };
   }
   if (group) {
@@ -154,6 +188,6 @@ export function searchTools(tools: FunctionTool[], args: SearchToolsArguments): 
       tools: entry.tools.length,
       tool_names: entry.tools.slice(0, MAX_GROUP_PREVIEW_TOOLS).map((tool) => tool.name)
     })),
-    note: SKILLS_NOTE
+    ...withNotLoaded(notLoaded)
   };
 }

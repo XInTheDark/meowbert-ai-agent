@@ -68,6 +68,12 @@
 - Every Agent Swarm task parameter the composer can set (router, budgets switch, token/time budget, every `advanced` lane limit, and any you add) must also be configurable on an `agent_swarm` agent preset, so a swarm in the models list can carry its own defaults.
 - When adding or changing one, update together: the types, defaults, ranges and normalizer in `packages/shared/src/agent-swarm-config.ts`, `PlatformAgentPreset` and its normalizer in `packages/shared/src/agent-presets.ts`, the admin preset schema in `apps/api/src/routes/admin-core-routes.ts`, the admin JSON draft parser in `apps/web/src/pages/admin/settings/adminSettingsDrafts.ts`, the admin preset editor (`swarmPresetDraft.ts` and `AgentSwarmPresetEditor.tsx` there), the shared advanced fields in `apps/web/src/task/agentSwarmAdvancedFields.ts`, `resolveAgentSwarmSettings` in `apps/api/src/services/agent-swarm/settings.ts`, and the composer prefill in `apps/web/src/task/agentSwarmPresetWorkflow.ts`.
 
+### Tool catalog contract
+
+- `packages/run-executor/src/agent-tools/tool-placement.ts` is the one place a built-in tool is placed: called directly, documented in full in the system prompt, or listed there with one line under a group. Add every new built-in tool to it; `tool-placement.test.ts` fails otherwise.
+- Start a tool's description with one sentence that says what the tool does. The system prompt, `enable_skill` updates and `search_tools` list only that sentence.
+- The tools section of the prompt is part of the cached prefix. It lists only tools a run always has; tools that `enable_skill` loads are described in its prompt update.
+
 ### Filesystem cost contract
 
 - Workspace and project storage can be a network mount (rclone over Google Drive, NFS), where every `stat`, `readdir` or `chmod` is a remote call and walking a tree takes minutes.

@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ResponseInputItem } from "openai/resources/responses/responses";
 import { TASK_SCHEDULING_TOOL_GROUP_ID, withToolGroups } from "../agent-tools/index.js";
 import { createPromptEnvelope, promptEnvelopeToPrefixItems } from "./prompt-envelope.js";
@@ -24,7 +27,6 @@ async function enableSelected(run: PreparedAgentRunContext, enableSkillById: (sk
     prepared: run,
     promptEnvelope: createPromptEnvelope("base"),
     enableSkillById,
-    onDemandCapabilities: [],
     conversationItems: [{ role: "user", content: "hi" }]
   });
 }
@@ -38,17 +40,55 @@ async function setUpRun(history: ResponseInputItem[]) {
     prepared: run,
     promptEnvelope,
     enableSkillById: withToolGroups(enableSkill, [TASK_SCHEDULING_TOOL_GROUP_ID], loadedToolGroups),
-    onDemandCapabilities: resolveOnDemandCapabilities(run, [TASK_SCHEDULING_TOOL_GROUP_ID]),
     conversationItems: history
   });
   return { enableSkill, loadedToolGroups, prefix: promptEnvelopeToPrefixItems(promptEnvelope) };
 }
 
+const temporaryRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of temporaryRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+function writeSkills(skills: Array<{ id: string; hidden?: boolean }>): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "meowbert-skills-"));
+  temporaryRoots.push(root);
+  for (const skill of skills) {
+    fs.mkdirSync(path.join(root, skill.id));
+    fs.writeFileSync(path.join(root, skill.id, "skill.json"), JSON.stringify({
+      ...skill, name: skill.id, description: `About ${skill.id}`, mcp: { transport: "stdio", command: "node" }
+    }));
+  }
+  return root;
+}
+
+describe("resolveOnDemandCapabilities", () => {
+  it("offers catalog skills the composer left out, then skills hidden from the catalog, then tool groups", () => {
+    const run = prepared({
+      skillsRootDir: writeSkills([{ id: "typst" }, { id: "docx-studio" }, { id: "google-workspace", hidden: true }, { id: "humanize", hidden: true }]),
+      onDemandSkills: ["google-workspace", "typst"],
+      runToolOptions: { enabledSkills: ["docx-studio"], enabledSources: [] },
+      resolvedRunActorIsSuperAdmin: false,
+      settings: {}
+    });
+
+    expect(resolveOnDemandCapabilities(run, [TASK_SCHEDULING_TOOL_GROUP_ID]).map((capability) => capability.id))
+      .toEqual(["typst", "google-workspace", TASK_SCHEDULING_TOOL_GROUP_ID]);
+  });
+
+  it("offers nothing to the Project Master, which cannot load skills", () => {
+    const run = prepared({ skillsRootDir: writeSkills([{ id: "typst" }]), isProjectMaster: true, settings: {} });
+
+    expect(resolveOnDemandCapabilities(run, [TASK_SCHEDULING_TOOL_GROUP_ID])).toEqual([]);
+  });
+});
+
 describe("enableRunCapabilities", () => {
   it("restores skills and tool groups enabled in earlier runs without changing the prompt prefix", async () => {
     const enabledNote = (skillId: string): ResponseInputItem => ({
       role: "system",
-      content: buildSkillEnabledPromptDelta({ skillId, doc: null, toolNames: [] })
+      content: buildSkillEnabledPromptDelta({ skillId, doc: null, tools: [], insideExec: false })
     });
     const fresh = await setUpRun([{ role: "user", content: "hi" }]);
     const resumed = await setUpRun([

@@ -6,7 +6,7 @@ Create, edit, and visually review `.docx` files using the bundled `python-docx` 
 
 - Prefer Word for general documents when no output format is specified, when the user needs an editable Office file, or when working with an existing Word document or template.
 - When both Word and PDF copies are needed, export the same DOCX to PDF so their content and layout agree.
-- For a new PDF-only report, proposal, guide, or handout, prefer the `typst` skill. Check `list_skills` and activate it with `enable_skill` (`{"skill": "typst"}`) before authoring.
+- For a new PDF-only report, proposal, guide, or handout, prefer the `typst` skill. Activate it with `enable_skill` (`{"skill": "typst"}`) before authoring.
 - Use `html-canvas` for browser-based output, existing HTML, or layouts that are awkward to express with Word or Typst. Attractive typography, branding, and custom covers are also possible in document formats.
 
 Follow the user's requested format and supplied template. These defaults help choose a workflow; they do not require rebuilding useful existing source.

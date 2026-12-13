@@ -29,6 +29,11 @@ export function isToolGroupTool(toolName: string): boolean {
   return TOOL_GROUP_BY_TOOL_NAME.has(toolName);
 }
 
+// The group a tool loads with, which is also the group search_tools lists it under.
+export function toolGroupIdOf(toolName: string): string | null {
+  return TOOL_GROUP_BY_TOOL_NAME.get(toolName) ?? null;
+}
+
 export function getToolGroupSummary(groupId: string): { name: string; description: string } | null {
   const group = TOOL_GROUPS[groupId];
   return group ? { name: group.name, description: group.description } : null;

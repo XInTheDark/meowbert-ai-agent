@@ -10,7 +10,6 @@ import {
   executeShellCommand,
 } from "@meowbert/run-executor/runtime/shell";
 import { markTaskArtifacts, unmarkTaskArtifacts } from "../agent/artifacts.js";
-import { getAvailableSkills } from "@meowbert/run-executor/agent/skill-registry";
 import { searchMemoryIndex } from "../memory/index.js";
 import { emitTaskEvent } from "../runtime/events.js";
 import { requestDesktopComputerAction } from "../computer/computer-use.js";
@@ -108,10 +107,6 @@ vi.mock("@meowbert/run-executor/runtime/shell", () => ({
       stateReset: false
     })),
 
-}));
-
-vi.mock("@meowbert/run-executor/agent/skill-registry", () => ({
-  getAvailableSkills: vi.fn(() => [])
 }));
 
 vi.mock("@meowbert/run-executor/agent/mcp-client", () => ({
@@ -1773,11 +1768,11 @@ describe("dispatchResponseOutput", () => {
     };
     const outputItems: ResponseOutputItem[] = [
       {
-        id: "fc_list_skills_error",
+        id: "fc_search_tools_error",
         type: "function_call",
-        name: "list_skills",
-        call_id: "call_list_skills_error",
-        arguments: JSON.stringify({}),
+        name: "search_tools",
+        call_id: "call_search_tools_error",
+        arguments: JSON.stringify({ group: null, query: null, names: null, full_docs: null }),
         status: "completed"
       }
     ];
@@ -1786,10 +1781,10 @@ describe("dispatchResponseOutput", () => {
 
     expect(result.sawFunctionToolCall).toBe(true);
     const outputItem = state.runPersistedItems.find(
-      (item) => item.type === "function_call_output" && item.call_id === "call_list_skills_error"
+      (item) => item.type === "function_call_output" && item.call_id === "call_search_tools_error"
     ) as { output: string } | undefined;
     expect(outputItem).toBeDefined();
-    expect(outputItem?.output).toContain("Tool list_skills failed: event boom");
+    expect(outputItem?.output).toContain("Tool search_tools failed: event boom");
   });
 
   it.each(["final_response", "wait", "stop_task"])("rejects an ineligible %s even though its schema stays available", async (name) => {
@@ -1968,41 +1963,6 @@ describe("dispatchResponseOutput", () => {
     });
   });
 
-  it("lists only actor-visible skills for non-admin runs", async () => {
-    const getAvailableSkillsMock = vi.mocked(getAvailableSkills);
-    getAvailableSkillsMock.mockClear();
-    getAvailableSkillsMock.mockReturnValueOnce([
-      { id: "docx-studio", name: "DOCX Studio", description: "Docx tools" }
-    ]);
-
-    const ctx = createBaseContext();
-    ctx.skillsRootDir = "/tmp/skills";
-    ctx.isSkillAdmin = false;
-    const state: ToolDispatchState = {
-      conversationItems: [],
-      runPersistedItems: [],
-      commandStep: 0
-    };
-
-    const outputItems: ResponseOutputItem[] = [
-      {
-        id: "fc_list_skills",
-        type: "function_call",
-        name: "list_skills",
-        call_id: "call_list_skills",
-        arguments: "{}",
-        status: "completed"
-      }
-    ];
-
-    await dispatchResponseOutput(outputItems, ctx, state);
-    expect(getAvailableSkillsMock).toHaveBeenCalledWith(
-      "/tmp/skills",
-      false,
-      expect.objectContaining({ isSkillEnabled: expect.any(Function) })
-    );
-  });
-
   it("injects instruction-first skill guidance into the prompt when a skill adds no tools", async () => {
     const appendPromptDelta = vi.fn();
     const ctx = createBaseContext();
@@ -2040,69 +2000,6 @@ describe("dispatchResponseOutput", () => {
       (item) => item.type === "function_call_output" && item.call_id === "call_enable_skill"
     );
     expect(outputItem?.type).toBe("function_call_output");
-  });
-
-  it("lists on-demand skills that the catalog hides", async () => {
-    vi.mocked(getAvailableSkills).mockReturnValueOnce([
-      { id: "typst", name: "Typst", description: "PDF reports" }
-    ]);
-    const ctx = createBaseContext();
-    ctx.skillsRootDir = "/tmp/skills";
-    ctx.onDemandSkills = [
-      { id: "google-workspace", name: "Google Workspace", description: "Edit attached Google files" },
-      { id: "typst", name: "Typst", description: "PDF reports" }
-    ];
-    const state: ToolDispatchState = { conversationItems: [], runPersistedItems: [], commandStep: 0 };
-
-    await dispatchResponseOutput([{
-      id: "fc_list_skills_on_demand",
-      type: "function_call",
-      name: "list_skills",
-      call_id: "call_list_skills_on_demand",
-      arguments: "{}",
-      status: "completed"
-    }], ctx, state);
-
-    const outputItem = state.conversationItems.find(
-      (item) => item.type === "function_call_output" && item.call_id === "call_list_skills_on_demand"
-    );
-    const output = JSON.parse(outputItem?.type === "function_call_output" ? String(outputItem.output) : "{}");
-    expect(output.skills.map((skill: { id: string }) => skill.id)).toEqual(["typst", "google-workspace"]);
-  });
-
-  it("lists admin-gated skills for admin runs", async () => {
-    const getAvailableSkillsMock = vi.mocked(getAvailableSkills);
-    getAvailableSkillsMock.mockClear();
-    getAvailableSkillsMock.mockReturnValueOnce([
-      { id: "browser-use", name: "Browser Use", description: "Playwright MCP browser automation" }
-    ]);
-
-    const ctx = createBaseContext();
-    ctx.skillsRootDir = "/tmp/skills";
-    ctx.isSkillAdmin = true;
-    const state: ToolDispatchState = {
-      conversationItems: [],
-      runPersistedItems: [],
-      commandStep: 0
-    };
-
-    const outputItems: ResponseOutputItem[] = [
-      {
-        id: "fc_list_skills_admin",
-        type: "function_call",
-        name: "list_skills",
-        call_id: "call_list_skills_admin",
-        arguments: "{}",
-        status: "completed"
-      }
-    ];
-
-    await dispatchResponseOutput(outputItems, ctx, state);
-    expect(getAvailableSkillsMock).toHaveBeenCalledWith(
-      "/tmp/skills",
-      true,
-      expect.objectContaining({ isSkillEnabled: expect.any(Function) })
-    );
   });
 
   it("forwards full query_tasks filters and returns pagination", async () => {

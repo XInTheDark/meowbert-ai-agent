@@ -5,7 +5,7 @@ Create and edit Word documents with templates, embedded figures, PDF previews, a
 ## Choose the format
 
 - Prefer Word for general documents with no specified format, editable Office deliverables, and existing Word documents or templates. Export the same DOCX when a matching PDF copy is also needed.
-- For a new PDF-only report, proposal, guide, or handout, prefer `typst`. Check `list_skills` and activate it with `enable_skill` (`{"skill": "typst"}`) before authoring.
+- For a new PDF-only report, proposal, guide, or handout, prefer `typst`. Activate it with `enable_skill` (`{"skill": "typst"}`) before authoring.
 - Use `html-canvas` for browser-based output, existing HTML, or layouts awkward to express with Word or Typst. A request for polished design alone does not require HTML.
 
 Respect the requested format and existing source. The tools below are conveniences; their presets do not limit what a Word document can express. For custom layouts outside the creation tool's schema, use native DOCX authoring (the `openai-doc` workflow when available).
