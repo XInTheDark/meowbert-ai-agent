@@ -9,6 +9,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 import { badgeClass } from "../../lib/utils";
+import { ActivitySpinner } from "../ActivityIndicators";
 
 interface TaskStatusDisplay {
   icon: LucideIcon;
@@ -63,11 +64,9 @@ export function TaskStatusBadge(props: TaskStatusBadgeProps) {
 
   return (
     <span className={className} title={props.title ?? display.label}>
-      <StatusIcon
-        size={props.iconSize ?? 13}
-        aria-hidden="true"
-        className={display.spin ? "task-status-icon task-status-icon-spinning" : "task-status-icon"}
-      />
+      {display.spin
+        ? <ActivitySpinner size={props.iconSize ?? 13} className="task-status-icon" />
+        : <StatusIcon size={props.iconSize ?? 13} aria-hidden="true" className="task-status-icon" />}
       <span className="task-status-text">{display.label}</span>
     </span>
   );

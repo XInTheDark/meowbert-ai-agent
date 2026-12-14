@@ -1,0 +1,36 @@
+/* Running indicators step from the shared activity clock (useActivityClock), which writes
+   data-activity-phase (0-7, eight steps a second) on the root element. They use no infinite
+   animations, which would redraw the page on every display refresh for as long as a task runs. */
+
+.activity-spinner {
+  flex: 0 0 auto;
+  transform-origin: center;
+}
+
+.activity-dots > span {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-activity-phase="1"] .activity-spinner { transform: rotate(45deg); }
+  :root[data-activity-phase="2"] .activity-spinner { transform: rotate(90deg); }
+  :root[data-activity-phase="3"] .activity-spinner { transform: rotate(135deg); }
+  :root[data-activity-phase="4"] .activity-spinner { transform: rotate(180deg); }
+  :root[data-activity-phase="5"] .activity-spinner { transform: rotate(225deg); }
+  :root[data-activity-phase="6"] .activity-spinner { transform: rotate(270deg); }
+  :root[data-activity-phase="7"] .activity-spinner { transform: rotate(315deg); }
+
+  /* One dot lights at a time for two steps, then all rest for two. */
+  .activity-dots > span {
+    opacity: 0.3;
+  }
+
+  :root[data-activity-phase="0"] .activity-dots > :nth-child(1),
+  :root[data-activity-phase="1"] .activity-dots > :nth-child(1),
+  :root[data-activity-phase="2"] .activity-dots > :nth-child(2),
+  :root[data-activity-phase="3"] .activity-dots > :nth-child(2),
+  :root[data-activity-phase="4"] .activity-dots > :nth-child(3),
+  :root[data-activity-phase="5"] .activity-dots > :nth-child(3) {
+    opacity: 0.95;
+  }
+}

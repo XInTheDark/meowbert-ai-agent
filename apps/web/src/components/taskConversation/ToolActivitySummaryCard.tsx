@@ -1,5 +1,6 @@
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { TaskProgress } from "@meowbert/shared/task-progress";
+import { ActivitySpinner } from "../ActivityIndicators";
 import { ActivityArtifactChips } from "./ActivityArtifactChips";
 import { ActivityProgressSteps } from "./ActivityProgressSteps";
 import { ActivityStepTrail } from "./ActivityStepTrail";
@@ -75,7 +76,7 @@ export function ToolActivitySummaryCard(props: ToolActivitySummaryCardProps): JS
       <div className="tool-activity-card-main">
         <div className="tool-activity-card-kicker-row">
           <span className="tool-activity-card-kicker">
-            {badgeTone === "running" ? <LoaderCircle size={12} className="tool-activity-running-icon" /> : null}
+            {badgeTone === "running" ? <ActivitySpinner size={12} /> : null}
             {kicker}
           </span>
           {preview ? <span className="tool-activity-card-preview">{preview}</span> : null}

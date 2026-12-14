@@ -2112,10 +2112,6 @@ a.landing-footer-link:hover {
   display: inline-block;
 }
 
-.task-status-icon-spinning {
-  animation: spin 1s linear infinite;
-}
-
 @keyframes spin {
   from {
     transform: rotate(0deg);
@@ -3839,15 +3835,6 @@ a.managed-task-card:hover {
   height: 0.45rem;
   border-radius: 50%;
   background: var(--text-muted);
-  animation: thinking-bounce 1.2s ease-in-out infinite;
-}
-
-.thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
-.thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
-
-@keyframes thinking-bounce {
-  0%, 100% { opacity: 0.28; transform: scale(0.88); }
-  50% { opacity: 0.95; transform: scale(1); }
 }
 
 /* Thought Summaries */
@@ -3896,12 +3883,6 @@ a.managed-task-card:hover {
   margin-bottom: 0;
 }
 
-@keyframes tool-activity-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes tool-inspector-enter {
   from {
     opacity: 0;
@@ -3923,17 +3904,6 @@ a.managed-task-card:hover {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes tool-inspector-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-
-  50% {
-    opacity: 1;
   }
 }
 
@@ -4075,20 +4045,6 @@ a.managed-task-card:hover {
   background: var(--surface-soft);
   color: var(--text-muted);
   font-size: var(--fs-xs);
-}
-
-@keyframes send-btn-dot-pulse {
-  0%,
-  80%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-
-  40% {
-    opacity: 1;
-    transform: translateY(-1px);
-  }
 }
 
 /* Markdown Styles */

@@ -1,6 +1,7 @@
 import { ArrowUp, ChevronDown, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ActivityDots } from "../ActivityIndicators";
 import { ScheduleSendDialog } from "./ScheduleSendDialog";
 
 export interface ChatInputSendButtonProps {
@@ -70,11 +71,7 @@ export function ChatInputSendButton(props: ChatInputSendButtonProps) {
       title={title}
     >
       {props.isQueuedSubmitPending ? (
-        <span className="send-btn-dots" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
+        <ActivityDots className="send-btn-dots" />
       ) : props.isSubmitting ? (
         <Loader2 size={16} className="spin" aria-hidden="true" />
       ) : (

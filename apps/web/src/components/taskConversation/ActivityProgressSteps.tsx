@@ -1,11 +1,12 @@
-import { CheckCircle2, Circle, CircleDot, LoaderCircle } from "lucide-react";
+import { CheckCircle2, Circle, CircleDot } from "lucide-react";
 import type { TaskProgressStep } from "@meowbert/shared/task-progress";
+import { ActivitySpinner } from "../ActivityIndicators";
 
 function StepIcon(props: { status: TaskProgressStep["status"]; running: boolean }): JSX.Element {
   if (props.status === "done") return <CheckCircle2 size={14} aria-hidden="true" />;
   if (props.status === "pending") return <Circle size={14} aria-hidden="true" />;
   return props.running
-    ? <LoaderCircle size={14} className="tool-activity-running-icon" aria-hidden="true" />
+    ? <ActivitySpinner size={14} />
     : <CircleDot size={14} aria-hidden="true" />;
 }
 

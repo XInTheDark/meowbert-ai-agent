@@ -1,7 +1,7 @@
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Activity, Clock3, X } from "lucide-react";
 import { ActivityThoughtRow } from "./ActivityThoughtRow";
-import { buildActivityTimeline } from "./activityTimeline";
+import { buildActivityTimeline, takeLatestActivityEntries } from "./activityTimeline";
 import { ToolOutput } from "./ToolOutput";
 import type { LiveToolCall } from "../../lib/types";
 import {
@@ -15,6 +15,16 @@ import { ActivityNoticesList } from "./ActivityNoticesList";
 import { useToolInspectorScroll } from "./useToolInspectorScroll";
 
 export type { ToolInspectorSelection };
+
+// The panel renders at most this many calls at first, the latest ones, and adds as many again each
+// time "Show earlier" is pressed, so a long group costs the same to open as a short one.
+const INSPECTOR_CALL_PAGE_SIZE = 50;
+// Cards enter one after another; only the first few wait, so a long list never animates for seconds.
+const MAX_STAGGERED_CALLS = 10;
+
+function getCallItemStyle(position: number): CSSProperties {
+  return { "--tool-call-index": `${Math.min(position, MAX_STAGGERED_CALLS)}` } as CSSProperties;
+}
 
 function formatInspectorTimestamp(value: string | null): string | null {
   if (!value) {
@@ -99,7 +109,7 @@ function ToolInspectorLiveBody(props: ToolInspectorLiveBodyProps): JSX.Element {
           <div
             key={liveCall.id}
             className="tool-inspector-call-item"
-            style={{ "--tool-call-index": `${index}` } as CSSProperties}
+            style={getCallItemStyle(index)}
           >
             <ToolOutput
               liveCall={liveCall}
@@ -131,7 +141,16 @@ function isSyntheticResponseToolMessageId(id: string): boolean {
 
 function ToolInspectorHistoricalBody(props: ToolInspectorHistoricalBodyProps): JSX.Element {
   const { selection, hydratedMessageIds, onExpandRequested } = props;
-  const messageIds = selection.toolGroup.map((toolMessage) => toolMessage.id);
+  const [visibleCallCount, setVisibleCallCount] = useState(INSPECTOR_CALL_PAGE_SIZE);
+  const visibleTools = selection.toolGroup.slice(-visibleCallCount);
+  const earlierCallCount = Math.min(selection.toolGroup.length - visibleTools.length, INSPECTOR_CALL_PAGE_SIZE);
+  const thoughts = selection.thoughtSummary?.thoughts;
+  const timeline = useMemo(
+    () => buildActivityTimeline(selection.toolGroup, thoughts ?? []),
+    [selection.toolGroup, thoughts]
+  );
+  const visibleEntries = takeLatestActivityEntries(timeline, selection.toolGroup.length, visibleTools.length);
+  const messageIds = visibleTools.map((toolMessage) => toolMessage.id);
   const realUnhydratedIds = messageIds.filter(
     (messageId) => !isSyntheticResponseToolMessageId(messageId) && !hydratedMessageIds.has(messageId)
   );
@@ -158,7 +177,13 @@ function ToolInspectorHistoricalBody(props: ToolInspectorHistoricalBodyProps): J
         </div>
       ) : (
         <div className="tool-inspector-call-list tool-inspector-timeline">
-          {buildActivityTimeline(selection.toolGroup, selection.thoughtSummary?.thoughts ?? []).map((entry) => (
+          {earlierCallCount > 0 ? (
+            <button type="button" className="conversation-load-older"
+              onClick={() => setVisibleCallCount((count) => count + INSPECTOR_CALL_PAGE_SIZE)}>
+              {`Show ${earlierCallCount} earlier call${earlierCallCount === 1 ? "" : "s"}`}
+            </button>
+          ) : null}
+          {visibleEntries.map((entry, position) => (
             entry.kind === "thought" && selection.thoughtSummary ? (
               <ActivityThoughtRow key={entry.key} thoughts={entry.thoughts}
                 displayPreferences={selection.thoughtSummary.displayPreferences} />
@@ -166,7 +191,7 @@ function ToolInspectorHistoricalBody(props: ToolInspectorHistoricalBodyProps): J
               <div
                 key={entry.key}
                 className="tool-inspector-call-item"
-                style={{ "--tool-call-index": `${entry.index}` } as CSSProperties}
+                style={getCallItemStyle(position)}
               >
                 <ToolOutput
                   message={entry.tool}
@@ -243,6 +268,7 @@ function getToolInspectorContent(props: ToolActivityInspectorPanelProps & { sele
     );
     bodyElement = (
       <ToolInspectorHistoricalBody
+        key={selection.groupKey}
         selection={selection}
         hydratedMessageIds={props.hydratedMessageIds}
         toolDisclosureState={props.toolDisclosureState}

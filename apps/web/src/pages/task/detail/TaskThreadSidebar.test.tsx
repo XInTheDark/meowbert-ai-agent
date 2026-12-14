@@ -296,7 +296,7 @@ describe("TaskThreadSidebar", () => {
     await flushEffects();
 
     expect(container.querySelector(".thread-list-item-status .task-status-text")?.textContent).toBe("Starting");
-    expect(container.querySelector(".thread-list-item-status .task-status-icon-spinning")).not.toBeNull();
+    expect(container.querySelector(".thread-list-item-status .activity-spinner")).not.toBeNull();
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".thread-list-item")?.click();
     });

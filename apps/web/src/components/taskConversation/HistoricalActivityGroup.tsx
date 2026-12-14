@@ -24,7 +24,8 @@ export function HistoricalActivityGroup(props: HistoricalConversationItemsProps 
   const activeRetry = latestNotice?.id === props.messages[props.messages.length - 1]?.id
     ? getModelRetryMessageDetails(latestNotice) : null;
   const noticeIds = group.notices.map((notice) => notice.id);
-  const sourceMessageIds = props.messages.filter((message) => group.messageIds.includes(message.id)
+  const groupMessageIds = new Set(group.messageIds);
+  const sourceMessageIds = props.messages.filter((message) => groupMessageIds.has(message.id)
     && message.role === "assistant" && !message.content_json.text && getInlineResponseSegments(message).length === 0)
     .map((message) => message.id);
   const hydratedIds = new Set([...props.hydratedMessageIds,

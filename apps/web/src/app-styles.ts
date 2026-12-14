@@ -8,6 +8,7 @@ import "./styles/projects.css";
 import "./styles/secondary.css";
 import "./styles/conversation.css";
 import "./styles.css";
+import "./styles/activity-indicators.css";
 import "./styles/task-topbar.css";
 import "./styles/pickers.css";
 import "./styles/mobile/shell.css";

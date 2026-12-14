@@ -189,6 +189,69 @@ describe("ToolActivityInspectorPanel", () => {
     await act(async () => closeBtn?.click());
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("renders only the latest calls of a long group and pages in earlier ones on request", async () => {
+    const toolGroup = Array.from({ length: 120 }, (_, index) => createMockToolMessage(`tool-${index}`));
+    const onExpandRequested = vi.fn();
+    const renderGroup = (groupKey: string) => root?.render(
+      <ToolActivityInspectorPanel
+        selection={{ kind: "historical", groupKey, toolGroup }}
+        hydratedMessageIds={new Set(toolGroup.map((tool) => tool.id))}
+        toolDisclosureState={{}}
+        interruptingLiveToolCallIds={[]}
+        onClose={vi.fn()}
+        onToolDisclosureChange={vi.fn()}
+        onExpandRequested={onExpandRequested}
+      />
+    );
+    const renderedCallCount = () => document.body.querySelectorAll(".tool-inspector-call-item").length;
+    const showEarlierButton = () => Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent?.startsWith("Show "));
+
+    await act(async () => {
+      renderGroup("tool-group:tool-0");
+      await Promise.resolve();
+    });
+    expect(renderedCallCount()).toBe(50);
+    expect(showEarlierButton()?.textContent).toBe("Show 50 earlier calls");
+
+    await act(async () => showEarlierButton()?.click());
+    expect(renderedCallCount()).toBe(100);
+    expect(showEarlierButton()?.textContent).toBe("Show 20 earlier calls");
+
+    await act(async () => showEarlierButton()?.click());
+    expect(renderedCallCount()).toBe(120);
+    expect(showEarlierButton()).toBeUndefined();
+
+    await act(async () => {
+      renderGroup("tool-group:other");
+      await Promise.resolve();
+    });
+    expect(renderedCallCount()).toBe(50);
+  });
+
+  it("asks to load only the calls it shows", async () => {
+    const toolGroup = Array.from({ length: 80 }, (_, index) => createMockToolMessage(`tool-${index}`));
+    const onExpandRequested = vi.fn();
+
+    await act(async () => {
+      root?.render(
+        <ToolActivityInspectorPanel
+          selection={{ kind: "historical", groupKey: "tool-group:tool-0", toolGroup }}
+          hydratedMessageIds={new Set<string>()}
+          toolDisclosureState={{}}
+          interruptingLiveToolCallIds={[]}
+          onClose={vi.fn()}
+          onToolDisclosureChange={vi.fn()}
+          onExpandRequested={onExpandRequested}
+        />
+      );
+      await Promise.resolve();
+    });
+
+    expect(onExpandRequested).toHaveBeenCalledTimes(1);
+    expect(onExpandRequested).toHaveBeenCalledWith(toolGroup.slice(30).map((tool) => tool.id));
+  });
 });
 
 describe("resolveToolInspectorSelection", () => {

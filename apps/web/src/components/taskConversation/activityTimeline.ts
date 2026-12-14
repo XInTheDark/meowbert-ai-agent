@@ -38,3 +38,24 @@ export function buildActivityTimeline(toolGroup: TaskMessage[], thoughts: Activi
   pushThoughts(trailing);
   return entries;
 }
+
+// The entries from the first of the latest `visibleToolCount` calls on, keeping the thoughts placed
+// just before that call.
+export function takeLatestActivityEntries(
+  entries: ActivityTimelineEntry[],
+  toolCount: number,
+  visibleToolCount: number
+): ActivityTimelineEntry[] {
+  const firstVisibleToolIndex = toolCount - visibleToolCount;
+  if (firstVisibleToolIndex <= 0) {
+    return entries;
+  }
+  let start = entries.findIndex((entry) => entry.kind === "tool" && entry.index === firstVisibleToolIndex);
+  if (start < 0) {
+    return entries;
+  }
+  if (start > 0 && entries[start - 1].kind === "thought") {
+    start -= 1;
+  }
+  return entries.slice(start);
+}

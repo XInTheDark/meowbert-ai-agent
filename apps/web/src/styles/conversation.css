@@ -1424,10 +1424,6 @@
   color: var(--text-muted);
 }
 
-.tool-activity-running-icon {
-  animation: tool-activity-spin 1.1s linear infinite;
-}
-
 .tool-activity-card-preview {
   min-width: 0;
   font-size: var(--fs-2xs);
@@ -1709,10 +1705,6 @@
   background: var(--brand);
 }
 
-.tool-activity-step.running .tool-activity-step-marker {
-  animation: tool-activity-step-pulse 1.6s ease-in-out infinite;
-}
-
 .tool-activity-step-text {
   min-width: 0;
   white-space: nowrap;
@@ -1720,41 +1712,10 @@
   text-overflow: ellipsis;
 }
 
+/* Static on purpose: a moving text shimmer repaints the text on every display refresh. */
 .tool-activity-step.running .tool-activity-step-text,
 .tool-activity-progress-step-detail.running {
-  color: transparent;
-  background: linear-gradient(
-    90deg,
-    var(--text-muted) 0%,
-    var(--text) 50%,
-    var(--text-muted) 100%
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: tool-activity-step-shimmer 2.2s ease-in-out infinite;
-}
-
-@keyframes tool-activity-step-shimmer {
-  0%,
-  100% {
-    background-position: 100% 0;
-  }
-
-  50% {
-    background-position: 0% 0;
-  }
-}
-
-@keyframes tool-activity-step-pulse {
-  0%,
-  100% {
-    opacity: 0.5;
-  }
-
-  50% {
-    opacity: 1;
-  }
+  color: var(--text);
 }
 
 @keyframes tool-activity-step-enter {
@@ -1766,16 +1727,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tool-activity-step.latest,
-  .tool-activity-progress-step-detail,
-  .tool-activity-step.running .tool-activity-step-marker {
+  .tool-activity-progress-step-detail {
     animation: none;
-  }
-
-  .tool-activity-step.running .tool-activity-step-text,
-  .tool-activity-progress-step-detail.running {
-    animation: none;
-    background: none;
-    color: var(--text);
   }
 }
 
@@ -2126,7 +2079,6 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 78%, var(--surface) 22%);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 28%, transparent);
-  animation: tool-inspector-pulse 1.4s ease-in-out infinite;
 }
 
 .tool-call-card {
@@ -3327,16 +3279,6 @@ a.citation-pill:hover {
   height: 0.26rem;
   border-radius: var(--radius-pill);
   background: currentColor;
-  opacity: 0.35;
-  animation: send-btn-dot-pulse 1s ease-in-out infinite;
-}
-
-.send-btn-dots span:nth-child(2) {
-  animation-delay: 0.16s;
-}
-
-.send-btn-dots span:nth-child(3) {
-  animation-delay: 0.32s;
 }
 
 .stop-btn {

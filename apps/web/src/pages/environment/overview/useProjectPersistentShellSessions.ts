@@ -52,6 +52,8 @@ export function useProjectPersistentShellSessions(input: {
     : null;
   const pathRef = useRef(path);
   pathRef.current = path;
+  // Polls mostly return what the page already shows; keeping the same list spares the page a redraw.
+  const shownItemsJsonRef = useRef<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     const requestedPath = pathRef.current;
@@ -59,7 +61,11 @@ export function useProjectPersistentShellSessions(input: {
     try {
       const response = await input.api.get<PersistentShellSessionListResponse>(requestedPath);
       if (pathRef.current !== requestedPath) return;
-      setItems(response.items);
+      const itemsJson = JSON.stringify(response.items);
+      if (itemsJson !== shownItemsJsonRef.current) {
+        shownItemsJsonRef.current = itemsJson;
+        setItems(response.items);
+      }
       setError(null);
     } catch (error) {
       if (pathRef.current === requestedPath) setError(error instanceof Error ? error.message : String(error));
@@ -70,6 +76,7 @@ export function useProjectPersistentShellSessions(input: {
 
   useEffect(() => {
     if (!path) {
+      shownItemsJsonRef.current = null;
       setItems([]);
       setError(null);
       setIsLoading(false);

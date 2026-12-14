@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { StickyNote } from "lucide-react";
 import type { ProjectMapCard, ProjectMapRollup, ProjectMapTask } from "@meowbert/shared/project-map";
+import { ActivitySpinner } from "../../../components/ActivityIndicators";
 import { getTaskStatusDisplay } from "../../../components/tasks/TaskStatusBadge";
 import { ProjectMapRowMenu } from "./ProjectMapRowMenu";
 import type { ProjectMapViewContext } from "./projectMapViewContext";
@@ -37,7 +38,9 @@ export function ProjectMapTaskItem(props: { ctx: ProjectMapViewContext; task: Pr
   return (
     <div className={`project-map-item is-task is-${props.variant}${ctx.selection.isSelected(task.id) ? " is-selected" : ""}`} {...ctx.drag.itemProps(task.id)}>
       <ProjectMapSelectBox ctx={ctx} id={task.id} label={title} />
-      <StatusIcon size={14} className={`project-map-status is-${task.status}${status.spin ? " task-status-icon-spinning" : ""}`} aria-label={status.label} />
+      {status.spin
+        ? <ActivitySpinner size={14} className={`project-map-status is-${task.status}`} label={status.label} />
+        : <StatusIcon size={14} className={`project-map-status is-${task.status}`} aria-label={status.label} />}
       <Link className="project-map-item-title" to={ctx.taskHref(task.id)} title={title}>{title}</Link>
     </div>
   );

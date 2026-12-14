@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import { buildDefaultTaskAssistantMessageDisplayPreferences, normalizeTaskAssistantMessageDisplayPreferences } from "../../task/taskPagePreferences";
 import type { LiveToolCall, TaskAssistantMessageDisplayPreferences, TaskConversationSearchMatch, TaskMessage, TaskThreadSummary } from "../../lib/types";
+import { ActivityDots } from "../ActivityIndicators";
 import { ConversationSearchMatchMarker } from "./ConversationSearchMatchMarker";
 import { MemoizedHistoricalConversationItems } from "./HistoricalConversationItems";
 import type { ConversationMessageAccessory } from "./conversationMessageAccessories";
@@ -145,11 +146,7 @@ function TaskConversationMessagesComponent(props: TaskConversationMessagesProps)
       {props.showThinking && resolvedAssistantMessageDisplayPreferences.showThoughts && (
         <div className="chat-bubble assistant">
           <div className="bubble-content thinking-bubble">
-            <span className="thinking-dots">
-              <span />
-              <span />
-              <span />
-            </span>
+            <ActivityDots className="thinking-dots" />
           </div>
         </div>
       )}
