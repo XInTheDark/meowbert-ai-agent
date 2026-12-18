@@ -173,6 +173,10 @@
       "types": "./dist/antigravity-rotation.d.ts",
       "default": "./dist/antigravity-rotation.js"
     },
+    "./antigravity-account-choice": {
+      "types": "./dist/antigravity-account-choice.d.ts",
+      "default": "./dist/antigravity-account-choice.js"
+    },
     "./antigravity-usage-probe": {
       "types": "./dist/antigravity-usage-probe.d.ts",
       "default": "./dist/antigravity-usage-probe.js"

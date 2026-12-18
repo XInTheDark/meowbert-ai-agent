@@ -63,6 +63,8 @@ export interface RankedAntigravityAccount {
   availableAt: string | null;
   /** True when the account's primary quota window has not started ticking yet. */
   needsKickstart?: boolean;
+  /** How urgently the smart strategy wants this account's quota spent; higher goes first. Absent with no readings. */
+  smartScore?: number;
 }
 
 interface WindowState {
@@ -154,6 +156,7 @@ function familyWindows(account: AntigravityRotationAccount, family: AntigravityQ
 interface Assessment extends RankedAntigravityAccount {
   account: AntigravityRotationAccount;
   windows: WindowState[];
+  score: number;
 }
 
 function assess(
@@ -163,8 +166,9 @@ function assess(
   now: number
 ): Assessment {
   const windows = familyWindows(account, family, now);
+  const score = smartScore(windows, now);
   const result = (availability: AntigravityAccountAvailability, availableAtMs: number | null = null): Assessment => ({
-    id: account.id, availability, account, windows,
+    id: account.id, availability, account, windows, score,
     availableAt: availableAtMs === null ? null : new Date(availableAtMs).toISOString()
   });
 
@@ -219,7 +223,7 @@ function kickstartOrder(a: Assessment, b: Assessment): number {
   return Number(needsKickstart(b.windows)) - Number(needsKickstart(a.windows));
 }
 
-function strategyOrder(strategy: AntigravityRotationStrategy, a: Assessment, b: Assessment, now: number): number {
+function strategyOrder(strategy: AntigravityRotationStrategy, a: Assessment, b: Assessment): number {
   if (strategy === "fixed_order") return 0;
   if (strategy === "balanced") {
     return leastRemaining(b.windows) - leastRemaining(a.windows) || kickstartOrder(a, b);
@@ -233,7 +237,7 @@ function strategyOrder(strategy: AntigravityRotationStrategy, a: Assessment, b: 
   }
   const kickstart = kickstartOrder(a, b);
   if (kickstart !== 0) return kickstart;
-  return smartScore(b.windows, now) - smartScore(a.windows, now);
+  return b.score - a.score;
 }
 
 function lastPickedMs(account: AntigravityRotationAccount): number {
@@ -254,13 +258,14 @@ export function rankAntigravityAccounts(input: {
     .filter((account) => account.included)
     .map((account) => assess(account, family, settings.reservePercent, now))
     .sort((a, b) => AVAILABILITY_ORDER[a.availability] - AVAILABILITY_ORDER[b.availability]
-      || strategyOrder(settings.strategy, a, b, now)
+      || strategyOrder(settings.strategy, a, b)
       || (settings.strategy === "fixed_order" ? 0 : lastPickedMs(a.account) - lastPickedMs(b.account))
       || a.account.position - b.account.position)
-    .map(({ id, availability, availableAt, windows }) => ({
+    .map(({ id, availability, availableAt, windows, score }) => ({
       id,
       availability,
       availableAt,
-      ...(availability !== "blocked" && needsKickstart(windows) ? { needsKickstart: true } : {})
+      ...(availability !== "blocked" && needsKickstart(windows) ? { needsKickstart: true } : {}),
+      ...(windows.length > 0 ? { smartScore: score } : {})
     }));
 }

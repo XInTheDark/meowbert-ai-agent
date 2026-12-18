@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   driverOptions: [] as Array<{ webSearch?: boolean }>,
   followUpCalls: [] as Array<{ previousInputLength: number }>,
   rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
-  hydratedIds: [] as string[]
+  hydratedIds: [] as string[],
+  heldLeases: [] as string[],
+  releasedLeases: [] as string[]
 }));
 
 vi.mock("../../lib/db.js", () => ({ query: vi.fn(async () => ({ rows: [] })) }));
@@ -29,11 +31,20 @@ vi.mock("../agy-acp/agy-profile-dir.js", () => ({
   })
 }));
 vi.mock("../agy-acp/agy-rotation.js", () => ({
-  pickRotationCredential: vi.fn(async (input: { avoidCredentialIds: ReadonlySet<string> }) => {
+  acquireRotationCredential: vi.fn(async (input: { avoidCredentialIds: ReadonlySet<string> }) => {
     if (!mocks.rotation) return null;
     const usable = mocks.rotation.accounts.filter((id) => !mocks.rotation!.outOfQuota.has(id));
     if (usable.length === 0) throw new Error("Every Antigravity account in rotation is out of quota.");
-    return usable.find((id) => !input.avoidCredentialIds.has(id)) ?? usable[0];
+    const credentialId = usable.find((id) => !input.avoidCredentialIds.has(id)) ?? usable[0];
+    mocks.heldLeases.push(credentialId);
+    return {
+      credentialId,
+      switchedAccount: false,
+      release: async () => {
+        mocks.heldLeases.splice(mocks.heldLeases.indexOf(credentialId), 1);
+        mocks.releasedLeases.push(credentialId);
+      }
+    };
   }),
   recordRotationFailure: vi.fn(async (input: { credentialId: string; message: string }) => {
     if (!mocks.rotation || !input.message.includes("quota")) return false;
@@ -109,6 +120,13 @@ function createGateway(webSearch = false) {
   });
 }
 
+function followUpRequest() {
+  return {
+    purpose: "turn",
+    body: { input: [{ role: "user", content: "hello" }, { role: "user", content: "follow up" }], tools: [] }
+  } as never;
+}
+
 function turnRequest() {
   return {
     purpose: "turn",
@@ -126,6 +144,8 @@ describe("createAgyAwareModelGateway", () => {
     mocks.followUpCalls.length = 0;
     mocks.rotation = null;
     mocks.hydratedIds.length = 0;
+    mocks.heldLeases.length = 0;
+    mocks.releasedLeases.length = 0;
   });
 
   it("moves through every rotation account that is out of quota within one turn", async () => {
@@ -137,6 +157,9 @@ describe("createAgyAwareModelGateway", () => {
     expect(response.response).toBeDefined();
     expect(mocks.hydratedIds).toEqual(["a", "b", "c", "d"]);
     expect(mocks.hydrateCalls).toBe(0);
+    // Each failed session gave up its account before the next one started.
+    expect(mocks.releasedLeases).toEqual(["a", "b", "c"]);
+    expect(mocks.heldLeases).toEqual(["d"]);
   });
 
   it("stops with a clear error once no rotation account has quota", async () => {
@@ -199,5 +222,35 @@ describe("createAgyAwareModelGateway", () => {
 
     expect(mocks.hydrateCalls).toBe(1);
     expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1 }]);
+  });
+
+  it("parks a session without its account lease and takes a new lease for the follow-up", async () => {
+    mocks.rotation = { accounts: ["a", "b"], outOfQuota: new Set() };
+    mocks.behaviors.push(callTool, callTool);
+    const first = createGateway();
+    await first.models.create(turnRequest());
+    first.onRunFinished({ status: "completed" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mocks.heldLeases).toEqual([]);
+
+    await createGateway().models.create(followUpRequest());
+
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1 }]);
+    expect(mocks.heldLeases).toEqual(["a"]);
+  });
+
+  it("drops a parked session signed in as another account than the one rotation leased", async () => {
+    mocks.rotation = { accounts: ["a", "b"], outOfQuota: new Set() };
+    mocks.behaviors.push(callTool, callTool);
+    const first = createGateway();
+    await first.models.create(turnRequest());
+    first.onRunFinished({ status: "completed" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    mocks.rotation.outOfQuota.add("a");
+
+    await createGateway().models.create(followUpRequest());
+
+    expect(mocks.followUpCalls).toEqual([]);
+    expect(mocks.hydratedIds).toEqual(["a", "b"]);
   });
 });

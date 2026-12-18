@@ -9,7 +9,7 @@ const STRATEGIES: Array<{ id: AntigravityRotationStrategy; label: string; descri
   {
     id: "smart",
     label: "Smart",
-    description: "Weighs quota left against time to reset. Uses quota that would expire first and saves accounts that are running out early."
+    description: "Weighs quota left against time to reset and spends quota that would expire first. Uses one account at a time, and switches only when that account runs low or has been in use for at least an hour."
   },
   { id: "balanced", label: "Balanced", description: "Uses the account with the most quota left, so all accounts drain evenly." },
   { id: "soonest_reset", label: "Soonest reset", description: "Uses the account whose weekly quota resets first." },

@@ -5,11 +5,14 @@ import type {
   RankedAntigravityAccount
 } from "@meowbert/shared";
 import { antigravityQuotaFamily, rankAntigravityAccounts } from "@meowbert/shared/antigravity-rotation";
+import { chooseAntigravityAccount, NO_ANTIGRAVITY_ACCOUNTS_IN_USE } from "@meowbert/shared/antigravity-account-choice";
 
 export interface FamilyRanking {
   family: AntigravityQuotaFamily;
   label: string;
   ranked: RankedAntigravityAccount[];
+  /** The account the next run would use, by the same rules as the worker; null when every account is out. */
+  nextId: string | null;
 }
 
 export interface FamilyStatus extends RankedAntigravityAccount {
@@ -18,7 +21,10 @@ export interface FamilyStatus extends RankedAntigravityAccount {
   isNext: boolean;
 }
 
-/** Ranks accounts with the same rules the worker uses, once per model family Google reports quota for. */
+/**
+ * Ranks accounts with the same rules the worker uses, once per model family Google reports quota for.
+ * The panel cannot see running sessions, so it shows the pick for when nothing is running.
+ */
 export function previewRotation(
   credentials: AdminAntigravityCredential[],
   settings: AntigravityRotationSettings,
@@ -38,15 +44,24 @@ export function previewRotation(
     cooldowns: credential.quota.cooldowns,
     lastPickedAt: credential.lastPickedAt
   }));
-  return [...labels].map(([family, label]) => ({
-    family, label, ranked: rankAntigravityAccounts({ accounts, settings, family, now })
-  }));
+  const current = credentials.find((credential) => credential.rotationCurrentSince !== null);
+  const inUse = {
+    ...NO_ANTIGRAVITY_ACCOUNTS_IN_USE,
+    currentId: current?.id ?? null,
+    currentSinceMs: current?.rotationCurrentSince ? Date.parse(current.rotationCurrentSince) : null
+  };
+  return [...labels].map(([family, label]) => {
+    const ranked = rankAntigravityAccounts({ accounts, settings, family, now });
+    const choice = chooseAntigravityAccount({
+      strategy: settings.strategy, ranked, inUse, preferId: null, avoidIds: new Set(), now
+    });
+    return { family, label, ranked, nextId: choice.kind === "use" ? choice.id : null };
+  });
 }
 
 export function accountFamilyStatuses(rankings: FamilyRanking[], credentialId: string): FamilyStatus[] {
-  return rankings.flatMap(({ family, label, ranked }) => {
-    const index = ranked.findIndex((entry) => entry.id === credentialId);
-    const entry = ranked[index];
-    return entry ? [{ ...entry, family, label, isNext: index === 0 && entry.availability !== "blocked" }] : [];
+  return rankings.flatMap(({ family, label, ranked, nextId }) => {
+    const entry = ranked.find((candidate) => candidate.id === credentialId);
+    return entry ? [{ ...entry, family, label, isNext: entry.id === nextId }] : [];
   });
 }

@@ -18,6 +18,8 @@ export interface PooledAgyMatchCriteria {
   agyThinkingLevel: string | null;
   webSearch: boolean;
   currentInputLength?: number;
+  /** The account rotation leased for the next session; a session parked on another account is dropped. */
+  credentialId?: string;
 }
 
 interface StoredIdleSession extends PooledAgySession {
@@ -33,6 +35,7 @@ function matchesCriteria(entry: StoredIdleSession, criteria: PooledAgyMatchCrite
   if (typeof criteria.currentInputLength === "number" && criteria.currentInputLength < entry.lastInputLength) {
     return false;
   }
+  if (criteria.credentialId !== undefined && entry.credentialId !== criteria.credentialId) return false;
   return true;
 }
 
@@ -51,6 +54,11 @@ export class AgySessionPool {
       this.evict(taskId);
     }
     return false;
+  }
+
+  /** The account of the task's parked session, when that session could serve the next turn. */
+  peekCredentialId(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): string | null {
+    return this.has(taskId, criteria, nowMs) ? this.entries.get(taskId)!.credentialId : null;
   }
 
   take(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): PooledAgySession | null {
@@ -100,6 +108,13 @@ export class AgySessionPool {
     });
     this.entries.set(session.taskId, stored);
     return true;
+  }
+
+  /** Stops parked sessions signed in as any account other than the one rotation is on. */
+  evictOtherAccounts(credentialId: string): void {
+    for (const [taskId, entry] of [...this.entries]) {
+      if (entry.credentialId !== credentialId) this.evict(taskId);
+    }
   }
 
   evict(taskId: string): void {

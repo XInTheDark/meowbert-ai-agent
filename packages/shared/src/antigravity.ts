@@ -26,6 +26,8 @@ export interface AdminAntigravityCredential {
   createdAt: string;
   rotationIncluded: boolean;
   lastPickedAt: string | null;
+  /** Set on the one account smart rotation is on, from when it switched to it. */
+  rotationCurrentSince: string | null;
   quota: AntigravityQuotaSnapshot;
 }
 

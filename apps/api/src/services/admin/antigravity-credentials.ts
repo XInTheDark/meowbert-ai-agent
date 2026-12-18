@@ -31,6 +31,7 @@ interface CredentialRow {
   created_at: Date | string;
   rotation_included: boolean;
   last_picked_at: Date | string | null;
+  rotation_current_since: Date | string | null;
   quota_groups_json: AntigravityQuotaSnapshot["groups"];
   quota_checked_at: Date | string | null;
   quota_error: string | null;
@@ -54,6 +55,7 @@ function toAdminCredential(row: CredentialRow): AdminAntigravityCredential {
     createdAt: new Date(row.created_at).toISOString(),
     rotationIncluded: row.rotation_included,
     lastPickedAt: toIso(row.last_picked_at),
+    rotationCurrentSince: toIso(row.rotation_current_since),
     quota: {
       groups: row.quota_groups_json,
       checkedAt: toIso(row.quota_checked_at),
@@ -65,7 +67,7 @@ function toAdminCredential(row: CredentialRow): AdminAntigravityCredential {
 
 export async function listAdminAntigravityCredentials(client?: PoolClient): Promise<AdminAntigravityCredential[]> {
   const sql = `SELECT id, label, email, tier_name, tier_id, is_selected, last_error, last_used_at, created_at,
-                      rotation_included, last_picked_at,
+                      rotation_included, last_picked_at, rotation_current_since,
                       quota_groups_json, quota_checked_at, quota_error, quota_cooldowns_json
                  FROM antigravity_credentials
                 ORDER BY rotation_order NULLS LAST, created_at, id`;

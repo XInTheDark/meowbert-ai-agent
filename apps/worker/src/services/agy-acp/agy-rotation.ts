@@ -1,50 +1,22 @@
 import {
   antigravityQuotaFamily,
-  normalizeAntigravityRotationSettings,
+  chooseAntigravityAccount,
   rankAntigravityAccounts,
-  type AntigravityRotationAccount,
-  type AntigravityRotationSettings,
   type RankedAntigravityAccount
 } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
+import { holdLease, insertLease, withRotationLock, type AgyAccountLease } from "./agy-account-leases.js";
+import { checkQuotaBeforeLeaving } from "./agy-quota-refresh.js";
+import { loadRotationSettings, loadRotationState, markRotationPick } from "./agy-rotation-state.js";
 
 // Long enough for the next quota check to replace the guess with a real reset time.
 const QUOTA_COOLDOWN_SECONDS = 10 * 60;
 const QUOTA_ERROR_PATTERN = /quota|rate.?limit|usage limit|weekly limit|resource.?exhausted|too many requests|\b429\b/i;
+const BUSY_POLL_MS = 5_000;
+const MAX_BUSY_WAIT_MS = 15 * 60_000;
 
 export function isAgyQuotaError(message: string): boolean {
   return QUOTA_ERROR_PATTERN.test(message);
-}
-
-export async function loadRotationSettings(): Promise<AntigravityRotationSettings> {
-  const result = await query<{ antigravity_rotation_json: unknown }>(
-    "SELECT antigravity_rotation_json FROM platform_settings WHERE id = 1"
-  );
-  return normalizeAntigravityRotationSettings(result.rows[0]?.antigravity_rotation_json);
-}
-
-async function loadRotationAccounts(): Promise<AntigravityRotationAccount[]> {
-  const result = await query<{
-    id: string;
-    rotation_included: boolean;
-    quota_groups_json: AntigravityRotationAccount["groups"];
-    quota_checked_at: Date | null;
-    quota_cooldowns_json: AntigravityRotationAccount["cooldowns"];
-    last_picked_at: Date | null;
-  }>(
-    `SELECT id, rotation_included, quota_groups_json, quota_checked_at, quota_cooldowns_json, last_picked_at
-       FROM antigravity_credentials
-      ORDER BY rotation_order NULLS LAST, created_at, id`
-  );
-  return result.rows.map((row, position) => ({
-    id: row.id,
-    included: row.rotation_included,
-    position,
-    groups: row.quota_groups_json,
-    checkedAt: row.quota_checked_at?.toISOString() ?? null,
-    cooldowns: row.quota_cooldowns_json,
-    lastPickedAt: row.last_picked_at?.toISOString() ?? null
-  }));
 }
 
 function noAccountError(ranked: RankedAntigravityAccount[]): Error {
@@ -55,35 +27,87 @@ function noAccountError(ranked: RankedAntigravityAccount[]): Error {
   return new Error(`Every Antigravity account in rotation is out of quota.${next ? ` The next one resets at ${next}.` : ""}`);
 }
 
-/** The account the next session should use, or null when rotation is off and the selected account applies. */
-export async function pickRotationCredential(input: {
-  model: string | null;
-  avoidCredentialIds: ReadonlySet<string>;
-}): Promise<string | null> {
-  const settings = await loadRotationSettings();
-  if (!settings.enabled) return null;
-  const ranked = rankAntigravityAccounts({
-    accounts: await loadRotationAccounts(),
-    settings,
-    family: antigravityQuotaFamily(input.model),
-    now: Date.now()
-  });
-  const usable = ranked.filter((account) => account.availability !== "blocked");
-  // An account that failed for another reason is still better than no account.
-  const picked = usable.find((account) => !input.avoidCredentialIds.has(account.id)) ?? usable[0];
-  if (!picked) throw noAccountError(ranked);
-  // Pull the next check forward so an idle or newly kickstarted account gets its real reset time promptly.
-  await query(
-    `UPDATE antigravity_credentials
-        SET last_picked_at = now(),
-            quota_next_check_at = LEAST(
-              quota_next_check_at,
-              now() + CASE WHEN $2 THEN interval '1 minute' ELSE interval '3 minutes' END
-            )
-      WHERE id = $1`,
-    [picked.id, Boolean(picked.needsKickstart)]
+function busyAccountError(): Error {
+  return new Error(
+    "Smart rotation uses one Antigravity account at a time, and the account in use is out of quota for this model. "
+    + `Other runs on it did not finish within ${MAX_BUSY_WAIT_MS / 60_000} minutes, so no other account could start.`
   );
-  return picked.id;
+}
+
+function waitForPoll(signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason ?? new Error("Aborted."));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error("Aborted."));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, BUSY_POLL_MS);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+type PickAttempt = { kind: "picked"; lease: AgyAccountLease | null } | { kind: "busy" };
+
+async function tryPickAccount(input: RotationPickInput): Promise<PickAttempt> {
+  const outcome = await withRotationLock(async (client) => {
+    const settings = await loadRotationSettings(client);
+    if (!settings.enabled) return null;
+    const state = await loadRotationState(client);
+    const ranked = rankAntigravityAccounts({
+      accounts: state.accounts,
+      settings,
+      family: antigravityQuotaFamily(input.model),
+      now: state.now
+    });
+    const choice = chooseAntigravityAccount({
+      strategy: settings.strategy,
+      ranked,
+      inUse: state.inUse,
+      preferId: input.preferCredentialId,
+      avoidIds: input.avoidCredentialIds,
+      now: state.now
+    });
+    if (choice.kind === "none") throw noAccountError(ranked);
+    if (choice.kind === "wait") return "busy" as const;
+    await markRotationPick(client, {
+      credentialId: choice.id,
+      needsKickstart: choice.needsKickstart,
+      becomesCurrent: choice.becomesCurrent
+    });
+    return { choice, leaseId: await insertLease(client, choice.id, "session") };
+  });
+  if (outcome === null) return { kind: "picked", lease: null };
+  if (outcome === "busy") return { kind: "busy" };
+  const { choice, leaseId } = outcome;
+  return {
+    kind: "picked",
+    lease: holdLease({ id: leaseId, credentialId: choice.id, purpose: "session", switchedAccount: choice.becomesCurrent })
+  };
+}
+
+interface RotationPickInput {
+  model: string | null;
+  /** The account of a parked session for this task, kept when it still fits. */
+  preferCredentialId: string | null;
+  avoidCredentialIds: ReadonlySet<string>;
+  signal?: AbortSignal;
+}
+
+/**
+ * Leases the account the next session should use, or returns null when rotation is off and the selected
+ * account applies. Under smart rotation this waits while another account is still running.
+ */
+export async function acquireRotationCredential(input: RotationPickInput): Promise<AgyAccountLease | null> {
+  const deadline = Date.now() + MAX_BUSY_WAIT_MS;
+  for (;;) {
+    const attempt = await tryPickAccount(input);
+    if (attempt.kind === "picked") return attempt.lease;
+    if (Date.now() >= deadline) throw busyAccountError();
+    await waitForPoll(input.signal);
+  }
 }
 
 /** Sets aside an account that ran out of quota. Returns whether rotation should move to another account. */
@@ -93,7 +117,8 @@ export async function recordRotationFailure(input: {
   message: string;
 }): Promise<boolean> {
   if (!isAgyQuotaError(input.message)) return false;
-  if (!(await loadRotationSettings()).enabled) return false;
+  const settings = await loadRotationSettings();
+  if (!settings.enabled) return false;
   await query(
     `UPDATE antigravity_credentials
         SET quota_cooldowns_json = quota_cooldowns_json || jsonb_build_object($2::text, $3::text),
@@ -105,5 +130,14 @@ export async function recordRotationFailure(input: {
       new Date(Date.now() + QUOTA_COOLDOWN_SECONDS * 1000).toISOString()
     ]
   );
+  // Smart rotation does not check accounts it is not on, so it reads this one before it moves on.
+  // Otherwise the cooldown would lapse on a stale reading and pull rotation back to an empty account.
+  if (settings.strategy === "smart") {
+    await checkQuotaBeforeLeaving(input.credentialId).catch((error) => {
+      console.warn("[agy-acp] Could not check Antigravity quota after a quota error", {
+        error: error instanceof Error ? error.message : String(error)
+      });
+    });
+  }
   return true;
 }

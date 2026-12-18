@@ -9,7 +9,7 @@ import { AntigravityTab } from "./AntigravityTab";
 function credential(id: string, label: string) {
   return {
     id, label, email: null, tierName: null, tierId: null, selected: id === "a", lastError: null, lastUsedAt: null,
-    createdAt: "2026-12-01T00:00:00.000Z", rotationIncluded: true, lastPickedAt: null,
+    createdAt: "2026-12-01T00:00:00.000Z", rotationIncluded: true, lastPickedAt: null, rotationCurrentSince: null,
     quota: { groups: null, checkedAt: null, error: null, cooldowns: {} }
   };
 }
