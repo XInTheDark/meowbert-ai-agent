@@ -19,15 +19,15 @@ export type ChatToolsPopoverPlacement =
 export const PREFERRED_MAX_POPOVER_HEIGHT_PX = 440;
 
 export interface ChatToolsDropdownPlacementOptions {
-  triggerRef: RefObject<HTMLElement>;
-  popoverRef?: RefObject<HTMLDivElement>;
+  triggerRef: RefObject<HTMLElement | null>;
+  popoverRef?: RefObject<HTMLDivElement | null>;
   isOpen: boolean;
   placement?: ChatToolsPopoverPlacement;
   variant?: "icon" | "button";
 }
 
 export interface ChatToolsDropdownPlacementResult {
-  popoverRef: RefObject<HTMLDivElement>;
+  popoverRef: RefObject<HTMLDivElement | null>;
   popoverStyle: CSSProperties | undefined;
   popoverClassName: string;
 }

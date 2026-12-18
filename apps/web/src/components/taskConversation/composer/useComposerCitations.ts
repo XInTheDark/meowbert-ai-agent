@@ -15,7 +15,7 @@ export function isCitableAttachment(attachment: TaskAttachment): boolean {
 }
 
 export function useComposerCitations(input: {
-  editorRef: RefObject<ComposerEditorHandle>;
+  editorRef: RefObject<ComposerEditorHandle | null>;
   attachments: TaskAttachment[];
   onAttachFiles: AttachFiles;
   onRemoveAttachment: (id: string) => void;

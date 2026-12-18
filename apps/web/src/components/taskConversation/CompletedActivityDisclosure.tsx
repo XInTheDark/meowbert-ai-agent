@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { type JSX, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { isTaskMessageExpanded, persistTaskMessageExpanded } from "../../task/taskMessageExpansionPreferences";
 

@@ -51,8 +51,8 @@ export function ThemeSwitch(props: ThemeSwitchProps) {
 
 function useDismissOnOutsideInteraction(
   open: boolean,
-  rootRef: RefObject<HTMLElement>,
-  popoverRef: RefObject<HTMLElement>,
+  rootRef: RefObject<HTMLElement | null>,
+  popoverRef: RefObject<HTMLElement | null>,
   onDismiss: () => void
 ): void {
   const dismissRef = useRef(onDismiss);

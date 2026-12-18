@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { type JSX, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { LoadingScreen } from "../components/LoadingScreen";
 import type { FlashMessage, ThemeMode } from "../lib/types";

@@ -1,4 +1,4 @@
-import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
+import { type JSX, Fragment, memo, useMemo, useState, type ReactNode } from "react";
 import { MessageActions } from "./MessageActions";
 import { buildTaskMessageExpansionKey } from "../../task/taskMessageExpansionPreferences";
 import type {

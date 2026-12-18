@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { CompletedActivityDisclosure } from "./CompletedActivityDisclosure";
 import { ToolActivitySummaryCard } from "./ToolActivitySummaryCard";
 import type { TaskMessage } from "../../lib/types";

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type JSX, useState } from "react";
 
 const RETRY_ERROR_COLLAPSED_LINE_COUNT = 6;
 const RETRY_ERROR_COLLAPSED_CHAR_COUNT = 360;

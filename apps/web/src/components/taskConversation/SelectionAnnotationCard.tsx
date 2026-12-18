@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { type JSX, useEffect, useRef, useState, type FormEvent } from "react";
 
 export function SelectionAnnotationCard(props: {
   onSave: (comment: string) => void;

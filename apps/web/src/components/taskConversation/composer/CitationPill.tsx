@@ -10,7 +10,7 @@ import {
   type NodeKey
 } from "lexical";
 import { FileText, Image, LoaderCircle, Sparkles } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type JSX, useEffect, useRef } from "react";
 
 const IMAGE_FILE_NAME = /\.(png|jpe?g|gif|webp|bmp|svg|heic)$/i;
 

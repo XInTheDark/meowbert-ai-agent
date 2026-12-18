@@ -12,7 +12,7 @@ import {
 
 interface TaskMessageOutlinePanelProps {
   messages: TaskMessage[];
-  chatFeedRef: RefObject<HTMLDivElement>;
+  chatFeedRef: RefObject<HTMLDivElement | null>;
   isMobileDrawer: boolean;
   onMessageRequested: (messageId: string) => void;
   onClose?: () => void;
@@ -54,7 +54,7 @@ function getPreviewPopoverStyle(preview: TaskMessageOutlinePreviewState | null):
 }
 
 function useActiveOutlineMessageId(
-  feedRef: RefObject<HTMLDivElement>,
+  feedRef: RefObject<HTMLDivElement | null>,
   outlineItemIdSet: Set<string>
 ): string | null {
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);

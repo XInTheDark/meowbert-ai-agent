@@ -10,7 +10,7 @@ const views: NavigationView[] = ["map", "outline", "list"];
 
 export function ConversationNavigationPane(props: {
   controller: ConversationNavigationController; overlay: boolean; summaries: boolean;
-  chatFeedRef: RefObject<HTMLDivElement>; onJump: (id: string) => void;
+  chatFeedRef: RefObject<HTMLDivElement | null>; onJump: (id: string) => void;
   onGenerateOutline?: (prompt: string) => void; generateOutlineDisabled?: boolean;
 }) {
   const { controller: navigation } = props;

@@ -1,15 +1,15 @@
 import { Suspense, lazy } from "react";
-import type { CallBackProps, Step } from "react-joyride";
+import type { EventData, Step } from "react-joyride";
 
 // The tour library loads only while a tour is running.
-const LazyJoyride = lazy(() => import("react-joyride"));
+const LazyJoyride = lazy(() => import("react-joyride").then((module) => ({ default: module.Joyride })));
 
 export function OnboardingTour(props: {
   mountKey: string;
   run: boolean;
   stepIndex: number;
   steps: Step[];
-  callback: (data: CallBackProps) => void;
+  callback: (data: EventData) => void;
 }) {
   return (
     <Suspense fallback={null}>
@@ -18,12 +18,9 @@ export function OnboardingTour(props: {
         run={props.run}
         stepIndex={props.stepIndex}
         continuous
-        showSkipButton
-        showProgress
-        disableScrolling={false}
         scrollToFirstStep
         steps={props.steps}
-        callback={props.callback}
+        onEvent={props.callback}
         locale={{
           back: "Back",
           close: "Close",
@@ -31,15 +28,18 @@ export function OnboardingTour(props: {
           next: "Next",
           skip: "Pause"
         }}
+        options={{
+          buttons: ["back", "close", "skip", "primary"],
+          showProgress: true,
+          skipScroll: false,
+          zIndex: 5000,
+          arrowColor: "var(--surface)",
+          backgroundColor: "var(--surface)",
+          primaryColor: "var(--brand-strong)",
+          textColor: "var(--text)"
+        }}
         styles={{
-          options: {
-            zIndex: 5000,
-            arrowColor: "var(--surface)",
-            backgroundColor: "var(--surface)",
-            primaryColor: "var(--brand-strong)",
-            textColor: "var(--text)"
-          },
-          buttonNext: {
+          buttonPrimary: {
             borderRadius: 6
           },
           buttonBack: {

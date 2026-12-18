@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { CallBackProps, Step } from "react-joyride";
+import type { EventData, Step } from "react-joyride";
 import { FlashMessage } from "../lib/types";
 import { OnboardingStepBody } from "./OnboardingStepBody";
 import { OnboardingResolvedStep, findNextSectionStepIndex } from "./steps";
@@ -15,7 +15,7 @@ const ACTIONS = { PREV: "prev" } as const;
 
 export interface OnboardingJoyride {
   joyrideSteps: Step[];
-  handleJoyrideCallback: (data: CallBackProps) => void;
+  handleJoyrideCallback: (data: EventData) => void;
   /** Bumped to remount the tour when a step's target is missing, so it can bind again after the page settles. */
   joyrideMountNonce: number;
 }
@@ -61,14 +61,14 @@ export function useOnboardingJoyride(input: OnboardingJoyrideInput): OnboardingJ
         title: step.title,
         content: <OnboardingStepBody steps={steps} stepIndex={index} onSkipSection={() => skipSection(index)} />,
         placement: step.placement,
-        disableBeacon: true,
+        skipBeacon: true,
         spotlightPadding: 8
       })),
     [skipSection, steps]
   );
 
   const handleJoyrideCallback = useCallback(
-    (data: CallBackProps) => {
+    (data: EventData) => {
       const { action, index, status, type } = data;
 
       if (status === STATUS.FINISHED) {

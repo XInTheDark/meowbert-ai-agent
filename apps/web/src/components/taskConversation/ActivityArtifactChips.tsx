@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { FileText } from "lucide-react";
 
 const VISIBLE_ARTIFACT_COUNT = 4;

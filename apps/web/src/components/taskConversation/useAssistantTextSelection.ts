@@ -16,9 +16,9 @@ export interface AssistantTextSelection {
 }
 
 interface AssistantTextSelectionInput {
-  containerRef: RefObject<HTMLDivElement>;
-  contentRef: RefObject<HTMLDivElement>;
-  affordanceRef: RefObject<HTMLDivElement>;
+  containerRef: RefObject<HTMLDivElement | null>;
+  contentRef: RefObject<HTMLDivElement | null>;
+  affordanceRef: RefObject<HTMLDivElement | null>;
   onSelectionChange?: (selectedText: SelectedTextQuote | null) => void;
   /** Resets the selection's card or composer; called whenever the selection is cleared. */
   resetComposer: () => void;

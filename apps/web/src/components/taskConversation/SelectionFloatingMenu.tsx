@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { MessageSquarePlus, MessagesSquare, Quote } from "lucide-react";
 
 export function SelectionFloatingMenu(props: {

@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { ReactNode } from "react";
 import { CompletedActivityDisclosure } from "./CompletedActivityDisclosure";
 import type { ConversationEntryItem, TurnWorkFold } from "./conversationTurnFolds";

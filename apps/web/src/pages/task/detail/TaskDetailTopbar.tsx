@@ -42,7 +42,7 @@ interface TaskDetailTopbarProps {
   onExpandRequested: () => void;
   activeTab: TaskDetailTab;
   onTabChange: (nextTab: TaskDetailTab) => void;
-  actionsMenuRef: RefObject<HTMLDivElement>;
+  actionsMenuRef: RefObject<HTMLDivElement | null>;
   actionsMenuOpen: boolean;
   onActionsMenuToggle: () => void;
   onViewFiles: () => void;
@@ -115,7 +115,7 @@ function getDisplayStatus(task: TaskDetail["task"]): string {
 }
 
 function TaskDetailActionsMenu(props: {
-  actionsMenuRef: RefObject<HTMLDivElement>;
+  actionsMenuRef: RefObject<HTMLDivElement | null>;
   actionsMenuOpen: boolean;
   onToggle: () => void;
   onViewFiles: () => void;
@@ -204,7 +204,7 @@ function TaskDetailActionsMenu(props: {
 }
 
 /** Closes a popover on outside pointer events and Escape. */
-function useDismissable(open: boolean, onDismiss: () => void, ref: RefObject<HTMLDivElement>): void {
+function useDismissable(open: boolean, onDismiss: () => void, ref: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     if (!open) {
       return;

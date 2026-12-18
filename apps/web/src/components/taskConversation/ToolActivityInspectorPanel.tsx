@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { type JSX, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Activity, Clock3, X } from "lucide-react";
 import { ActivityThoughtRow } from "./ActivityThoughtRow";
 import { buildActivityTimeline, takeLatestActivityEntries } from "./activityTimeline";

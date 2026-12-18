@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { Bell } from "lucide-react";
 import type { useNotificationPreferences } from "./useNotificationPreferences";
 

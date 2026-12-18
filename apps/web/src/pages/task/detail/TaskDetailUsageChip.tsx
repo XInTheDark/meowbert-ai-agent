@@ -60,7 +60,7 @@ export function getUsageSummary(latestUsagePayload: TaskDetail["latest_context_u
   };
 }
 
-function useDismissOnOutsideOrEscape(open: boolean, onDismiss: () => void, ref: RefObject<HTMLDivElement>): void {
+function useDismissOnOutsideOrEscape(open: boolean, onDismiss: () => void, ref: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     if (!open) return;
 

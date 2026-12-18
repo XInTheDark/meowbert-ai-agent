@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { SelectedTextQuote } from "./selectedTextQuoteUtils";
 import type { ThreadAnchorRect } from "./selectionTextRanges";
 

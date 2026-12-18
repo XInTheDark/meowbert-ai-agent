@@ -17,7 +17,7 @@ interface TaskDetailEventsPaneProps {
   events: LiveEvent[];
   isBootstrapping: boolean;
   isPageLoading: boolean;
-  eventsFeedRef: RefObject<HTMLDivElement>;
+  eventsFeedRef: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
 }
 

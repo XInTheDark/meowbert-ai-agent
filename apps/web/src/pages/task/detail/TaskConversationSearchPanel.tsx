@@ -10,7 +10,7 @@ interface TaskConversationSearchPanelProps {
   api: ApiClient;
   taskId: string;
   activeLeafMessageId: string | null;
-  chatFeedRef: RefObject<HTMLDivElement>;
+  chatFeedRef: RefObject<HTMLDivElement | null>;
   isMobileDrawer: boolean;
   onResultSelected: (result: TaskConversationSearchResult) => void;
   onSelectedResultChange: (messageId: string | null) => void;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type JSX, useState } from "react";
 import type { TaskAssistantMessageDisplayPreferences } from "../../lib/types";
 import { ConversationMessageContent } from "./ConversationMessageContent";
 

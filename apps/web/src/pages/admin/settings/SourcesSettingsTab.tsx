@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { type JSX, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useWorkspaceApp } from "../../../contexts/WorkspaceContext";
 import type { AdminSourcesResponse } from "./shared";

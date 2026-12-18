@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type JSX, useState } from "react";
 import { WrapText } from "lucide-react";
 import { CodeBlockFrame } from "./CodeBlockFrame";
 import { getCodeLanguageLabel, normalizeCodeLanguage } from "./markdownCodeLanguages";

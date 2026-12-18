@@ -22,7 +22,7 @@ export interface UseTaskDetailConversationResult {
   isConversationBootstrapping: boolean;
   isConversationPageLoading: boolean;
   conversationPageLoadDirection: "older" | "newer" | null;
-  chatFeedRef: RefObject<HTMLDivElement>;
+  chatFeedRef: RefObject<HTMLDivElement | null>;
   messagePage: {
     start_index: number;
     end_index: number;

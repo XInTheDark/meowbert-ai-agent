@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { WorkspaceNotification } from "../../../lib/types";
 import { badgeClass, formatDateTime, formatRelative, formatTaskTypeLabel } from "../../../lib/utils";
 

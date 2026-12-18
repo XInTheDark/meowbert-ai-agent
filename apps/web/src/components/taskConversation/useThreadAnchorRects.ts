@@ -6,7 +6,7 @@ import { buildThreadAnchorRects, type SelectedTextThreadAnchor, type ThreadAncho
  * rendered text can move: new content, hidden citation markers, or expanding the message.
  */
 export function useThreadAnchorRects(
-  contentRef: RefObject<HTMLDivElement>,
+  contentRef: RefObject<HTMLDivElement | null>,
   threadAnchors: SelectedTextThreadAnchor[] | undefined,
   layout: { content: string; hideCitationMarkers: boolean | undefined; forceExpanded: boolean | undefined }
 ): ThreadAnchorRect[] {

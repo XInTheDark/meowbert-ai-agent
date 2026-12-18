@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { ChevronRight } from "lucide-react";
 import type { TaskProgress } from "@meowbert/shared/task-progress";
 import { ActivitySpinner } from "../ActivityIndicators";

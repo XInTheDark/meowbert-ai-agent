@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 const VISIBLE_STEP_COUNT = 4;
 
 // Rendered inside the activity card's button, so it uses spans rather than a list element.

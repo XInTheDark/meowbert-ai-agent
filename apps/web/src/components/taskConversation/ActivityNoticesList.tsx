@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { TaskMessage } from "../../lib/types";
 import { getMessageText, formatDateTime } from "../../lib/utils";
 import { RetryStatusError } from "./RetryStatusError";

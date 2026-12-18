@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { type JSX, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { CacheBreakingChange } from "../../task/cacheBreakingChanges";

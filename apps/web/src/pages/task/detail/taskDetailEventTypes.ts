@@ -23,7 +23,7 @@ export interface UseTaskDetailEventsResult {
   liveToolCalls: LiveToolCall[];
   interruptingLiveToolCallIds: string[];
   isThinking: boolean;
-  eventsFeedRef: RefObject<HTMLDivElement>;
+  eventsFeedRef: RefObject<HTMLDivElement | null>;
   activateEventsTab: () => void;
   handleEventsScroll: () => void;
   handleInterruptLiveToolCall: (liveCall: LiveToolCall) => Promise<void>;
@@ -50,7 +50,7 @@ export interface TaskDetailEventsState {
   setIsThinking: Dispatch<SetStateAction<boolean>>;
   notificationEvents: LiveEvent[];
   eventsWindowKey: string;
-  eventsFeedRef: RefObject<HTMLDivElement>;
+  eventsFeedRef: RefObject<HTMLDivElement | null>;
   eventsNearBottomRef: MutableRefObject<boolean>;
   eventsRef: MutableRefObject<LiveEvent[]>;
   pendingLiveEventsRef: MutableRefObject<LiveEvent[]>;

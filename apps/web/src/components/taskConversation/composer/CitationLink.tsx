@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { ReactNode } from "react";
 import { useMarkdownInlineFileUrlBuilder } from "../MarkdownInlineFileContext";
 import { resolveTaskRelativeImagePath } from "../markdownImageSource";

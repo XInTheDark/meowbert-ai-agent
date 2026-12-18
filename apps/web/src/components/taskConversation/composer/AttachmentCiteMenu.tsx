@@ -1,5 +1,5 @@
 import { Quote } from "lucide-react";
-import { useEffect } from "react";
+import { type JSX, useEffect } from "react";
 import { FileContextMenu } from "../../files/FileContextMenu";
 
 export function AttachmentCiteMenu(props: { x: number; y: number; onCite: () => void; onClose: () => void }): JSX.Element {

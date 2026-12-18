@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import type { AuthScreen, RegistrationStatus } from "./authScreens";
 import type { AuthSubmitHandlers } from "./authSubmitHandlers";

@@ -1,4 +1,4 @@
-import { useEffect, type FormEvent } from "react";
+import { type JSX, useEffect, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 

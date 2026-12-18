@@ -1,4 +1,4 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
+import { type JSX, useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { ApiClient } from "../../../lib/api";
 import type { TaskConversationBranchOption, TaskMessage } from "../../../lib/types";
 import { switchTaskBranch } from "./taskDetailMutations";

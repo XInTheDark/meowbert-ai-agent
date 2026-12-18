@@ -44,8 +44,8 @@ function clamp(value: number, min: number, max: number): number {
  * has no room to the right, and it never leaves the visible scroll area.
  */
 export function useSelectionAffordancePosition(params: {
-  anchorRef: RefObject<HTMLElement>;
-  affordanceRef: RefObject<HTMLElement>;
+  anchorRef: RefObject<HTMLElement | null>;
+  affordanceRef: RefObject<HTMLElement | null>;
   range: Range | null;
   layoutKey: string;
 }): CSSProperties {

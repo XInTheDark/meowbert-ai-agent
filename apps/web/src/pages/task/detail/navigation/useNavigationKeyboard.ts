@@ -1,6 +1,6 @@
 import { useEffect, type KeyboardEvent, type RefObject } from "react";
 
-export function useNavigationKeyboard(panel: RefObject<HTMLElement>, modal: boolean, close: () => void) {
+export function useNavigationKeyboard(panel: RefObject<HTMLElement | null>, modal: boolean, close: () => void) {
   useEffect(() => {
     if (!modal || !panel.current) return;
     const element = panel.current;

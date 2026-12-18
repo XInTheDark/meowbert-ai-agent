@@ -8,8 +8,8 @@ const DISMISS_VELOCITY_PX_PER_MS = 0.6;
  * The panel follows the finger; releasing past the distance or with a fast flick closes it.
  */
 export function useSheetDragDismiss(
-  handleRef: RefObject<HTMLElement>,
-  panelRef: RefObject<HTMLElement>,
+  handleRef: RefObject<HTMLElement | null>,
+  panelRef: RefObject<HTMLElement | null>,
   onDismiss: () => void
 ): void {
   useEffect(() => {

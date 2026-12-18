@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { CheckCircle2, Circle, CircleDot } from "lucide-react";
 import type { TaskProgressStep } from "@meowbert/shared/task-progress";
 import { ActivitySpinner } from "../ActivityIndicators";

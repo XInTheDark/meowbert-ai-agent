@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type JSX, useMemo, useState } from "react";
 import type { ApiClient } from "../../../lib/api";
 import type { TaskDetail, TaskMessage } from "../../../lib/types";
 import { buildTaskMessageTree, getSiblingsForMessage, resolveLeafFromMessage } from "../../../task/taskMessageTree";

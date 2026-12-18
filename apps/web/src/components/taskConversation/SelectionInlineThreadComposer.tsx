@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type JSX, useEffect, useRef } from "react";
 import { Send, X } from "lucide-react";
 import type { SelectionComposerState } from "./useSelectionComposerState";
 

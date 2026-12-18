@@ -93,7 +93,7 @@ function reduceMessage(state: CanvasFrameState, message: CanvasFrameMessage, acc
 
 /** Talks to the canvas runtime inside one iframe: load state, errors, height, storage and run requests. */
 export function useCanvasFrameBridge(input: {
-  frameRef: RefObject<HTMLIFrameElement>;
+  frameRef: RefObject<HTMLIFrameElement | null>;
   loadKey: string;
   storageKey: string;
   viewKey: string;

@@ -2,7 +2,6 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Simulate } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CanvasPanel } from "./CanvasPanel";
 import type { CanvasComment } from "@meowbert/shared";
@@ -45,9 +44,14 @@ describe("CanvasPanel selection", () => {
     await act(async () => window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow,
       data: { source: "meowbert-canvas", type: "selection", element: selected } })));
   }
+  async function type(input: HTMLInputElement, value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
   async function draft(body: string) {
-    const input = container.querySelector<HTMLInputElement>("input")!;
-    await act(async () => Simulate.change(input, { target: { value: body } } as unknown as Parameters<typeof Simulate.change>[1]));
+    await type(container.querySelector<HTMLInputElement>("input")!, body);
   }
 
   it("sends the instruction and selected source context only after explicit submission", async () => {
@@ -56,7 +60,7 @@ describe("CanvasPanel selection", () => {
     await pick();
     expect(sendPrompt).not.toHaveBeenCalled();
     const input = container.querySelector<HTMLInputElement>('input[aria-label="Ask about selected element"]')!;
-    await act(async () => Simulate.change(input, { target: { value: "Make this shorter" } } as unknown as Parameters<typeof Simulate.change>[1]));
+    await type(input, "Make this shorter");
     await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(sendPrompt).toHaveBeenCalledTimes(1);
     expect(sendPrompt.mock.calls[0][0]).toContain("Make this shorter");
@@ -108,7 +112,7 @@ describe("CanvasPanel selection", () => {
     await click("Add comment");
     await pick();
     const input = container.querySelector<HTMLInputElement>("input")!;
-    await act(async () => Simulate.change(input, { target: { value: comment.body } } as unknown as Parameters<typeof Simulate.change>[1]));
+    await type(input, comment.body);
     await click("Save comment");
     expect(store.add).toHaveBeenCalledWith(view, element, comment.body);
     expect(sendPrompt).not.toHaveBeenCalled();
@@ -147,7 +151,7 @@ describe("CanvasPanel selection", () => {
     await click("Add comment");
     await pick();
     const input = container.querySelector<HTMLInputElement>("input")!;
-    await act(async () => Simulate.change(input, { target: { value: "Keep this feedback" } } as unknown as Parameters<typeof Simulate.change>[1]));
+    await type(input, "Keep this feedback");
     await click("Save comment");
     expect(container.querySelector<HTMLInputElement>("input")?.value).toBe("Keep this feedback");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Offline");

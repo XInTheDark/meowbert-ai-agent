@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { ComponentPropsWithoutRef } from "react";
 import type { ExtraProps } from "react-markdown";
 import { resolveMarkdownImageSource } from "./markdownImageSource";

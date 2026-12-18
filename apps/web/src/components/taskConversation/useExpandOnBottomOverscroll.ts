@@ -27,7 +27,7 @@ function isAtBottomWithElementVisible(container: HTMLElement, element: HTMLEleme
 // Expands a collapsed message when the user keeps scrolling down after reaching
 // the bottom of the feed with that message's end in view (i.e. it is the last message).
 export function useExpandOnBottomOverscroll(
-  anchorRef: RefObject<HTMLElement>,
+  anchorRef: RefObject<HTMLElement | null>,
   enabled: boolean,
   onExpand: () => void
 ): void {

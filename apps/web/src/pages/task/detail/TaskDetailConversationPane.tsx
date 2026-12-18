@@ -45,7 +45,7 @@ interface TaskDetailConversationPaneProps {
   onLoadOlderMessages?: () => void;
   isTaskRunning: boolean;
   isThinking: boolean;
-  chatFeedRef: RefObject<HTMLDivElement>;
+  chatFeedRef: RefObject<HTMLDivElement | null>;
   onScroll?: () => void;
   onWheel?: (event: React.WheelEvent<HTMLDivElement>) => void;
   onConversationChanged: () => void;

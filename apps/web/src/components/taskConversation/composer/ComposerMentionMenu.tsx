@@ -1,7 +1,7 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalTypeaheadMenuPlugin } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { $createTextNode, COMMAND_PRIORITY_CRITICAL, type TextNode } from "lexical";
-import { useCallback, useMemo, useState } from "react";
+import { type JSX, useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { TaskAttachment } from "../../../lib/types";
 import { $createCitationNode } from "./CitationNode";

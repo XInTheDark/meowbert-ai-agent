@@ -9,7 +9,7 @@ interface UseToolInspectorScrollOptions {
 }
 
 export function useToolInspectorScroll(options: UseToolInspectorScrollOptions): {
-  bodyRef: RefObject<HTMLDivElement>;
+  bodyRef: RefObject<HTMLDivElement | null>;
   handleScroll: () => void;
 } {
   const bodyRef = useRef<HTMLDivElement>(null);

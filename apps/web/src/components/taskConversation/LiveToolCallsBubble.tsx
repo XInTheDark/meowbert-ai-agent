@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { ToolActivitySummaryCard } from "./ToolActivitySummaryCard";
 import type { LiveToolCall } from "../../lib/types";
 import { getLiveToolCallStepSummaries } from "../../task/activityStepSummaries";

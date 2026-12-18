@@ -154,7 +154,7 @@ function ToolOptionItem(props: {
 }
 
 interface ToolsPopoverContentProps {
-  popoverRef: RefObject<HTMLDivElement>;
+  popoverRef: RefObject<HTMLDivElement | null>;
   popoverStyle: CSSProperties | undefined;
   popoverClassName: string;
   label: string;

@@ -134,7 +134,7 @@ function AgentDropdownTrigger(props: {
 }
 
 function AgentSliderMenu(props: {
-  popoverRef: RefObject<HTMLDivElement>;
+  popoverRef: RefObject<HTMLDivElement | null>;
   popoverStyle: CSSProperties | undefined;
   popoverClassName: string;
   agents: AgentSummary[];
@@ -198,7 +198,7 @@ function AgentSliderMenu(props: {
 }
 
 function AgentDropdownMenu(props: {
-  popoverRef: RefObject<HTMLDivElement>;
+  popoverRef: RefObject<HTMLDivElement | null>;
   popoverStyle: CSSProperties | undefined;
   popoverClassName: string;
   agents: AgentSummary[];

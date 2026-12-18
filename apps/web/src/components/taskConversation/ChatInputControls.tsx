@@ -17,7 +17,7 @@ import { ConfirmStopButton } from "../tasks/ConfirmStopButton";
 interface ChatInputControlsProps {
   isSubmitting: boolean;
   subscriptionUsageWarning?: SubscriptionUsageWarning | null;
-  fileInputRef: RefObject<HTMLInputElement>;
+  fileInputRef: RefObject<HTMLInputElement | null>;
   popoverPlacement?: ChatToolsPopoverPlacement;
   onAttachFiles: (files: FileList | File[] | null) => void;
   onOpenCreateTextFile: () => void;

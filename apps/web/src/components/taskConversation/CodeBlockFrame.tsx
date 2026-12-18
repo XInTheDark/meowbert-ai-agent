@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback";

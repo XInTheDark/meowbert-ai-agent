@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type JSX, useEffect, useState } from "react";
 import { ChevronRight, ListChecks } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useOptionalWorkspaceApp } from "../../contexts/WorkspaceContext";

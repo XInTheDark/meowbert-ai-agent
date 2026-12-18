@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useActivityClock } from "../hooks/useActivityClock";
 

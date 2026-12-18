@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type JSX, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { TaskAssistantMessageDisplayPreferences } from "../../lib/types";
 import { ConversationMessageContent } from "./ConversationMessageContent";

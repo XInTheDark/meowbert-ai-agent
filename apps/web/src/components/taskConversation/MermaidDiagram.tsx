@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { type JSX, Suspense, useEffect, useRef, useState } from "react";
 import { CodeBlockFrame } from "./CodeBlockFrame";
 import { renderMermaidSvg } from "../../lib/mermaid";
 import { isThemeDark } from "../../lib/theme";

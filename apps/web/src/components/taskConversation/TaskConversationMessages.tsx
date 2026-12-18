@@ -53,7 +53,7 @@ export interface TaskConversationMessagesProps {
   searchSelectedMessageId?: string | null;
   searchForceExpandedMessageIds?: Set<string>;
   searchSelectedMatch?: TaskConversationSearchMatch | null;
-  conversationContainerRef?: RefObject<HTMLElement>;
+  conversationContainerRef?: RefObject<HTMLElement | null>;
 }
 
 

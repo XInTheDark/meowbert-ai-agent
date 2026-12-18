@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { AlertTriangle, ChevronRight } from "lucide-react";
 import type { HistoricalConversationItemsProps } from "./HistoricalConversationItems";
 import type { ConversationActivityGroup } from "./conversationActivityEntries";
