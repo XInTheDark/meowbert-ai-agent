@@ -7,6 +7,7 @@ import { DesktopComputerExecutorBridge } from "./components/desktop/DesktopCompu
 import { LoadingScreen } from "./components/LoadingScreen";
 import { AppRuntimeContext } from "./contexts/AppRuntimeContext";
 import { DesktopOpenInBrowserListener } from "./desktop/DesktopOpenInBrowserListener";
+import { DesktopTabsProvider } from "./desktop/tabs/DesktopTabsProvider";
 import { platform } from "./desktop/platform";
 import { usePublicServerConfig } from "./hooks/usePublicServerConfig";
 import { useThemePreference } from "./hooks/useThemePreference";
@@ -49,6 +50,7 @@ export function App() {
   const { themeMode, setThemeMode } = useThemePreference({ token, serverBaseUrl });
   const { config: publicServerConfig, refresh: refreshPublicServerConfig } = usePublicServerConfig(serverBaseUrl);
   const dismissFlash = useCallback(() => setFlash(null), []);
+  const handleTabLimit = useCallback(() => setFlash({ tone: "error", text: "Close a tab to open another." }), []);
 
   useEffect(() => {
     if (token) preloadDeferredModules();
@@ -105,18 +107,25 @@ export function App() {
       />
       <div className="page-root">
         <FlashToast flash={flash} onDismiss={dismissFlash} />
-        <AppRoutes
-          token={token}
-          serverBaseUrl={serverBaseUrl}
-          requiresServerSelection={requiresServerSelection}
-          isRuntimeRefreshing={runtime.isRefreshing}
-          themeMode={themeMode}
-          setThemeMode={setThemeMode}
-          setFlash={setFlash}
-          onToken={handleToken}
-          onLogout={handleLogout}
-          onSessionExpired={handleSessionExpired}
-        />
+        <DesktopTabsProvider
+          enabled={platform.capabilities.isDesktop}
+          serverId={activeServerProfile?.id ?? null}
+          platform={platform}
+          onTabLimit={handleTabLimit}
+        >
+          <AppRoutes
+            token={token}
+            serverBaseUrl={serverBaseUrl}
+            requiresServerSelection={requiresServerSelection}
+            isRuntimeRefreshing={runtime.isRefreshing}
+            themeMode={themeMode}
+            setThemeMode={setThemeMode}
+            setFlash={setFlash}
+            onToken={handleToken}
+            onLogout={handleLogout}
+            onSessionExpired={handleSessionExpired}
+          />
+        </DesktopTabsProvider>
       </div>
     </AppRuntimeContext.Provider>
   );

@@ -51,3 +51,19 @@ export interface DesktopShortcutPreferences {
   uploadFiles: string | null;
   revealFolder: string | null;
 }
+
+/** A tab action that the desktop app's menu, links or shortcuts ask the main window's page to carry out. */
+export type DesktopTabCommand =
+  | { type: "new" }
+  | { type: "close" }
+  | { type: "reopen" }
+  | { type: "next" }
+  | { type: "previous" }
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "open"; route: string; background: boolean };
+
+/** What the main window's page reports about its tabs, so the menu can decide between closing a tab and the window. */
+export interface DesktopTabsState {
+  count: number;
+}

@@ -82,6 +82,8 @@ function useProjectTaskListData(
     createEmptyTaskListPagination(1, DEFAULT_PAGE_SIZE)
   ));
   const [isLoading, setIsLoading] = useState(false);
+  // Loading while the rows for this same request are already on screen from the cache.
+  const [isRevalidating, setIsRevalidating] = useState(false);
   const [hasLoadedTaskList, setHasLoadedTaskList] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -120,6 +122,7 @@ function useProjectTaskListData(
 
     let cancelled = false;
     setIsLoading(true);
+    setIsRevalidating(Boolean(cached?.data));
     setLoadError(null);
     void (cached ? cached.promise : api.get<TaskListResponse>(taskListPath))
       .then((response) => {
@@ -136,7 +139,9 @@ function useProjectTaskListData(
         setLoadError(error instanceof Error ? error.message : String(error));
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (cancelled) return;
+        setIsLoading(false);
+        setIsRevalidating(false);
       });
     return () => {
       cancelled = true;
@@ -157,7 +162,7 @@ function useProjectTaskListData(
     refreshNonce
   ]);
 
-  return { tasks, pagination, isLoading, hasLoadedTaskList, loadError, setLoadError, setHasLoadedTaskList };
+  return { tasks, pagination, isLoading, isRevalidating, hasLoadedTaskList, loadError, setLoadError, setHasLoadedTaskList };
 }
 
 export function useProjectTaskList(api: ApiClient, activeProjectId: string | null | undefined, initialSearch = "") {

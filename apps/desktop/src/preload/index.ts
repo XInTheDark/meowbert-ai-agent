@@ -18,7 +18,9 @@ import type {
   DesktopRevealPathInput,
   DesktopComputerStatus,
   DesktopServerProfilesState,
-  DesktopShortcutPreferences
+  DesktopShortcutPreferences,
+  DesktopTabCommand,
+  DesktopTabsState
 } from "../shared";
 
 const capabilities = ipcRenderer.sendSync("desktop:get-capabilities") as DesktopCapabilities;
@@ -114,5 +116,13 @@ contextBridge.exposeInMainWorld("meowbertDesktop", {
     return () => {
       ipcRenderer.removeListener("desktop:quick-agent-activated", listener);
     };
-  }
+  },
+  onTabCommand: (callback: (command: DesktopTabCommand) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, command: DesktopTabCommand) => callback(command);
+    ipcRenderer.on("desktop:tab-command", listener);
+    return () => {
+      ipcRenderer.removeListener("desktop:tab-command", listener);
+    };
+  },
+  reportTabsState: (state: DesktopTabsState): void => ipcRenderer.send("desktop:tabs-state", state)
 });

@@ -1,0 +1,148 @@
+/* Desktop app tabs: a row above the page column, beside the sidebar, shown once a second tab is open. */
+
+.product-shell:has(> .desktop-tab-strip) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.product-shell:has(> .desktop-tab-strip) > .sidebar {
+  grid-row: 1 / -1;
+}
+
+.product-shell:has(> .desktop-tab-strip) > .main-column {
+  grid-column: -2 / -1;
+  grid-row: 2;
+}
+
+.desktop-tab-strip {
+  grid-column: -2 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-width: 0;
+  height: var(--control-xl);
+  padding: 0 var(--space-xs);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg);
+}
+
+.desktop-tab-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.desktop-tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+.desktop-tab {
+  flex: 0 1 12.5rem;
+  min-width: 6.5rem;
+  height: var(--control-md);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: 0 var(--space-2xs) 0 0.625rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: default;
+  user-select: none;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.desktop-tab:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.desktop-tab.active {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+.desktop-tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* Where a dragged tab will land. */
+.desktop-tab.drop-target {
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.desktop-tab-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-tab-close {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.desktop-tab:hover .desktop-tab-close,
+.desktop-tab.active .desktop-tab-close {
+  visibility: visible;
+}
+
+.desktop-tab-close:hover {
+  background: var(--hover-bg-strong);
+  color: var(--text);
+}
+
+.desktop-tab-new {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.desktop-tab-new:hover {
+  color: var(--text);
+}
+
+@media (min-width: 1121px) {
+  /* The floating sidebar's reveal button sits in the tab row, centred like the tabs. The sidebar's
+     top padding follows it, as it does without tabs, so the button still lines up when it peeks. */
+  .product-shell:has(> .desktop-tab-strip) .sidebar-reveal-btn {
+    top: calc((var(--control-xl) - var(--control-md)) / 2);
+  }
+
+  .product-shell:has(> .desktop-tab-strip) > .sidebar.floating {
+    padding-top: calc((var(--control-xl) - var(--control-md)) / 2);
+  }
+
+  .product-shell:has(> .sidebar.floating) > .desktop-tab-strip {
+    padding-left: 3rem;
+  }
+
+  /* With the button up in the tab row, the page lays out as it does with the sidebar pinned. */
+  .product-shell:has(> .desktop-tab-strip):has(> .sidebar.floating) > .main-column:not(.task-detail-route) {
+    padding-top: var(--page-pad);
+  }
+
+  .product-shell:has(> .desktop-tab-strip):has(> .sidebar.floating) > .main-column:not(.task-detail-route) > .project-navigation {
+    padding-left: 0;
+  }
+
+  .product-shell:has(> .desktop-tab-strip):has(> .sidebar.floating) .chat-task-topbar {
+    padding: 0.375rem 0.85rem;
+  }
+}

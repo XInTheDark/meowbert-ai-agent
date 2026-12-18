@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { ApiClient } from "../../../lib/api";
 import { useLatestValueRef } from "../../../hooks/useLatestValueRef";
 import { useTaskSnapshot } from "./useTaskSnapshot";
@@ -42,16 +42,21 @@ export function useTaskDetailData(options: UseTaskDetailDataOptions) {
   const inlineFileTicket = useTaskInlineFileTicket({ taskId, token, activeTaskIdRef });
 
   const { setTaskDetail, setIsTaskLoading, setTaskLoadError, setActiveLeafMessageId } = snapshot;
-  // A new task starts from an empty page and loads its snapshot and artifacts together.
+  const shownTaskIdRef = useRef<string | null>(null);
+  // A new task starts from an empty page and loads its snapshot and artifacts together. The same task
+  // shown again (a desktop tab coming back into view runs its effects again) refreshes in place.
   useEffect(() => {
-    setTaskDetail(null);
-    setIsTaskLoading(true);
-    setTaskLoadError(null);
-    clearArtifacts();
-    setActiveLeafMessageId(null);
-    onTaskReset();
+    if (shownTaskIdRef.current !== taskId) {
+      shownTaskIdRef.current = taskId;
+      setTaskDetail(null);
+      setIsTaskLoading(true);
+      setTaskLoadError(null);
+      clearArtifacts();
+      setActiveLeafMessageId(null);
+      onTaskReset();
+    }
     void loadTask({ includeArtifacts: true });
-  }, [clearArtifacts, loadTask, onTaskReset, setActiveLeafMessageId, setIsTaskLoading, setTaskDetail, setTaskLoadError]);
+  }, [taskId, clearArtifacts, loadTask, onTaskReset, setActiveLeafMessageId, setIsTaskLoading, setTaskDetail, setTaskLoadError]);
 
   const conversationRefreshVersion = useConversationRefreshVersion(taskId, snapshot.taskDetail?.task.status ?? null);
 

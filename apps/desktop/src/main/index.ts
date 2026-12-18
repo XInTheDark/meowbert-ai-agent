@@ -28,6 +28,7 @@ import type {
   DesktopLocalExecutionSettings,
   DesktopNavigationState,
   DesktopNotificationInput,
+  DesktopTabsState,
   DesktopPickedFile,
   DesktopRevealPathInput,
   DesktopServerProfilesState,
@@ -63,6 +64,8 @@ import {
 } from "./computer";
 import { computerUseService } from "./computer-use/service";
 import { formatDesktopVersion } from "./version";
+import { TABS_STATE_CHANNEL, createMainWindowTabs, tabMenuItems } from "./tabs/main-window-tabs";
+import { registerLinkContextMenu, routeFromAppUrl } from "./tabs/tab-links";
 
 registerDeviceFileScheme();
 
@@ -81,6 +84,7 @@ let activeComputerUseTaskId: string | null = null;
 let computerUseOverlayIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let computerUseStatusPollTimer: ReturnType<typeof setInterval> | null = null;
 let computerUsePopupState: "active" | "succeeded" | "failed" | "cancelled" = "active";
+const mainWindowTabs = createMainWindowTabs(() => mainWindow);
 
 const COMPUTER_USE_POPUP_WIDTH = 352;
 const COMPUTER_USE_POPUP_HEIGHT = 212;
@@ -151,22 +155,18 @@ function broadcastNavigationState(): void {
   mainWindow.webContents.send("desktop:navigation-state-changed", currentNavigationState());
 }
 
+// Each tab keeps its own history, so Back and Forward go to the page rather than the window.
 function navigateBack(): void {
-  if (mainWindow?.webContents.canGoBack()) {
-    mainWindow.webContents.goBack();
-    return;
-  }
-
-  broadcastNavigationState();
+  mainWindowTabs.send({ type: "back" });
 }
 
 function navigateForward(): void {
-  if (mainWindow?.webContents.canGoForward()) {
-    mainWindow.webContents.goForward();
-    return;
-  }
+  mainWindowTabs.send({ type: "forward" });
+}
 
-  broadcastNavigationState();
+function openRouteInTab(route: string, background: boolean): void {
+  if (!background) focusMainWindow();
+  mainWindowTabs.send({ type: "open", route, background });
 }
 
 function reloadWindow(): void {
@@ -183,6 +183,7 @@ function requestOpenInBrowser(): void {
 function installApplicationMenu(): void {
   const quickAgentAccelerator = currentShortcutPreferences.quickAgent?.trim() || undefined;
   const desktopDisplayVersion = formatDesktopVersion(app.getVersion());
+  const tabItems = tabMenuItems(mainWindowTabs, () => focusMainWindow());
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === "darwin"
       ? [{ role: "appMenu" as const }]
@@ -190,15 +191,18 @@ function installApplicationMenu(): void {
     {
       label: "File",
       submenu: [
+        ...tabItems.open,
+        { type: "separator" },
         {
           label: "Open in Browser",
           accelerator: "CommandOrControl+Shift+O",
           click: () => requestOpenInBrowser()
         },
         { type: "separator" },
+        ...tabItems.close,
         ...(process.platform === "darwin"
-          ? [{ role: "close" as const }]
-          : [{ role: "quit" as const }])
+          ? []
+          : [{ type: "separator" as const }, { role: "quit" as const }])
       ]
     },
     {
@@ -278,9 +282,11 @@ function installApplicationMenu(): void {
       submenu: [
         { role: "minimize" },
         { role: "zoom" },
+        { type: "separator" },
+        ...tabItems.switching,
         ...(process.platform === "darwin"
           ? [{ type: "separator" as const }, { role: "front" as const }]
-          : [{ role: "close" as const }])
+          : [])
       ]
     }
   ];
@@ -980,6 +986,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle("desktop:window-go-back", () => navigateBack());
   ipcMain.handle("desktop:window-go-forward", () => navigateForward());
   ipcMain.handle("desktop:window-reload", () => reloadWindow());
+  ipcMain.on(TABS_STATE_CHANNEL, (event, state: DesktopTabsState) => mainWindowTabs.report(event.sender, state));
   ipcMain.handle("desktop:show-quick-agent", async () => {
     await showQuickAgentWindow();
   });
@@ -1022,8 +1029,11 @@ function registerWindowNavigationEvents(window: BrowserWindow): void {
 }
 
 function registerExternalNavigation(window: BrowserWindow): void {
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    void safeOpenExternal(url);
+  window.webContents.setWindowOpenHandler(({ url, disposition }) => {
+    // A modified click or middle click on a link to a page of the app opens it in a tab.
+    const route = isInternalAppUrl(url) ? routeFromAppUrl(url) : null;
+    if (route) openRouteInTab(route, disposition === "background-tab");
+    else void safeOpenExternal(url);
     return { action: "deny" };
   });
 
@@ -1057,6 +1067,11 @@ function createMainWindow(initialRoute = MAIN_WINDOW_ROUTE): BrowserWindow {
 
   registerWindowNavigationEvents(mainWindow);
   registerExternalNavigation(mainWindow);
+  registerLinkContextMenu(mainWindow, { isInternalAppUrl, openInNewTab: (route) => openRouteInTab(route, false) });
+  // A reload starts the page over; until it reports its tabs again, Close Tab closes the window.
+  mainWindow.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) mainWindowTabs.forget();
+  });
 
   mainWindow.once("ready-to-show", () => {
     mainWindow?.show();
@@ -1064,6 +1079,7 @@ function createMainWindow(initialRoute = MAIN_WINDOW_ROUTE): BrowserWindow {
   });
   mainWindow.on("closed", () => {
     mainWindow = null;
+    mainWindowTabs.forget();
   });
 
   void loadRendererRoute(mainWindow, initialRoute);

@@ -77,7 +77,8 @@ export function ProjectTaskTree(props: ProjectTaskListSectionProps & { activeTas
   if (taskList.hasLoadedTaskList && taskList.tasks.length === 0 && folders.taskFolders.length === 0) {
     return <div className="task-list-empty">{describeEmptyTaskList(taskList)}</div>;
   }
-  if (taskList.isLoading) {
+  // A refresh that already shows this page's cached rows keeps them instead of a skeleton.
+  if (taskList.isLoading && !taskList.isRevalidating) {
     return <TaskListSkeleton rows={Math.min(Math.max(taskList.tasks.length, 3), 8)} />;
   }
 

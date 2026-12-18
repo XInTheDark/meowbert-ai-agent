@@ -9,7 +9,9 @@ import type {
   DesktopLocalExecutionSettings,
   DesktopLocalExecutionStatus,
   DesktopPickedFile,
-  DesktopShortcutPreferences
+  DesktopShortcutPreferences,
+  DesktopTabCommand,
+  DesktopTabsState
 } from "@meowbert/shared";
 
 export type { BridgeHandoffInfo, BridgeServerStatus, BridgeToolMode };
@@ -18,7 +20,9 @@ export type {
   DesktopLocalExecutionSettings,
   DesktopLocalExecutionStatus,
   DesktopPickedFile,
-  DesktopShortcutPreferences
+  DesktopShortcutPreferences,
+  DesktopTabCommand,
+  DesktopTabsState
 };
 
 export interface DesktopCapabilities {

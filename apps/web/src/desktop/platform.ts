@@ -8,7 +8,9 @@ import type {
   DesktopComputerStatus,
   DesktopLocalExecutionSettings,
   DesktopLocalExecutionStatus,
-  DesktopPickedFile
+  DesktopPickedFile,
+  DesktopTabCommand,
+  DesktopTabsState
 } from "@meowbert/shared";
 import {
   DEFAULT_DESKTOP_SHORTCUT_PREFERENCES,
@@ -134,6 +136,8 @@ interface DesktopBridge {
   onNavigateRequested: (callback: (route: string) => void) => () => void;
   onOpenInBrowserRequested?: (callback: () => void) => () => void;
   onQuickAgentActivated: (callback: () => void) => () => void;
+  onTabCommand?: (callback: (command: DesktopTabCommand) => void) => () => void;
+  reportTabsState?: (state: DesktopTabsState) => void;
 }
 
 declare global {
@@ -179,6 +183,9 @@ export interface PlatformAdapter {
   onNavigateRequested: (callback: (route: string) => void) => () => void;
   onOpenInBrowserRequested: (callback: () => void) => () => void;
   onQuickAgentActivated: (callback: () => void) => () => void;
+  /** Tab actions from the desktop menu, links and shortcuts. */
+  onTabCommand: (callback: (command: DesktopTabCommand) => void) => () => void;
+  reportTabsState: (state: DesktopTabsState) => void;
 }
 
 function normalizeBaseUrl(value: string): string {
@@ -499,6 +506,12 @@ function createWebPlatform(): PlatformAdapter {
     },
     onQuickAgentActivated(): () => void {
       return () => undefined;
+    },
+    onTabCommand(): () => void {
+      return () => undefined;
+    },
+    reportTabsState(): void {
+      return;
     }
   };
 }
@@ -561,7 +574,9 @@ function createDesktopPlatform(bridge: DesktopBridge): PlatformAdapter {
     focusMainWindow: bridge.focusMainWindow,
     onNavigateRequested: bridge.onNavigateRequested,
     onOpenInBrowserRequested: bridge.onOpenInBrowserRequested ?? (() => () => undefined),
-    onQuickAgentActivated: bridge.onQuickAgentActivated
+    onQuickAgentActivated: bridge.onQuickAgentActivated,
+    onTabCommand: bridge.onTabCommand ?? (() => () => undefined),
+    reportTabsState: bridge.reportTabsState ?? (() => undefined)
   };
 }
 
