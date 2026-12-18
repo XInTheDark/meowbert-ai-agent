@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
+import { useLatestValueRef } from "../../../hooks/useLatestValueRef";
 import type { ApiClient } from "../../../lib/api";
 import { API_CACHE_TTLS } from "../../../lib/api-cache";
 import type { Environment, FlashMessage, UserProfile, Workspace, WorkspaceSettings } from "../../../lib/types";
@@ -99,10 +100,14 @@ function useBootstrapWorkspaceLoader(input: WorkspaceBootstrapInput) {
 export function useWorkspaceBootstrap(input: WorkspaceBootstrapInput) {
   const [isBootstrapping, setIsBootstrapping] = useState(true);
   const bootstrapWorkspace = useBootstrapWorkspaceLoader(input);
-  const { api, activeWorkspaceId, activeEnvironmentId, navigate, onSessionExpired, setFlash, setNavError } = input;
+  const { api, activeWorkspaceId } = input;
+  // Read, not watched: the router gives `navigate` a new identity on every page change, and
+  // bootstrapping again would put the whole workspace back behind its loading screen.
+  const latest = useLatestValueRef(input);
 
   useEffect(() => {
     let cancelled = false;
+    const { activeEnvironmentId, navigate, onSessionExpired, setFlash, setNavError } = latest.current;
 
     async function bootstrap(): Promise<void> {
       setIsBootstrapping(true);
@@ -133,7 +138,7 @@ export function useWorkspaceBootstrap(input: WorkspaceBootstrapInput) {
       cancelled = true;
     };
     // The project is read once when the workspace opens; project switches re-bootstrap separately.
-  }, [api, bootstrapWorkspace, activeWorkspaceId, navigate, onSessionExpired, setFlash, setNavError]);
+  }, [api, bootstrapWorkspace, activeWorkspaceId, latest]);
 
   return { isBootstrapping, bootstrapWorkspace };
 }
