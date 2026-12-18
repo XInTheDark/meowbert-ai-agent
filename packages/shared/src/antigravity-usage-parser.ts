@@ -3,6 +3,7 @@ import type {
   AntigravityUsageBucket,
   AntigravityUsageGroup
 } from "./antigravity.js";
+import { isUnstartedAntigravityWindow, knownAntigravityWindowHours } from "./antigravity-rotation.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -28,14 +29,34 @@ function readFiniteNumber(record: Record<string, unknown>, keys: readonly string
   return null;
 }
 
+function readBoolean(record: Record<string, unknown>, keys: readonly string[]): boolean | null {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "boolean") return value;
+  }
+  return null;
+}
+
+function readNestedQuota(record: Record<string, unknown>): Record<string, unknown> | null {
+  if (isRecord(record.quotaInfo)) return record.quotaInfo;
+  if (isRecord(record.quota_info)) return record.quota_info;
+  return null;
+}
+
 function clampPercent(value: number): number {
   return Math.round(Math.max(0, Math.min(100, value)) * 10) / 10;
 }
 
-function readRemainingPercent(record: Record<string, unknown>): number | null {
+interface RemainingReading {
+  percent: number;
+  isFull: boolean;
+}
+
+function readRemainingReading(record: Record<string, unknown>): RemainingReading | null {
   const fraction = readFiniteNumber(record, ["remaining_fraction", "remainingFraction", "remaining"]);
   if (fraction !== null) {
-    return clampPercent(fraction <= 1 ? fraction * 100 : fraction);
+    const pct = fraction <= 1 ? fraction * 100 : fraction;
+    return { percent: clampPercent(pct), isFull: pct >= 100 };
   }
   const directPercent = readFiniteNumber(record, [
     "remaining_percent",
@@ -48,12 +69,12 @@ function readRemainingPercent(record: Record<string, unknown>): number | null {
     "percent"
   ]);
   if (directPercent !== null) {
-    return clampPercent(directPercent);
+    return { percent: clampPercent(directPercent), isFull: directPercent >= 100 };
   }
   const usedFraction = readFiniteNumber(record, ["used_fraction", "usedFraction"]);
   if (usedFraction !== null) {
     const usedPct = usedFraction <= 1 ? usedFraction * 100 : usedFraction;
-    return clampPercent(100 - usedPct);
+    return { percent: clampPercent(100 - usedPct), isFull: usedPct <= 0 };
   }
   const usedPercent = readFiniteNumber(record, [
     "used_percent",
@@ -62,14 +83,25 @@ function readRemainingPercent(record: Record<string, unknown>): number | null {
     "usedPercentage"
   ]);
   if (usedPercent !== null) {
-    return clampPercent(100 - usedPercent);
+    return { percent: clampPercent(100 - usedPercent), isFull: usedPercent <= 0 };
   }
-  const nestedQuota = isRecord(record.quotaInfo)
-    ? record.quotaInfo
-    : isRecord(record.quota_info)
-      ? record.quota_info
-      : null;
-  return nestedQuota ? readRemainingPercent(nestedQuota) : null;
+  const nestedQuota = readNestedQuota(record);
+  return nestedQuota ? readRemainingReading(nestedQuota) : null;
+}
+
+function isExplicitlyUnstarted(record: Record<string, unknown>): boolean {
+  const started = readBoolean(record, [
+    "window_started",
+    "windowStarted",
+    "is_started",
+    "isStarted",
+    "started",
+    "is_active",
+    "isActive"
+  ]);
+  if (started === false) return true;
+  const nestedQuota = readNestedQuota(record);
+  return nestedQuota ? isExplicitlyUnstarted(nestedQuota) : false;
 }
 
 function readResetTime(record: Record<string, unknown>): string | null {
@@ -84,17 +116,39 @@ function readResetTime(record: Record<string, unknown>): string | null {
     "resetIn"
   ]);
   if (direct) return direct;
-  const nestedQuota = isRecord(record.quotaInfo)
-    ? record.quotaInfo
-    : isRecord(record.quota_info)
-      ? record.quota_info
-      : null;
+  const nestedQuota = readNestedQuota(record);
   return nestedQuota ? readResetTime(nestedQuota) : null;
+}
+
+function normalizeResetTime(input: {
+  entry: Record<string, unknown>;
+  remaining: RemainingReading | null;
+  resetTime: string | null;
+  windowHours: number | null;
+  now: number;
+}): string | null {
+  const { entry, remaining, resetTime, windowHours, now } = input;
+  if (!resetTime) return null;
+  if (isExplicitlyUnstarted(entry)) return null;
+  const parsed = Date.parse(resetTime);
+  if (Number.isFinite(parsed) && parsed <= 0) return null;
+  if (
+    remaining?.isFull &&
+    isUnstartedAntigravityWindow({
+      remainingPercent: remaining.percent,
+      resetTime,
+      windowHours,
+      now
+    })
+  ) {
+    return null;
+  }
+  return resetTime;
 }
 
 function formatWindowLabel(raw: string): string {
   const lower = raw.toLowerCase();
-  if (lower.includes("5h") || lower.includes("5_hour") || lower.includes("five_hour") || lower.includes("5-hour")) {
+  if (/5[\s_-]*h|five[\s_-]*hour/.test(lower)) {
     return "5-hour";
   }
   if (lower.includes("weekly") || lower.includes("7d") || lower.includes("1w") || lower.includes("week")) {
@@ -109,20 +163,26 @@ function formatWindowLabel(raw: string): string {
   return raw;
 }
 
-function parseBucket(entry: Record<string, unknown>, index: number): AntigravityUsageBucket {
+function parseBucket(entry: Record<string, unknown>, index: number, now: number): AntigravityUsageBucket {
   const id = readString(entry, ["id", "bucket_id", "bucketId", "window", "name"]) ?? `bucket-${index + 1}`;
   const window = readString(entry, ["window", "window_type", "windowType", "period"]) ?? null;
   const rawLabel = readString(entry, ["display_name", "displayName", "label", "title", "name"]) ?? window ?? id;
+  const label = formatWindowLabel(rawLabel);
+  const remaining = readRemainingReading(entry);
+  const windowHours = knownAntigravityWindowHours({ id, label, window });
   return {
     id,
-    label: formatWindowLabel(rawLabel),
+    label,
     window,
-    remainingPercent: readRemainingPercent(entry),
-    resetTime: readResetTime(entry)
+    remainingPercent: remaining?.percent ?? null,
+    resetTime: normalizeResetTime({ entry, remaining, resetTime: readResetTime(entry), windowHours, now })
   };
 }
 
-function extractModelsFromGroup(entry: Record<string, unknown>): { names: string[]; minPercent: number | null; earliestReset: string | null } {
+function extractModelsFromGroup(
+  entry: Record<string, unknown>,
+  now: number
+): { names: string[]; minPercent: number | null; earliestReset: string | null } {
   const rawModels = Array.isArray(entry.models) ? entry.models : [];
   const names: string[] = [];
   let minPercent: number | null = null;
@@ -136,11 +196,11 @@ function extractModelsFromGroup(entry: Record<string, unknown>): { names: string
     if (!isRecord(item)) continue;
     const name = readString(item, ["display_name", "displayName", "label", "name", "model", "id"]);
     if (name) names.push(name);
-    const pct = readRemainingPercent(item);
-    if (pct !== null && (minPercent === null || pct < minPercent)) {
-      minPercent = pct;
+    const remaining = readRemainingReading(item);
+    if (remaining !== null && (minPercent === null || remaining.percent < minPercent)) {
+      minPercent = remaining.percent;
     }
-    const reset = readResetTime(item);
+    const reset = normalizeResetTime({ entry: item, remaining, resetTime: readResetTime(item), windowHours: null, now });
     if (reset && (!earliestReset || reset < earliestReset)) {
       earliestReset = reset;
     }
@@ -149,17 +209,23 @@ function extractModelsFromGroup(entry: Record<string, unknown>): { names: string
   return { names, minPercent, earliestReset };
 }
 
-function parseGroup(entry: Record<string, unknown>, index: number): AntigravityUsageGroup {
+function parseGroup(entry: Record<string, unknown>, index: number, now: number): AntigravityUsageGroup {
   const name = readString(entry, ["display_name", "displayName", "name", "label", "title"]) ?? `Group ${index + 1}`;
   const rawBuckets = [entry.buckets, entry.windows, entry.limits, entry.quotas].find(Array.isArray) ?? [];
-  const buckets = rawBuckets.filter(isRecord).map((bucket, idx) => parseBucket(bucket, idx));
-  const modelSummary = extractModelsFromGroup(entry);
-  const directPercent = readRemainingPercent(entry);
-  const directReset = readResetTime(entry);
+  const buckets = rawBuckets.filter(isRecord).map((bucket, idx) => parseBucket(bucket, idx, now));
+  const modelSummary = extractModelsFromGroup(entry, now);
+  const directRemaining = readRemainingReading(entry);
+  const directReset = normalizeResetTime({
+    entry,
+    remaining: directRemaining,
+    resetTime: readResetTime(entry),
+    windowHours: null,
+    now
+  });
 
   return {
     name,
-    remainingPercent: directPercent ?? modelSummary.minPercent,
+    remainingPercent: directRemaining?.percent ?? modelSummary.minPercent,
     resetTime: directReset ?? modelSummary.earliestReset,
     buckets,
     models: modelSummary.names,
@@ -209,7 +275,7 @@ function findCreditsRemaining(parsed: Record<string, unknown>): number | null {
   return null;
 }
 
-export function parseAntigravityUsageOutput(stdout: string): AntigravityCredentialUsageResult {
+export function parseAntigravityUsageOutput(stdout: string, now = Date.now()): AntigravityCredentialUsageResult {
   const trimmed = stdout.trim();
   if (!trimmed) {
     throw new Error("Antigravity usage command returned empty output.");
@@ -241,7 +307,7 @@ export function parseAntigravityUsageOutput(stdout: string): AntigravityCredenti
 
   const groups = findGroupsArray(parsed)
     .filter(isRecord)
-    .map((entry, idx) => parseGroup(entry, idx));
+    .map((entry, idx) => parseGroup(entry, idx, now));
   const creditsRemaining = findCreditsRemaining(parsed);
 
   return {

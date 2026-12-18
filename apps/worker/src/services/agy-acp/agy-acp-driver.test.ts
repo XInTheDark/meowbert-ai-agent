@@ -100,21 +100,16 @@ rl.on("line", async (line) => {
       return;
     }
     const text = msg.params.prompt[0].text;
-    const match = /session_code:\\s*"([^"]+)"/.exec(text);
-    const sessionCode = match ? match[1] : "current";
-    if (sessionCode !== "current") {
-      throw new Error("Expected static session_code: current for cache stability");
-    }
     const denied = await askPermission("bash");
     if (denied.outcome.optionId !== "deny") {
       throw new Error("Expected bash tool to be denied");
     }
-    const allowed = await askPermission("mcp_meowbert-bridge_meowbert_start");
+    const allowed = await askPermission("mcp_meowbert-bridge_meowbert_final_response");
     if (allowed.outcome.optionId !== "allow") {
-      throw new Error("Expected meowbert_start to be allowed");
+      throw new Error("Expected meowbert_final_response to be allowed");
     }
-    await callMcpTool("meowbert_start", { session_code: sessionCode });
-    await callMcpTool("meowbert_final_response", { session_code: sessionCode, message: "Done via ACP" });
+    const reply = text.includes("Follow-up check") ? "Follow-up via same ACP session" : "Done via ACP";
+    await callMcpTool("meowbert_final_response", { message: reply });
     send({
       jsonrpc: "2.0",
       id: msg.id,
@@ -331,5 +326,59 @@ describe("AgyAcpDriver", () => {
     await driver.stop();
     await driverDone;
     bridgeHost.registry.unregister("run-stall");
+  });
+
+  it("keeps the ACP session alive for a follow-up turn without re-running handshake", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile, scriptPath } = await createTempProfile();
+    const firstSession = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const handoff = bridgeHost.registry.register({ runId: "run-a", taskId: "task-reuse", mode: "sandbox", session: firstSession });
+
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [scriptPath],
+      profile,
+      bridgeHost,
+      bridgeSession: firstSession,
+      sessionCode: handoff.sessionCode,
+      keepAliveOnComplete: true
+    });
+
+    const firstDone = driver.start();
+    const firstTurn = await firstSession.handleModelTurn({
+      instructions: "Test task",
+      input: [{ role: "user", content: "Hello" }],
+      tools: []
+    });
+    expect(JSON.parse((firstTurn.output[0] as { arguments: string }).arguments)).toMatchObject({ message: "Done via ACP" });
+    firstSession.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-a");
+    await firstDone;
+    expect(driver.isAlive()).toBe(true);
+
+    const followUpSession = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    bridgeHost.registry.register({
+      runId: "run-b",
+      taskId: "task-reuse",
+      mode: "sandbox",
+      session: followUpSession,
+      sessionCode: handoff.sessionCode
+    });
+    const secondDone = driver.runFollowUpTurn({ bridgeSession: followUpSession, previousInputLength: 1 });
+    const secondTurn = await followUpSession.handleModelTurn({
+      instructions: "Test task",
+      input: [
+        { role: "user", content: "Hello" },
+        { role: "user", content: "Follow-up check" }
+      ],
+      tools: []
+    });
+    expect(JSON.parse((secondTurn.output[0] as { arguments: string }).arguments)).toMatchObject({
+      message: "Follow-up via same ACP session"
+    });
+    followUpSession.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-b");
+    await secondDone;
+    await driver.stop();
   });
 });

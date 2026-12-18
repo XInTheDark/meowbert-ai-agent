@@ -3,6 +3,7 @@ import type {
   AntigravityUsageBucket,
   AntigravityUsageGroup
 } from "@meowbert/shared";
+import { isUnstartedAntigravityWindow, knownAntigravityWindowHours } from "@meowbert/shared/antigravity-rotation";
 
 function formatPercent(value: number): string {
   return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`;
@@ -33,9 +34,20 @@ export function formatResetTime(value: string): { label: string; title: string }
   return { label: remHours > 0 ? `Resets in ${days}d ${remHours}h` : `Resets in ${days}d`, title };
 }
 
-function QuotaMeterRow(props: { label: string; remainingPercent: number | null; resetTime: string | null }) {
-  const reset = props.resetTime ? formatResetTime(props.resetTime) : null;
+function QuotaMeterRow(props: {
+  label: string;
+  remainingPercent: number | null;
+  resetTime: string | null;
+  windowHours?: number | null;
+}) {
   const pct = props.remainingPercent;
+  const unstarted = pct === 100 && isUnstartedAntigravityWindow({
+    remainingPercent: pct,
+    resetTime: props.resetTime,
+    windowHours: props.windowHours ?? null,
+    now: Date.now()
+  });
+  const reset = !unstarted && props.resetTime ? formatResetTime(props.resetTime) : null;
   const lowClass = pct !== null && pct <= 15 ? " is-low" : "";
 
   return (
@@ -44,7 +56,11 @@ function QuotaMeterRow(props: { label: string; remainingPercent: number | null; 
         <span>{props.label}</span>
         <span className="agy-quota-bucket-meta">
           <strong>{pct !== null ? `${formatPercent(pct)} left` : "Unknown"}</strong>
-          {reset ? <span className="muted-text" title={reset.title}>, {reset.label.toLowerCase()}</span> : null}
+          {unstarted
+            ? <span className="muted-text" title="Window starts counting down on first use">, not started</span>
+            : reset
+              ? <span className="muted-text" title={reset.title}>, {reset.label.toLowerCase()}</span>
+              : null}
         </span>
       </div>
       {pct !== null ? (
@@ -72,6 +88,7 @@ function QuotaGroupCard(props: { group: AntigravityUsageGroup }) {
               label={bucket.label}
               remainingPercent={bucket.remainingPercent}
               resetTime={bucket.resetTime}
+              windowHours={knownAntigravityWindowHours(bucket)}
             />
           ))}
         </div>

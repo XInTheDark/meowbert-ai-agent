@@ -16,4 +16,14 @@ describe("bridge tool schemas", () => {
     const tool = listBridgeMcpTools("standard").find((spec) => spec.mcpName === "meowbert_search_tools");
     expect((tool!.inputSchema as { required: string[] }).required).toEqual(["session_code"]);
   });
+
+  it("can omit meowbert_start and session_code for header-bound ACP sessions", () => {
+    const tools = listBridgeMcpTools("standard", { omitSessionCode: true, omitStartTool: true });
+    expect(tools.some((spec) => spec.mcpName === "meowbert_start")).toBe(false);
+    for (const tool of tools) {
+      const schema = tool.inputSchema as { properties: Record<string, unknown>; required: string[] };
+      expect(schema.properties).not.toHaveProperty("session_code");
+      expect(schema.required).not.toContain("session_code");
+    }
+  });
 });

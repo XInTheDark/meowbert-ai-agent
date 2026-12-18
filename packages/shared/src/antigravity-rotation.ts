@@ -61,51 +61,94 @@ export interface RankedAntigravityAccount {
   availability: AntigravityAccountAvailability;
   /** When a blocked account is expected back; null when no reset time is known. */
   availableAt: string | null;
+  /** True when the account's primary quota window has not started ticking yet. */
+  needsKickstart?: boolean;
 }
 
 interface WindowState {
   hours: number;
   remaining: number;
   resetMs: number | null;
+  started: boolean;
 }
 
 const HOUR_MS = 3_600_000;
 const DEFAULT_WINDOW_HOURS = 24;
+const FULL_WINDOW_TOLERANCE_MS = 5 * 60_000;
 const BLOCKED_WITHOUT_RESET_TTL_MS = HOUR_MS;
 const SHORT_WINDOW_WEIGHT = 0.5;
 const MIN_PACE = 0.02;
 const MAX_PACE = 50;
 
-function windowHours(bucket: AntigravityUsageBucket): number {
+export function knownAntigravityWindowHours(
+  bucket: Pick<AntigravityUsageBucket, "id" | "label" | "window">
+): number | null {
   const text = `${bucket.window ?? ""} ${bucket.label} ${bucket.id}`.toLowerCase();
-  if (/5.?h|five.?hour/.test(text)) return 5;
+  if (/5[\s_-]*h|five[\s_-]*hour/.test(text)) return 5;
   if (/week|7d|1w/.test(text)) return 168;
   if (/month|30d/.test(text)) return 720;
   if (/daily|24h|1d|day/.test(text)) return 24;
-  return DEFAULT_WINDOW_HOURS;
+  return null;
 }
 
-/** A window whose reset time has passed since the last check is full again. */
-function windowState(bucket: AntigravityUsageBucket, now: number): WindowState | null {
+/**
+ * Antigravity does not start a quota window until a model in that family is used.
+ * Before first use (or after a window resets), `agy usage` may omit `resetTime`,
+ * report an already-elapsed/epoch timestamp, or report a placeholder `now + window`.
+ */
+export function isUnstartedAntigravityWindow(input: {
+  remainingPercent: number | null;
+  resetTime: string | null;
+  windowHours: number | null;
+  now: number;
+  checkedAtMs?: number | null;
+}): boolean {
+  const { remainingPercent, resetTime, windowHours, now, checkedAtMs = null } = input;
+  if (remainingPercent === null) return false;
+  const parsed = resetTime ? Date.parse(resetTime) : NaN;
+  if (Number.isFinite(parsed) && parsed <= now) return true;
+  if (remainingPercent < 100) return false;
+  if (!Number.isFinite(parsed)) return true;
+  if (windowHours !== null) {
+    const referenceMs = checkedAtMs !== null && Number.isFinite(checkedAtMs) ? checkedAtMs : now;
+    if (parsed - referenceMs >= windowHours * HOUR_MS - FULL_WINDOW_TOLERANCE_MS) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A window whose reset time has passed or has not been kickstarted yet is full and unticking. */
+function windowState(bucket: AntigravityUsageBucket, now: number, checkedAtMs: number | null): WindowState | null {
   if (bucket.remainingPercent === null) return null;
-  const hours = windowHours(bucket);
+  const knownHours = knownAntigravityWindowHours(bucket);
+  const hours = knownHours ?? DEFAULT_WINDOW_HOURS;
+  if (isUnstartedAntigravityWindow({
+    remainingPercent: bucket.remainingPercent,
+    resetTime: bucket.resetTime,
+    windowHours: knownHours,
+    now,
+    checkedAtMs
+  })) {
+    return { hours, remaining: 100, resetMs: null, started: false };
+  }
   const parsed = bucket.resetTime ? Date.parse(bucket.resetTime) : NaN;
-  if (!Number.isFinite(parsed)) return { hours, remaining: bucket.remainingPercent, resetMs: null };
-  if (parsed <= now) return { hours, remaining: 100, resetMs: null };
-  return { hours, remaining: bucket.remainingPercent, resetMs: parsed };
+  if (!Number.isFinite(parsed)) return { hours, remaining: bucket.remainingPercent, resetMs: null, started: true };
+  return { hours, remaining: bucket.remainingPercent, resetMs: parsed, started: true };
 }
 
-function groupWindows(group: AntigravityUsageGroup, now: number): WindowState[] {
+function groupWindows(group: AntigravityUsageGroup, now: number, checkedAtMs: number | null): WindowState[] {
   const buckets = group.buckets.length > 0
     ? group.buckets
     : [{ id: group.name, label: group.name, window: null, remainingPercent: group.remainingPercent, resetTime: group.resetTime }];
-  return buckets.map((bucket) => windowState(bucket, now)).filter((state): state is WindowState => state !== null);
+  return buckets.map((bucket) => windowState(bucket, now, checkedAtMs)).filter((state): state is WindowState => state !== null);
 }
 
 function familyWindows(account: AntigravityRotationAccount, family: AntigravityQuotaFamily, now: number): WindowState[] {
   const groups = account.groups ?? [];
   const matching = groups.filter((group) => antigravityQuotaFamily(group.name) === family);
-  return (matching.length > 0 || groups.length !== 1 ? matching : groups).flatMap((group) => groupWindows(group, now));
+  const checkedAtMs = account.checkedAt ? Date.parse(account.checkedAt) : null;
+  return (matching.length > 0 || groups.length !== 1 ? matching : groups).flatMap((group) => groupWindows(group, now, checkedAtMs));
 }
 
 interface Assessment extends RankedAntigravityAccount {
@@ -167,14 +210,29 @@ function leastRemaining(windows: WindowState[]): number {
   return Math.min(100, ...windows.map((window) => window.remaining));
 }
 
+function needsKickstart(windows: WindowState[]): boolean {
+  const longest = longestWindow(windows);
+  return longest !== null && !longest.started;
+}
+
+function kickstartOrder(a: Assessment, b: Assessment): number {
+  return Number(needsKickstart(b.windows)) - Number(needsKickstart(a.windows));
+}
+
 function strategyOrder(strategy: AntigravityRotationStrategy, a: Assessment, b: Assessment, now: number): number {
   if (strategy === "fixed_order") return 0;
-  if (strategy === "balanced") return leastRemaining(b.windows) - leastRemaining(a.windows);
+  if (strategy === "balanced") {
+    return leastRemaining(b.windows) - leastRemaining(a.windows) || kickstartOrder(a, b);
+  }
   if (strategy === "soonest_reset") {
+    const kickstart = kickstartOrder(a, b);
+    if (kickstart !== 0) return kickstart;
     const resetA = longestWindow(a.windows)?.resetMs ?? Number.MAX_SAFE_INTEGER;
     const resetB = longestWindow(b.windows)?.resetMs ?? Number.MAX_SAFE_INTEGER;
     return resetA - resetB;
   }
+  const kickstart = kickstartOrder(a, b);
+  if (kickstart !== 0) return kickstart;
   return smartScore(b.windows, now) - smartScore(a.windows, now);
 }
 
@@ -199,5 +257,10 @@ export function rankAntigravityAccounts(input: {
       || strategyOrder(settings.strategy, a, b, now)
       || (settings.strategy === "fixed_order" ? 0 : lastPickedMs(a.account) - lastPickedMs(b.account))
       || a.account.position - b.account.position)
-    .map(({ id, availability, availableAt }) => ({ id, availability, availableAt }));
+    .map(({ id, availability, availableAt, windows }) => ({
+      id,
+      availability,
+      availableAt,
+      ...(availability !== "blocked" && needsKickstart(windows) ? { needsKickstart: true } : {})
+    }));
 }

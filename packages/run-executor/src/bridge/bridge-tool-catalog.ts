@@ -128,10 +128,40 @@ const CORE_PROXY_BY_MCP_NAME = new Map(
   BRIDGE_CORE_PROXY_TOOLS.map((spec) => [spec.mcpName, spec.meowbertToolName!])
 );
 
-export function listBridgeMcpTools(mode: BridgeToolMode): StaticMcpToolSpec[] {
-  return mode === "compact"
+export interface BridgeToolCatalogOptions {
+  /** Omit `session_code` from tool schemas when the transport supplies `X-Meowbert-Session-Code` on every call. */
+  omitSessionCode?: boolean;
+  /** Omit `meowbert_start` when the driver claims the session in-process and passes the prompt directly. */
+  omitStartTool?: boolean;
+}
+
+function stripSessionCode(spec: StaticMcpToolSpec): StaticMcpToolSpec {
+  const schema = spec.inputSchema as { properties?: Record<string, unknown>; required?: unknown[] };
+  const { session_code: _omitted, ...restProperties } = schema.properties ?? {};
+  const required = Array.isArray(schema.required)
+    ? schema.required.filter((key) => key !== "session_code")
+    : [];
+  return {
+    ...spec,
+    inputSchema: {
+      ...spec.inputSchema,
+      properties: restProperties,
+      required
+    }
+  };
+}
+
+export function listBridgeMcpTools(
+  mode: BridgeToolMode,
+  options?: BridgeToolCatalogOptions
+): StaticMcpToolSpec[] {
+  const base = mode === "compact"
     ? BRIDGE_META_TOOLS
     : [...BRIDGE_META_TOOLS, ...BRIDGE_CORE_PROXY_TOOLS];
+  const filtered = options?.omitStartTool
+    ? base.filter((spec) => spec.mcpName !== "meowbert_start")
+    : base;
+  return options?.omitSessionCode ? filtered.map(stripSessionCode) : filtered;
 }
 
 export function resolveCoreMeowbertToolName(mcpName: string): string | null {

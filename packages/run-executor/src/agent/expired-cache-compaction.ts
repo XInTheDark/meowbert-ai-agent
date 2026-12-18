@@ -39,7 +39,11 @@ export function shouldCompactExpiredCache(execution: AgentExecutionContext, nowM
   const readAtMs = lastCacheReadAtMs(execution);
   if (readAtMs === null) return false;
   const settings = resolveIdleCompactionForModel(execution.prepared.runtimeModel, snapshot.platform_model_metadata);
-  if (!settings.enabled || nowMs < readAtMs + settings.promptCacheTtlSeconds * 1000) return false;
+  if (!settings.enabled) return false;
+  const ttlExpired = nowMs >= readAtMs + settings.promptCacheTtlSeconds * 1000;
+  const lostStatefulSession = execution.state.lastModelRequestStartedAtMs === undefined
+    && execution.prepared.models.hasLiveSession?.() === false;
+  if (!ttlExpired && !lostStatefulSession) return false;
   const tokens = Math.max(
     measuredCacheTokens(execution),
     estimateContextItemsTokens(execution.state.dispatchState.conversationItems)

@@ -15,6 +15,8 @@ export interface BridgeMcpServerOptions {
   registry: BridgeRegistry;
   bearerToken: string;
   toolMode?: BridgeToolMode;
+  omitSessionCode?: boolean;
+  omitStartTool?: boolean;
   preferredPort?: number;
   onToolActivity?: (sessionCode: string, toolName: string, phase: "start" | "end") => void;
   transformToolResult?: (
@@ -78,6 +80,8 @@ export class BridgeMcpServer {
   private listeningPort: number | null = null;
   private bearerToken: string;
   private toolMode: BridgeToolMode;
+  private readonly omitSessionCode: boolean;
+  private readonly omitStartTool: boolean;
   private preferredPort: number;
   private lastError: string | null = null;
 
@@ -87,6 +91,8 @@ export class BridgeMcpServer {
     this.transformToolResult = options.transformToolResult;
     this.bearerToken = options.bearerToken;
     this.toolMode = options.toolMode ?? "standard";
+    this.omitSessionCode = options.omitSessionCode === true;
+    this.omitStartTool = options.omitStartTool === true;
     this.preferredPort = options.preferredPort ?? DEFAULT_BRIDGE_MCP_PORT;
   }
 
@@ -169,7 +175,10 @@ export class BridgeMcpServer {
     );
 
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: listBridgeMcpTools(this.toolMode).map((spec) => ({
+      tools: listBridgeMcpTools(this.toolMode, {
+        omitSessionCode: this.omitSessionCode,
+        omitStartTool: this.omitStartTool
+      }).map((spec) => ({
         name: spec.mcpName,
         description: spec.description,
         inputSchema: spec.inputSchema

@@ -50,4 +50,13 @@ describe("Antigravity rotation", () => {
     expect(await recordRotationFailure({ credentialId: "a", model: "gemini-pro", message: "Antigravity ACP turn was cancelled." })).toBe(false);
     expect(isAgyQuotaError("ACP error (code 429): RESOURCE_EXHAUSTED")).toBe(true);
   });
+
+  it("schedules a fast quota refresh when picking an unstarted account to kickstart", async () => {
+    accounts = [
+      { ...row("unstarted", 100, ""), quota_groups_json: [{ name: "Gemini Models", remainingPercent: null, resetTime: null, models: [], raw: {},
+        buckets: [{ id: "w", label: "Weekly", window: "weekly", remainingPercent: 100, resetTime: null }] }] }
+    ];
+    expect(await pick()).toBe("unstarted");
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("quota_next_check_at"), ["unstarted", true]);
+  });
 });

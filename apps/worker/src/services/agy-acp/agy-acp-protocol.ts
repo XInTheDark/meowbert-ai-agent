@@ -122,18 +122,6 @@ export function decideAcpPermission(input: {
   return { response: { outcome: { outcome: "cancelled" } }, allowed: false, shouldCancelTurn: true };
 }
 
-export function buildAgyInitialPrompt(options?: { webSearch?: boolean }): string {
-  const webLine = options?.webSearch === true
-    ? "Use your built-in `search_web` and `read_url_content` tools for web search and fetching web pages."
-    : "Do not use local shell or web tools.";
-  return [
-    "Call `meowbert_start` with `session_code: \"current\"` right now to load the Meowbert task instructions, conversation history, and available tools.",
-    "Execute workspace actions through the `meowbert-bridge` MCP tools, and use `read_file` only for staged image or PDF paths returned by those tools.",
-    webLine,
-    "Finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task` if appropriate)."
-  ].join("\n");
-}
-
 export function buildAgyContinuationNudgePrompt(options?: { webSearch?: boolean }): string {
   const toolsHint = options?.webSearch === true
     ? "the `meowbert-bridge` MCP tools (plus `read_file` for staged media and `search_web`/`read_url_content` for web lookups)"

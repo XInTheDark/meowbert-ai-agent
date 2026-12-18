@@ -19,6 +19,7 @@ function execution(input: {
   usedTokens?: number | null;
   tokens?: number;
   lane?: boolean;
+  hasLiveSession?: () => boolean;
 } = {}) {
   const longText = "word ".repeat(input.tokens ?? 200_000);
   return {
@@ -35,7 +36,8 @@ function execution(input: {
           prompt_cache_used_tokens: input.usedTokens ?? null
         }
       },
-      control: { emitEvent: vi.fn(async () => undefined), context: {} }
+      control: { emitEvent: vi.fn(async () => undefined), context: {} },
+      models: input.hasLiveSession ? { hasLiveSession: input.hasLiveSession } : {}
     },
     state: {
       contextManagement: { version: "v2", taskId: "task", windowId: "w1", contextNodeId: "n1" },
@@ -95,5 +97,12 @@ describe("expired cache compaction", () => {
     await clearExpiredCacheWindow(run);
     expect(resetV2ContextWindow).toHaveBeenCalledWith(run, "cache_expired");
     expect(run.maxRunSteps).toBe(50);
+  });
+
+  it("rolls over immediately when a stateful provider lost its live session, even before TTL expires", () => {
+    const lost = execution({ hasLiveSession: () => false });
+    const hooked = execution({ hasLiveSession: () => true });
+    expect(shouldCompactExpiredCache(lost, START_MS + 60_000)).toBe(true);
+    expect(shouldCompactExpiredCache(hooked, START_MS + 60_000)).toBe(false);
   });
 });

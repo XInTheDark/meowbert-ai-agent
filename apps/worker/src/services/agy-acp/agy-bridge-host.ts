@@ -17,6 +17,7 @@ export interface WorkerBridgeHost {
   bearerToken: string;
   onSessionToolActivity: (sessionCode: string, listener: BridgeToolActivityListener) => () => void;
   registerSessionMediaDir: (sessionCode: string, mediaDir: string) => () => void;
+  stageResultMedia: (sessionCode: string, result: BridgeMcpToolResult) => Promise<BridgeMcpToolResult>;
 }
 
 const registry = new BridgeRegistry();
@@ -48,9 +49,11 @@ async function transformSessionToolResult(
   });
 }
 
+const AGY_BRIDGE_CATALOG_OPTIONS = { omitSessionCode: true, omitStartTool: true } as const;
+
 export function getAllowedAgyBridgeToolNames(): ReadonlySet<string> {
   const names = new Set<string>();
-  for (const spec of listBridgeMcpTools("standard")) {
+  for (const spec of listBridgeMcpTools("standard", AGY_BRIDGE_CATALOG_OPTIONS)) {
     names.add(`mcp_${AGY_BRIDGE_MCP_SERVER_NAME}_${spec.mcpName}`);
   }
   return names;
@@ -71,6 +74,8 @@ export async function ensureWorkerBridgeHost(): Promise<WorkerBridgeHost> {
         registry,
         bearerToken,
         toolMode: "standard",
+        omitSessionCode: true,
+        omitStartTool: true,
         preferredPort: 0,
         onToolActivity: notifyToolActivity,
         transformToolResult: transformSessionToolResult
@@ -114,6 +119,9 @@ function buildHandle(endpointUrl: string, bearerToken: string): WorkerBridgeHost
           sessionMediaDirs.delete(sessionCode);
         }
       };
+    },
+    stageResultMedia(sessionCode, result) {
+      return transformSessionToolResult(sessionCode, "prompt", result);
     }
   };
 }

@@ -30,4 +30,7 @@ export interface ModelGateway {
   create(request: ModelGatewayRequest): Promise<ModelGatewayResult>;
   // True when the run's subscription user has used up their allowance.
   isQuotaExceeded(): Promise<boolean>;
+  // Optional for stateful session-backed providers (such as agy_acp): false when no live
+  // upstream session can be hooked onto, so Full idle compaction can roll over instead of replaying cold.
+  hasLiveSession?: () => boolean;
 }

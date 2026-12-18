@@ -49,16 +49,22 @@ export class BridgeRegistry {
     taskId: string;
     mode: LocalExecutionMode;
     session: BridgeSession;
+    sessionCode?: string;
   }): BridgeHandoffInfo {
     const existing = this.byRunId.get(input.runId);
     if (existing) {
       this.unregister(input.runId);
     }
+    const desiredCode = input.sessionCode?.trim();
+    if (desiredCode) {
+      const codeOwner = this.byCode.get(desiredCode);
+      if (codeOwner) this.unregister(codeOwner.runId);
+    }
     const entry: RegisteredBridgeEntry = {
       runId: input.runId,
       taskId: input.taskId,
       mode: input.mode,
-      sessionCode: this.generateSessionCode(),
+      sessionCode: desiredCode || this.generateSessionCode(),
       createdAt: new Date().toISOString(),
       session: input.session
     };

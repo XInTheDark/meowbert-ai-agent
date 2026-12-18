@@ -1,9 +1,8 @@
 import type { ModelUsageCounts } from "@meowbert/shared";
-import type { BridgeSession } from "@meowbert/run-executor/bridge/index";
+import type { BridgeMcpToolResult, BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AcpJsonRpcClient } from "./acp-jsonrpc-client.js";
 import {
   buildAgyContinuationNudgePrompt,
-  buildAgyInitialPrompt,
   decideAcpPermission,
   extractAgyTierMeta,
   matchConfigOptionValue,
@@ -37,23 +36,45 @@ export interface AgyAcpDriverOptions {
   inactivityTimeoutMs?: number;
   hardTurnTimeoutMs?: number;
   maxEndTurnNudges?: number;
+  /** Keep the ACP subprocess open after a clean run so follow-ups can reuse the same session. */
+  keepAliveOnComplete?: boolean;
   onUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
   onLog?: (message: string, meta?: Record<string, unknown>) => void;
+}
+
+export interface AgyFollowUpTurnInput {
+  bridgeSession: BridgeSession;
+  previousInputLength: number;
+  onUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
+}
+
+function extractTextFromBridgeResult(result: BridgeMcpToolResult): string {
+  return result.content
+    .filter((block): block is { type: "text"; text: string } => block.type === "text")
+    .map((block) => block.text)
+    .join("\n\n")
+    .trim();
 }
 
 export class AgyAcpDriver {
   private readonly options: AgyAcpDriverOptions;
   private readonly allowedTools: ReadonlySet<string>;
+  private activeBridgeSession: BridgeSession;
+  private activeOnUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
   private client: AcpJsonRpcClient | null = null;
   private acpSessionId: string | null = null;
   private tierName: string | null = null;
   private tierId: string | null = null;
   private latestContextUsage: { used: number; size: number } | null = null;
+  private lastError: string | null = null;
   private stopped = false;
+  private cleanedUp = false;
   private turnCancelled = false;
+  private turnActive = false;
   private inFlightMcpCalls = 0;
   private unsubscribeToolActivity: (() => void) | null = null;
   private unregisterMediaDir: (() => void) | null = null;
+  private onIdleExit: (() => void) | null = null;
   private inactivityTimer: NodeJS.Timeout | null = null;
   private hardTurnTimer: NodeJS.Timeout | null = null;
   private cancelEscalationTimer: NodeJS.Timeout | null = null;
@@ -61,6 +82,8 @@ export class AgyAcpDriver {
 
   constructor(options: AgyAcpDriverOptions) {
     this.options = options;
+    this.activeBridgeSession = options.bridgeSession;
+    this.activeOnUsage = options.onUsage;
     const allowed = new Set(getAllowedAgyBridgeToolNames());
     allowed.add("read_file");
     if (options.webSearch === true) {
@@ -74,10 +97,43 @@ export class AgyAcpDriver {
     return this.latestContextUsage;
   }
 
+  isAlive(): boolean {
+    return Boolean(!this.stopped && !this.cleanedUp && this.acpSessionId && this.client && !this.client.isClosed());
+  }
+
+  setOnIdleExit(listener: (() => void) | null): void {
+    this.onIdleExit = listener;
+  }
+
   start(): Promise<void> {
     if (this.runPromise) return this.runPromise;
-    this.runPromise = this.execute();
+    this.runPromise = this.executeInitial();
     return this.runPromise;
+  }
+
+  runFollowUpTurn(input: AgyFollowUpTurnInput): Promise<void> {
+    if (!this.isAlive() || !this.acpSessionId) {
+      const message = "Antigravity ACP session is no longer alive.";
+      input.bridgeSession.fail(message);
+      return Promise.resolve();
+    }
+    this.onIdleExit = null;
+    this.activeBridgeSession = input.bridgeSession;
+    this.activeOnUsage = input.onUsage;
+    this.turnCancelled = false;
+    this.inFlightMcpCalls = 0;
+    this.runPromise = this.executeTurn(this.acpSessionId, input.previousInputLength);
+    return this.runPromise;
+  }
+
+  async waitForTurnIdle(waitMs: number): Promise<boolean> {
+    if (this.runPromise && waitMs > 0) {
+      await Promise.race([
+        this.runPromise.catch(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, waitMs))
+      ]);
+    }
+    return !this.turnActive && this.isAlive();
   }
 
   async stop(options?: { gracefulPromptWaitMs?: number }): Promise<void> {
@@ -90,18 +146,29 @@ export class AgyAcpDriver {
     }
     this.stopped = true;
     this.turnCancelled = true;
+    this.onIdleExit = null;
+    if (this.client && this.acpSessionId && !this.client.isClosed()) {
+      this.client.notify("session/cancel", { sessionId: this.acpSessionId });
+    }
+    await this.cleanup();
+  }
+
+  private async cleanup(): Promise<void> {
+    if (this.cleanedUp) return;
+    this.cleanedUp = true;
     this.clearTimers();
     this.unsubscribeToolActivity?.();
     this.unsubscribeToolActivity = null;
     this.unregisterMediaDir?.();
     this.unregisterMediaDir = null;
-    if (this.client && this.acpSessionId && !this.client.isClosed()) {
-      this.client.notify("session/cancel", { sessionId: this.acpSessionId });
-    }
     if (this.client) {
-      await this.client.closeGracefully(this.acpSessionId);
+      await this.client.closeGracefully(this.acpSessionId).catch(() => undefined);
     }
-    await this.options.profile.cleanupAndSync({ tierName: this.tierName, tierId: this.tierId });
+    await this.options.profile.cleanupAndSync({
+      tierName: this.tierName,
+      tierId: this.tierId,
+      lastError: this.lastError
+    });
   }
 
   private clearTimers(): void {
@@ -152,10 +219,10 @@ export class AgyAcpDriver {
     this.cancelEscalationTimer = setTimeout(() => {
       this.client?.kill();
     }, CANCEL_ESCALATION_TIMEOUT_MS);
-    this.options.bridgeSession.fail(reason);
+    this.activeBridgeSession.fail(reason);
   }
 
-  private async execute(): Promise<void> {
+  private async connectSession(): Promise<string> {
     const command = this.options.command ?? (process.env.MEOWBERT_AGY_BIN?.trim() || "agy");
     const args = this.options.extraArgs ?? [
       "acp",
@@ -177,86 +244,122 @@ export class AgyAcpDriver {
       this.options.profile.mediaDir
     );
 
-    let lastError: string | null = null;
-    try {
-      this.client = new AcpJsonRpcClient({
-        command,
-        args,
-        cwd: this.options.profile.cwdDir,
-        env: {
-          ...process.env,
-          HOME: this.options.profile.homeDir,
-          AGY_CLI_DISABLE_AUTO_UPDATE: "true"
-        },
-        onRequest: async (request) => this.handleAgentRequest(request.method, request.params),
-        onNotification: (notification) => {
-          if (notification.method === "session/update") {
-            this.resetInactivityWatchdog();
-            const update = (notification.params as { update?: Record<string, unknown> } | undefined)?.update;
-            if (update?.sessionUpdate === "usage_update" && typeof update.used === "number" && Number.isFinite(update.used)) {
-              const size = typeof update.size === "number" && Number.isFinite(update.size) ? update.size : 0;
-              this.latestContextUsage = { used: Math.max(0, Math.floor(update.used)), size: Math.max(0, Math.floor(size)) };
-            }
-          }
-        },
-        onUnexpectedExit: (error) => {
-          if (!this.stopped) {
-            this.options.bridgeSession.fail(error.message);
+    this.client = new AcpJsonRpcClient({
+      command,
+      args,
+      cwd: this.options.profile.cwdDir,
+      env: {
+        ...process.env,
+        HOME: this.options.profile.homeDir,
+        AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+      },
+      onRequest: async (request) => this.handleAgentRequest(request.method, request.params),
+      onNotification: (notification) => {
+        if (notification.method === "session/update") {
+          this.resetInactivityWatchdog();
+          const update = (notification.params as { update?: Record<string, unknown> } | undefined)?.update;
+          if (update?.sessionUpdate === "usage_update" && typeof update.used === "number" && Number.isFinite(update.used)) {
+            const size = typeof update.size === "number" && Number.isFinite(update.size) ? update.size : 0;
+            this.latestContextUsage = { used: Math.max(0, Math.floor(update.used)), size: Math.max(0, Math.floor(size)) };
           }
         }
-      });
+      },
+      onUnexpectedExit: (error) => {
+        if (this.stopped) return;
+        if (this.turnActive) {
+          this.activeBridgeSession.fail(error.message);
+        } else {
+          this.onIdleExit?.();
+        }
+      }
+    });
 
-      const handshakeTimeout = this.options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
-      await this.client.request("initialize", {
-        protocolVersion: 1,
-        clientInfo: { name: "meowbert", version: "1.0.0" },
-        clientCapabilities: {}
-      }, handshakeTimeout);
+    const handshakeTimeout = this.options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
+    await this.client.request("initialize", {
+      protocolVersion: 1,
+      clientInfo: { name: "meowbert", version: "1.0.0" },
+      clientCapabilities: {}
+    }, handshakeTimeout);
 
-      const newSession = await this.client.request<Record<string, unknown>>("session/new", {
-        cwd: this.options.profile.cwdDir,
-        mcpServers: [{
-          type: "http",
-          name: AGY_BRIDGE_MCP_SERVER_NAME,
-          url: this.options.bridgeHost.endpointUrl,
-          headers: [
-            { name: "Authorization", value: `Bearer ${this.options.bridgeHost.bearerToken}` },
-            { name: "X-Meowbert-Session-Code", value: this.options.sessionCode }
-          ]
-        }]
-      }, handshakeTimeout);
+    const newSession = await this.client.request<Record<string, unknown>>("session/new", {
+      cwd: this.options.profile.cwdDir,
+      mcpServers: [{
+        type: "http",
+        name: AGY_BRIDGE_MCP_SERVER_NAME,
+        url: this.options.bridgeHost.endpointUrl,
+        headers: [
+          { name: "Authorization", value: `Bearer ${this.options.bridgeHost.bearerToken}` },
+          { name: "X-Meowbert-Session-Code", value: this.options.sessionCode }
+        ]
+      }]
+    }, handshakeTimeout);
 
-      const sessionId = typeof newSession.sessionId === "string" ? newSession.sessionId : null;
-      if (!sessionId) throw new Error("Antigravity ACP session/new did not return a sessionId.");
-      this.acpSessionId = sessionId;
+    const sessionId = typeof newSession.sessionId === "string" ? newSession.sessionId : null;
+    if (!sessionId) throw new Error("Antigravity ACP session/new did not return a sessionId.");
+    this.acpSessionId = sessionId;
 
-      const tier = extractAgyTierMeta(newSession);
-      this.tierName = tier.tierName;
-      this.tierId = tier.tierId;
+    const tier = extractAgyTierMeta(newSession);
+    this.tierName = tier.tierName;
+    this.tierId = tier.tierId;
 
-      await this.applyModelAndThinkingOptions(sessionId, newSession.configOptions, handshakeTimeout);
-      await this.drivePromptTurns(sessionId);
+    await this.applyModelAndThinkingOptions(sessionId, newSession.configOptions, handshakeTimeout);
+    return sessionId;
+  }
+
+  private async executeInitial(): Promise<void> {
+    this.turnActive = true;
+    try {
+      const sessionId = await this.connectSession();
+      await this.runClaimedTurn(sessionId);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      lastError = message;
-      if (!this.stopped) {
-        this.options.bridgeSession.fail(message);
-      }
+      this.lastError = message;
+      if (!this.stopped) this.activeBridgeSession.fail(message);
+      await this.cleanup();
+      return;
     } finally {
       this.clearTimers();
-      this.unsubscribeToolActivity?.();
-      this.unsubscribeToolActivity = null;
-      this.unregisterMediaDir?.();
-      this.unregisterMediaDir = null;
-      if (this.client) {
-        await this.client.closeGracefully(this.acpSessionId).catch(() => undefined);
-      }
-      await this.options.profile.cleanupAndSync({
-        tierName: this.tierName,
-        tierId: this.tierId,
-        lastError
-      });
+      this.turnActive = false;
     }
+    if (!this.options.keepAliveOnComplete || this.stopped) {
+      await this.cleanup();
+    }
+  }
+
+  private async executeTurn(sessionId: string, previousInputLength: number): Promise<void> {
+    this.turnActive = true;
+    try {
+      await this.runClaimedTurn(sessionId, previousInputLength);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.lastError = message;
+      if (!this.stopped) this.activeBridgeSession.fail(message);
+      await this.cleanup();
+      return;
+    } finally {
+      this.clearTimers();
+      this.turnActive = false;
+    }
+    if (!this.options.keepAliveOnComplete || this.stopped) {
+      await this.cleanup();
+    }
+  }
+
+  private async runClaimedTurn(sessionId: string, previousInputLength?: number): Promise<void> {
+    const claimed = await this.activeBridgeSession.claimStart(
+      typeof previousInputLength === "number" ? { previousInputLength } : undefined
+    );
+    if (claimed.isError) {
+      if (!this.isBridgeTerminal()) {
+        this.activeBridgeSession.fail(extractTextFromBridgeResult(claimed) || "Failed to start Meowbert bridge session.");
+      }
+      return;
+    }
+    const staged = this.options.bridgeHost.stageResultMedia
+      ? await this.options.bridgeHost.stageResultMedia(this.options.sessionCode, claimed)
+      : claimed;
+    const initialPrompt = extractTextFromBridgeResult(staged);
+    await this.drivePromptTurns(sessionId, initialPrompt);
   }
 
   private async handleAgentRequest(method: string, params: unknown): Promise<unknown> {
@@ -303,10 +406,10 @@ export class AgyAcpDriver {
     }
   }
 
-  private async drivePromptTurns(sessionId: string): Promise<void> {
+  private async drivePromptTurns(sessionId: string, initialPrompt: string): Promise<void> {
     const maxNudges = this.options.maxEndTurnNudges ?? MAX_END_TURN_NUDGES;
     const promptOptions = { webSearch: this.options.webSearch === true };
-    let promptText = buildAgyInitialPrompt(promptOptions);
+    let promptText = initialPrompt;
 
     for (let turn = 0; turn <= maxNudges; turn += 1) {
       if (this.stopped || this.isBridgeTerminal()) return;
@@ -322,17 +425,17 @@ export class AgyAcpDriver {
 
       const usage = parseAgyUsageCounts(result?.usage);
       if (usage) {
-        await this.options.onUsage?.(usage);
+        await this.activeOnUsage?.(usage);
       }
 
       if (this.stopped || this.isBridgeTerminal()) return;
       const stopReason = typeof result?.stopReason === "string" ? result.stopReason : "unknown";
       if (stopReason === "cancelled") {
-        this.options.bridgeSession.fail("Antigravity ACP turn was cancelled.");
+        this.activeBridgeSession.fail("Antigravity ACP turn was cancelled.");
         return;
       }
       if (turn === maxNudges) {
-        this.options.bridgeSession.fail(`Antigravity ACP ended (${stopReason}) without calling meowbert_final_response.`);
+        this.activeBridgeSession.fail(`Antigravity ACP ended (${stopReason}) without calling meowbert_final_response.`);
         return;
       }
       promptText = buildAgyContinuationNudgePrompt(promptOptions);
@@ -340,7 +443,7 @@ export class AgyAcpDriver {
   }
 
   private isBridgeTerminal(): boolean {
-    const status = this.options.bridgeSession.getStatus();
+    const status = this.activeBridgeSession.getStatus();
     return status === "completed" || status === "cancelled" || status === "parked";
   }
 }

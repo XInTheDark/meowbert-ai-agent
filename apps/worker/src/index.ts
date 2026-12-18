@@ -13,6 +13,7 @@ import { runAgentJob } from "@meowbert/run-executor/agent/index";
 import { createCloudRunEnvironment } from "./services/run-host/cloud-run-environment.js";
 import { startAgyQuotaRefreshLoop } from "./services/agy-acp/agy-quota-refresh.js";
 import { stopWorkerBridgeHost } from "./services/agy-acp/agy-bridge-host.js";
+import { agySessionPool } from "./services/agy-acp/agy-session-pool.js";
 import { createCloudHttpRunEnvironment } from "./services/run-host/cloud-http-run-environment.js";
 import { startRunApi } from "./services/run-api/runtime.js";
 import { startTaskRunRecoveryLoop } from "./services/tasks/task-run-recovery.js";
@@ -253,6 +254,7 @@ async function start(): Promise<void> {
     await stopAllWarmSandboxes();
     await runDeliveryLoop.stop();
     await runApi?.close();
+    await agySessionPool.clearAll();
     await stopWorkerBridgeHost();
     await closeQueue();
     await redis.quit();

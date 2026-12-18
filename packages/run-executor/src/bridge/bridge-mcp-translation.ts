@@ -165,6 +165,27 @@ export function extractInitialPromptBundle(
   };
 }
 
+/** Extracts only the new conversation items since `previousInputLength` for a hooked follow-up turn. */
+export function extractFollowUpPromptBundle(
+  body: Record<string, unknown>,
+  previousInputLength: number
+): BridgeMcpToolResult | null {
+  const inputItems = Array.isArray(body.input) ? body.input : [];
+  if (previousInputLength < 0 || previousInputLength >= inputItems.length) return null;
+  const sections: string[] = [];
+  const images: BridgeMcpContentBlock[] = [];
+  for (const item of inputItems.slice(previousInputLength)) {
+    const formatted = formatInputItemForPrompt(item);
+    if (formatted.text) sections.push(formatted.text);
+    if (formatted.images.length > 0) images.push(...formatted.images);
+  }
+  if (sections.length === 0 && images.length === 0) return null;
+  const text = sections.length > 0
+    ? sections.join("\n\n---\n\n")
+    : "Continue with the attached files and finish by calling `meowbert_final_response`.";
+  return { content: [{ type: "text", text }, ...images] };
+}
+
 function readOutputCallId(item: Record<string, unknown>): { callId: string; text: string } | null {
   if (item.type === "function_call_output" && typeof item.call_id === "string") {
     const text = typeof item.output === "string" ? item.output : JSON.stringify(item.output ?? "");

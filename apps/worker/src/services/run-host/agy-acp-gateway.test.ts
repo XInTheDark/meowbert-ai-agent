@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   hydrateCalls: 0,
   hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
   driverOptions: [] as Array<{ webSearch?: boolean }>,
+  followUpCalls: [] as Array<{ previousInputLength: number }>,
   rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
   hydratedIds: [] as string[]
 }));
@@ -45,9 +46,9 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
   return {
     ensureWorkerBridgeHost: vi.fn(async () => ({
       registry: {
-        register: ({ runId, session }: { runId: string; session: unknown }) => {
+        register: ({ runId, session, sessionCode }: { runId: string; session: unknown; sessionCode?: string }) => {
           sessions.set(runId, session);
-          return { sessionCode: runId };
+          return { sessionCode: sessionCode ?? runId };
         },
         unregister: (runId: string) => sessions.delete(runId)
       }
@@ -56,19 +57,33 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
 });
 vi.mock("../agy-acp/agy-acp-driver.js", () => ({
   AgyAcpDriver: class {
+    private alive = true;
     constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean }) {
       mocks.driverOptions.push({ webSearch: options.webSearch });
     }
     getLatestContextUsage() { return null; }
+    isAlive() { return this.alive; }
+    setOnIdleExit() { /* noop */ }
+    waitForTurnIdle() { return Promise.resolve(this.alive); }
     start() {
       const behavior = mocks.behaviors.shift();
       setTimeout(() => behavior?.(this.options.bridgeSession), 0);
       return Promise.resolve();
     }
-    stop() { return Promise.resolve(); }
+    runFollowUpTurn(input: { bridgeSession: unknown; previousInputLength: number }) {
+      mocks.followUpCalls.push({ previousInputLength: input.previousInputLength });
+      const behavior = mocks.behaviors.shift();
+      setTimeout(() => behavior?.(input.bridgeSession), 0);
+      return Promise.resolve();
+    }
+    stop() {
+      this.alive = false;
+      return Promise.resolve();
+    }
   }
 }));
 
+const { agySessionPool } = await import("../agy-acp/agy-session-pool.js");
 const { createAgyAwareModelGateway } = await import("./agy-acp-gateway.js");
 
 const failSession: DriverBehavior = (session) => session.fail("Antigravity quota exhausted.");
@@ -102,11 +117,13 @@ function turnRequest() {
 }
 
 describe("createAgyAwareModelGateway", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await agySessionPool.clearAll();
     mocks.behaviors.length = 0;
     mocks.hydrateCalls = 0;
     mocks.hydrateOptions.length = 0;
     mocks.driverOptions.length = 0;
+    mocks.followUpCalls.length = 0;
     mocks.rotation = null;
     mocks.hydratedIds.length = 0;
   });
@@ -157,5 +174,30 @@ describe("createAgyAwareModelGateway", () => {
 
     await expect(models.create(turnRequest())).rejects.toThrow(/quota exhausted/);
     expect(mocks.hydrateCalls).toBe(3);
+  });
+
+  it("parks a completed ACP session and hooks a follow-up run onto it", async () => {
+    mocks.behaviors.push(callTool, callTool);
+    const first = createGateway();
+    expect(first.models.hasLiveSession?.()).toBe(false);
+    await first.models.create(turnRequest());
+    first.onRunFinished({ status: "completed" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const followUp = createGateway();
+    expect(followUp.models.hasLiveSession?.()).toBe(true);
+    await followUp.models.create({
+      purpose: "turn",
+      body: {
+        input: [
+          { role: "user", content: "hello" },
+          { role: "user", content: "follow up" }
+        ],
+        tools: []
+      }
+    } as never);
+
+    expect(mocks.hydrateCalls).toBe(1);
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1 }]);
   });
 });

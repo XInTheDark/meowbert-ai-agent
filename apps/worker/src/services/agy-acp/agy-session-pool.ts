@@ -1,0 +1,126 @@
+import type { AgyAcpDriver } from "./agy-acp-driver.js";
+
+const MAX_IDLE_SESSIONS = 32;
+
+export interface PooledAgySession {
+  taskId: string;
+  sessionCode: string;
+  credentialId: string;
+  driver: AgyAcpDriver;
+  agyModel: string | null;
+  agyThinkingLevel: string | null;
+  webSearch: boolean;
+  lastInputLength: number;
+}
+
+export interface PooledAgyMatchCriteria {
+  agyModel: string | null;
+  agyThinkingLevel: string | null;
+  webSearch: boolean;
+  currentInputLength?: number;
+}
+
+interface StoredIdleSession extends PooledAgySession {
+  expiresAtMs: number;
+  expiryTimer: NodeJS.Timeout;
+}
+
+function matchesCriteria(entry: StoredIdleSession, criteria: PooledAgyMatchCriteria, nowMs: number): boolean {
+  if (nowMs >= entry.expiresAtMs || !entry.driver.isAlive()) return false;
+  if (entry.agyModel !== criteria.agyModel) return false;
+  if (entry.agyThinkingLevel !== criteria.agyThinkingLevel) return false;
+  if (entry.webSearch !== criteria.webSearch) return false;
+  if (typeof criteria.currentInputLength === "number" && criteria.currentInputLength < entry.lastInputLength) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Holds idle Antigravity ACP subprocesses between follow-up turns of the same task
+ * until the model's configured prompt-cache TTL expires. Sends zero keepalive traffic.
+ */
+export class AgySessionPool {
+  private readonly entries = new Map<string, StoredIdleSession>();
+
+  has(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): boolean {
+    const entry = this.entries.get(taskId);
+    if (!entry) return false;
+    if (matchesCriteria(entry, criteria, nowMs)) return true;
+    if (nowMs >= entry.expiresAtMs || !entry.driver.isAlive()) {
+      this.evict(taskId);
+    }
+    return false;
+  }
+
+  take(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): PooledAgySession | null {
+    const entry = this.entries.get(taskId);
+    if (!entry) return null;
+    if (!matchesCriteria(entry, criteria, nowMs)) {
+      this.evict(taskId);
+      return null;
+    }
+    clearTimeout(entry.expiryTimer);
+    entry.driver.setOnIdleExit(null);
+    this.entries.delete(taskId);
+    return {
+      taskId: entry.taskId,
+      sessionCode: entry.sessionCode,
+      credentialId: entry.credentialId,
+      driver: entry.driver,
+      agyModel: entry.agyModel,
+      agyThinkingLevel: entry.agyThinkingLevel,
+      webSearch: entry.webSearch,
+      lastInputLength: entry.lastInputLength
+    };
+  }
+
+  park(session: PooledAgySession, ttlMs: number, nowMs = Date.now()): boolean {
+    if (ttlMs <= 0 || !session.driver.isAlive()) {
+      void session.driver.stop().catch(() => undefined);
+      return false;
+    }
+    this.evict(session.taskId);
+    while (this.entries.size >= MAX_IDLE_SESSIONS) {
+      const oldestKey = this.entries.keys().next().value;
+      if (!oldestKey) break;
+      this.evict(oldestKey);
+    }
+    const expiryTimer = setTimeout(() => this.evict(session.taskId), ttlMs);
+    expiryTimer.unref?.();
+    const stored: StoredIdleSession = {
+      ...session,
+      expiresAtMs: nowMs + ttlMs,
+      expiryTimer
+    };
+    session.driver.setOnIdleExit(() => {
+      if (this.entries.get(session.taskId) === stored) {
+        this.evict(session.taskId);
+      }
+    });
+    this.entries.set(session.taskId, stored);
+    return true;
+  }
+
+  evict(taskId: string): void {
+    const entry = this.entries.get(taskId);
+    if (!entry) return;
+    this.entries.delete(taskId);
+    clearTimeout(entry.expiryTimer);
+    entry.driver.setOnIdleExit(null);
+    void entry.driver.stop().catch(() => undefined);
+  }
+
+  async clearAll(): Promise<void> {
+    const pending: Promise<void>[] = [];
+    for (const entry of this.entries.values()) {
+      clearTimeout(entry.expiryTimer);
+      entry.driver.setOnIdleExit(null);
+      pending.push(entry.driver.stop().catch(() => undefined));
+    }
+    this.entries.clear();
+    await Promise.all(pending);
+  }
+}
+
+export const agySessionPool = new AgySessionPool();

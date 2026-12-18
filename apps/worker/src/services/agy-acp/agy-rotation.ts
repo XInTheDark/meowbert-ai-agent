@@ -72,7 +72,17 @@ export async function pickRotationCredential(input: {
   // An account that failed for another reason is still better than no account.
   const picked = usable.find((account) => !input.avoidCredentialIds.has(account.id)) ?? usable[0];
   if (!picked) throw noAccountError(ranked);
-  await query("UPDATE antigravity_credentials SET last_picked_at = now() WHERE id = $1", [picked.id]);
+  // Pull the next check forward so an idle or newly kickstarted account gets its real reset time promptly.
+  await query(
+    `UPDATE antigravity_credentials
+        SET last_picked_at = now(),
+            quota_next_check_at = LEAST(
+              quota_next_check_at,
+              now() + CASE WHEN $2 THEN interval '1 minute' ELSE interval '3 minutes' END
+            )
+      WHERE id = $1`,
+    [picked.id, Boolean(picked.needsKickstart)]
+  );
   return picked.id;
 }
 

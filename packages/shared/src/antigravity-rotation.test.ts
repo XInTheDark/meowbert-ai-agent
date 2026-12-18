@@ -97,6 +97,34 @@ describe("rankAntigravityAccounts", () => {
     expect(rank("smart", [account("a", [0, null], [50, 50])])[0].availability).toBe("blocked");
     expect(rank("smart", [account("a", [0, null], [50, 50], { checkedAt: inHours(-2) })])[0].availability).toBe("unknown");
   });
+
+  it("kickstarts unstarted accounts early across smart, soonest_reset, and balanced", () => {
+    const expiring = account("expiring", [100, 5], [60, 10]);
+    const unstartedNull = account("unstarted-null", [100, null], [100, null]);
+    const unstartedPast = account("unstarted-past", [100, -1], [100, -2]);
+    const unstartedFullWindow = account("unstarted-placeholder", [100, 5], [100, 168], { checkedAt: inHours(0) });
+    const startedFull = account("started-full", [100, 3], [100, 120]);
+    const partialNoReset = account("partial-no-reset", [50, null], [50, null]);
+
+    const smartRanked = rank("smart", [expiring, unstartedNull]);
+    expect(ids(smartRanked)).toEqual(["unstarted-null", "expiring"]);
+    expect(smartRanked[0].needsKickstart).toBe(true);
+    expect(smartRanked[1].needsKickstart).toBeUndefined();
+
+    expect(ids(rank("smart", [expiring, unstartedPast]))).toEqual(["unstarted-past", "expiring"]);
+    expect(ids(rank("smart", [expiring, unstartedFullWindow]))).toEqual(["unstarted-placeholder", "expiring"]);
+    expect(ids(rank("soonest_reset", [expiring, unstartedNull, partialNoReset]))).toEqual([
+      "unstarted-null", "expiring", "partial-no-reset"
+    ]);
+    expect(ids(rank("balanced", [startedFull, unstartedNull]))).toEqual(["unstarted-null", "started-full"]);
+    expect(ids(rank("fixed_order", [expiring, unstartedNull]))).toEqual(["expiring", "unstarted-null"]);
+  });
+
+  it("alternates between multiple unstarted accounts using lastPickedAt", () => {
+    const picked = account("picked", [100, null], [100, null], { lastPickedAt: inHours(-0.01) });
+    const untouched = account("untouched", [100, null], [100, null], { lastPickedAt: null });
+    expect(ids(rank("smart", [picked, untouched]))).toEqual(["untouched", "picked"]);
+  });
 });
 
 describe("rotation settings", () => {

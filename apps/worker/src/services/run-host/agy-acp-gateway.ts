@@ -1,5 +1,6 @@
 import {
   resolveAgyAcpConfigForModel,
+  resolveIdleCompactionForModel,
   type ModelUsageCounts,
   type TaskExecutionJob
 } from "@meowbert/shared";
@@ -14,6 +15,7 @@ import { AgyAcpDriver } from "../agy-acp/agy-acp-driver.js";
 import { ensureWorkerBridgeHost, type WorkerBridgeHost } from "../agy-acp/agy-bridge-host.js";
 import { hydrateAgyProfileById, hydrateSelectedAgyProfile } from "../agy-acp/agy-profile-dir.js";
 import { pickRotationCredential, recordRotationFailure } from "../agy-acp/agy-rotation.js";
+import { agySessionPool } from "../agy-acp/agy-session-pool.js";
 import { platformUsageRecorder } from "../tasks/platform-usage.js";
 import type { ServerRunState } from "./bootstrap.js";
 
@@ -25,7 +27,10 @@ const MAX_QUOTA_SWITCHES_PER_TURN = 20;
 
 interface ActiveAgyRuntime {
   registrationId: string;
+  sessionCode: string;
   credentialId: string;
+  agyModel: string | null;
+  agyThinkingLevel: string | null;
   session: BridgeSession;
   driver: AgyAcpDriver;
   bridgeHost: WorkerBridgeHost;
@@ -92,13 +97,50 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
   let starting: Promise<ActiveAgyRuntime> | null = null;
   let sessionEpoch = 0;
 
-  function retireActive(outcome: RunFinishedOutcome): void {
+  function resolveIdlePoolTtlMs(run: ServerRunState): number {
+    const settings = resolveIdleCompactionForModel(
+      run.bootstrap.runtime.model,
+      run.snapshot.platform_model_metadata
+    );
+    return Math.max(0, settings.promptCacheTtlSeconds * 1000);
+  }
+
+  function retireActive(outcome: RunFinishedOutcome, allowPark = false): void {
     const current = active;
     active = null;
     if (!current) return;
     current.session.onRunEnded(outcome);
     current.bridgeHost.registry.unregister(current.registrationId);
     const gracefulPromptWaitMs = outcome.status === "completed" ? GRACEFUL_USAGE_WAIT_MS : 0;
+    if (allowPark && outcome.status === "completed") {
+      const ttlMs = (() => {
+        try { return resolveIdlePoolTtlMs(options.requireRun()); } catch { return 0; }
+      })();
+      if (ttlMs > 0) {
+        void current.driver.waitForTurnIdle(gracefulPromptWaitMs).then((idle) => {
+          if (idle) {
+            agySessionPool.park({
+              taskId: options.job.taskId,
+              sessionCode: current.sessionCode,
+              credentialId: current.credentialId,
+              driver: current.driver,
+              agyModel: current.agyModel,
+              agyThinkingLevel: current.agyThinkingLevel,
+              webSearch: current.webSearch,
+              lastInputLength: current.lastInputLength
+            }, ttlMs);
+          } else {
+            return current.driver.stop({ gracefulPromptWaitMs: 0 });
+          }
+        }).catch((error) => {
+          console.warn("[agy-acp] Error parking Antigravity ACP driver", {
+            runId: options.job.runId,
+            error: error instanceof Error ? error.message : String(error)
+          });
+        });
+        return;
+      }
+    }
     void current.driver.stop({ gracefulPromptWaitMs }).catch((error) => {
       console.warn("[agy-acp] Error stopping Antigravity ACP driver", {
         runId: options.job.runId,
@@ -133,11 +175,6 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         run.snapshot.platform_model_metadata
       );
       const bridgeHost = await ensureWorkerBridgeHost();
-      const profileOptions = { taskId: options.job.taskId, webSearch };
-      const rotated = await pickRotationCredential({ model: agyConfig.agyModel, avoidCredentialIds });
-      const profile = rotated
-        ? await hydrateAgyProfileById(rotated, profileOptions)
-        : await hydrateSelectedAgyProfile(profileOptions);
       const session = new BridgeSession({
         connectTimeoutMs: AGY_CONNECT_TIMEOUT_MS,
         idleTimeoutMs: AGY_IDLE_TIMEOUT_MS,
@@ -148,6 +185,52 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       });
       const registrationId = sessionEpoch === 0 ? options.job.runId : `${options.job.runId}:e${sessionEpoch}`;
       sessionEpoch += 1;
+      const onUsage = async (counts: ModelUsageCounts) => {
+        await recordAgyUsage(run, counts, options.reportTurnUsageError);
+      };
+
+      const pooled = avoidCredentialIds.size === 0
+        ? agySessionPool.take(options.job.taskId, {
+            agyModel: agyConfig.agyModel,
+            agyThinkingLevel: agyConfig.agyThinkingLevel,
+            webSearch,
+            currentInputLength
+          })
+        : null;
+      if (pooled) {
+        bridgeHost.registry.register({
+          runId: registrationId,
+          taskId: options.job.taskId,
+          mode: "sandbox",
+          session,
+          sessionCode: pooled.sessionCode
+        });
+        void pooled.driver.runFollowUpTurn({
+          bridgeSession: session,
+          previousInputLength: pooled.lastInputLength,
+          onUsage
+        });
+        const runtime: ActiveAgyRuntime = {
+          registrationId,
+          sessionCode: pooled.sessionCode,
+          credentialId: pooled.credentialId,
+          agyModel: pooled.agyModel,
+          agyThinkingLevel: pooled.agyThinkingLevel,
+          session,
+          driver: pooled.driver,
+          bridgeHost,
+          lastInputLength: currentInputLength,
+          webSearch
+        };
+        active = runtime;
+        return runtime;
+      }
+
+      const profileOptions = { taskId: options.job.taskId, webSearch };
+      const rotated = await pickRotationCredential({ model: agyConfig.agyModel, avoidCredentialIds });
+      const profile = rotated
+        ? await hydrateAgyProfileById(rotated, profileOptions)
+        : await hydrateSelectedAgyProfile(profileOptions);
       const handoff = bridgeHost.registry.register({
         runId: registrationId,
         taskId: options.job.taskId,
@@ -162,14 +245,16 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         webSearch,
         agyModel: agyConfig.agyModel,
         agyThinkingLevel: agyConfig.agyThinkingLevel,
-        onUsage: async (counts) => {
-          await recordAgyUsage(run, counts, options.reportTurnUsageError);
-        }
+        keepAliveOnComplete: true,
+        onUsage
       });
       void driver.start();
       const runtime: ActiveAgyRuntime = {
         registrationId,
+        sessionCode: handoff.sessionCode,
         credentialId: profile.credentialId,
+        agyModel: agyConfig.agyModel,
+        agyThinkingLevel: agyConfig.agyThinkingLevel,
         session,
         driver,
         bridgeHost,
@@ -253,11 +338,26 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       // actual turn cost is charged directly in onUsage when ACP returns result.usage.
       return { response, weightedTokens: 0 };
     },
-    isQuotaExceeded: () => options.directModels.isQuotaExceeded?.() ?? Promise.resolve(false)
+    isQuotaExceeded: () => options.directModels.isQuotaExceeded?.() ?? Promise.resolve(false),
+    hasLiveSession: () => {
+      const run = options.requireRun();
+      if (run.bootstrap.runtime.modelType !== "agy_acp") return true;
+      if (active?.driver.isAlive()) return true;
+      const agyConfig = resolveAgyAcpConfigForModel(
+        run.bootstrap.runtime.model,
+        run.snapshot.platform_model_metadata
+      );
+      const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
+      return agySessionPool.has(options.job.taskId, {
+        agyModel: agyConfig.agyModel,
+        agyThinkingLevel: agyConfig.agyThinkingLevel,
+        webSearch
+      });
+    }
   };
 
   function onRunFinished(outcome: RunFinishedOutcome): void {
-    retireActive(outcome);
+    retireActive(outcome, true);
   }
 
   return { models, onRunFinished };

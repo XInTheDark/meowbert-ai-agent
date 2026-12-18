@@ -15,14 +15,6 @@ export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): stri
   const tools = options.webSearch
     ? ["send_message", "read_file", "search_web", "read_url_content"]
     : ["send_message", "read_file"];
-  const instructions = [
-    "Use the configured meowbert-bridge MCP tools for all workspace file reads, edits, shell commands, skills, and artifacts.",
-    "Use `read_file` only for staged image or PDF paths returned by `meowbert-bridge` tools. Never read unrelated local files.",
-    ...(options.webSearch
-      ? ["Use `search_web` and `read_url_content` for web searches and fetching web pages."]
-      : []),
-    "Do not attempt to run local commands or write local files."
-  ];
   return [
     "---",
     "name: mcp-only",
@@ -33,7 +25,7 @@ export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): stri
     "commandExecutionPolicy: off",
     "inheritMcp: true",
     "---",
-    ...instructions
+    "You drive a remote Meowbert workspace through `meowbert-bridge` MCP tools. Never run local commands or write local files."
   ].join("\n") + "\n";
 }
 

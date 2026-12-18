@@ -7,6 +7,7 @@ import {
 } from "@meowbert/shared";
 import {
   buildSyntheticBridgeResponse,
+  extractFollowUpPromptBundle,
   extractInitialPromptBundle,
   extractToolResultsFromRequestDelta,
   normalizeBridgeTools,
@@ -222,7 +223,7 @@ export class BridgeSession {
     });
   }
 
-  async claimStart(): Promise<BridgeMcpToolResult> {
+  async claimStart(options?: { previousInputLength?: number }): Promise<BridgeMcpToolResult> {
     if (this.status === "cancelled") {
       return errorToolResult("RUN_CANCELLED: This Meowbert run was cancelled.");
     }
@@ -247,6 +248,10 @@ export class BridgeSession {
           this.park(reason);
         }, this.idleTimeoutMs);
       }
+    }
+    if (typeof options?.previousInputLength === "number") {
+      const followUp = extractFollowUpPromptBundle(body, options.previousInputLength);
+      if (followUp) return followUp;
     }
     return extractInitialPromptBundle(body, this.promptOptions);
   }
