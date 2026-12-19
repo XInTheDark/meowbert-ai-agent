@@ -31,9 +31,13 @@ export async function saveWorkspaceMemoryHistory(workspaceId: string, meta: Hist
   if (elapsedMs >= SLOW_SAVE_MS) console.warn(`${line}, slow storage?`);
   else console.info(line);
   if (result.status !== "unchanged") {
-    // Redis is only needed to announce a new step.
-    const { redis } = await import("../../lib/redis.js");
-    await redis.publish(MEMORY_HISTORY_EVENT_CHANNEL, workspaceId);
+    // Redis is only needed to announce a new step; the pending push is already in the database.
+    try {
+      const { redis } = await import("../../lib/redis.js");
+      await redis.publish(MEMORY_HISTORY_EVENT_CHANNEL, workspaceId);
+    } catch (error) {
+      console.warn(`[memory-history] Unable to announce saved history for workspace ${workspaceId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   if (result.status === "deferred" || !target.repo.workTree) return null;
   return { repo: target.repo, oversized: result.oversized };

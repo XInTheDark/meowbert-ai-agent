@@ -32,6 +32,8 @@ interface WorkspaceMemoryEntry {
   // Starting and stopping the watcher, one at a time.
   lifecycle: Promise<void>;
   syncPromise: Promise<void>;
+  latestSync: Promise<void>;
+  activeSyncs: number;
   boundedSync: Promise<void> | null;
   debounceTimer: NodeJS.Timeout | null;
   lastOptimizeAtMs: number;
@@ -48,6 +50,8 @@ function createEntry(resolvedWorkspaceRoot: string): WorkspaceMemoryEntry {
     watcher: null,
     lifecycle: Promise.resolve(),
     syncPromise: Promise.resolve(),
+    latestSync: Promise.resolve(),
+    activeSyncs: 0,
     boundedSync: null,
     debounceTimer: null,
     lastOptimizeAtMs: 0,
@@ -72,12 +76,16 @@ function scanSource(entry: WorkspaceMemoryEntry): MemoryIndexSource {
 }
 
 function queueSync(entry: WorkspaceMemoryEntry, source: MemoryIndexSource = scanSource(entry)): Promise<void> {
+  entry.activeSyncs += 1;
   entry.syncPromise = entry.syncPromise.catch(() => undefined).then(async () => {
     if (entry.stopped) {
       return;
     }
     await syncMemoryIndex(entry, source);
+  }).finally(() => {
+    entry.activeSyncs -= 1;
   });
+  entry.latestSync = entry.syncPromise;
 
   return entry.syncPromise;
 }
@@ -183,10 +191,19 @@ export async function syncWorkspaceMemoryNow(workspaceRoot: string): Promise<voi
 }
 
 // Syncs from what a Memory history save recorded, without going over the folder.
-export async function syncWorkspaceMemoryFromHistory(workspaceRoot: string, saved: SavedMemoryHistory): Promise<void> {
+export function syncWorkspaceMemoryFromHistory(workspaceRoot: string, saved: SavedMemoryHistory): Promise<void> {
   const entry = getOrCreateEntry(workspaceRoot);
-  await stopFileWatcher(entry);
-  await queueSync(entry, historyIndexSource({ ...saved, memoryDir: entry.paths.memoryDir }));
+  entry.activeSyncs += 1;
+  const run = (async () => {
+    try {
+      await stopFileWatcher(entry);
+      await queueSync(entry, historyIndexSource({ ...saved, memoryDir: entry.paths.memoryDir }));
+    } finally {
+      entry.activeSyncs -= 1;
+    }
+  })();
+  entry.latestSync = run;
+  return run;
 }
 
 // Longest a caller that needs an answer now waits for a sync. A small Memory syncs well inside it.
@@ -202,7 +219,8 @@ export async function awaitMemorySyncWithin(
   waitMs: number = MEMORY_SYNC_WAIT_MS
 ): Promise<boolean> {
   const entry = getOrCreateEntry(workspaceRoot);
-  if (!entry.boundedSync) {
+  let waitOn = entry.boundedSync ?? (entry.activeSyncs > 0 ? entry.latestSync : null);
+  if (!waitOn) {
     const running = sync().finally(() => {
       if (entry.boundedSync === running) {
         entry.boundedSync = null;
@@ -211,6 +229,7 @@ export async function awaitMemorySyncWithin(
     // A failed sync is recorded in the status file, which is what callers report.
     running.catch(() => undefined);
     entry.boundedSync = running;
+    waitOn = running;
   }
 
   let timer: NodeJS.Timeout | null = null;
@@ -218,7 +237,7 @@ export async function awaitMemorySyncWithin(
     timer = setTimeout(() => resolve(false), waitMs);
   });
   try {
-    return await Promise.race([entry.boundedSync.then(() => true, () => true), timedOut]);
+    return await Promise.race([waitOn.then(() => true, () => true), timedOut]);
   } finally {
     if (timer) {
       clearTimeout(timer);

@@ -43,6 +43,7 @@ import {
   syncWorkspaceMemoryNow,
   type SavedMemoryHistory
 } from "./index.js";
+import { awaitMemorySyncWithin } from "./watcher.js";
 import { getWorkspaceMemoryPaths } from "./shared.js";
 
 let workspaceRoot: string;
@@ -178,4 +179,65 @@ describe("indexing Memory from its history", () => {
     await syncWorkspaceMemoryFromHistory(workspaceRoot, await saveStep());
     expect(Object.keys(readManifest().files)).toEqual([".memory/preferences.md"]);
   }, 60_000);
+
+  it("drops an earlier tracked text file once overwritten with an oversized binary file", async () => {
+    write("preferences.md", "Use pnpm for package management.\n");
+    write("notes.md", "The project uses yarn workspaces.\n");
+    await syncWorkspaceMemoryFromHistory(workspaceRoot, await saveStep());
+    expect((await search("yarn")).items.map((item) => item.relative_path)).toContain(".memory/notes.md");
+
+    const binary = Buffer.alloc(1024 * 1024 + 64, 0);
+    write("notes.md", binary);
+    const saved = await saveStep();
+    expect(saved.oversized).toEqual(["notes.md"]);
+    await syncWorkspaceMemoryFromHistory(workspaceRoot, saved);
+
+    expect(Object.keys(readManifest().files)).toEqual([".memory/preferences.md"]);
+    expect((await search("yarn")).items.map((item) => item.relative_path)).not.toContain(".memory/notes.md");
+  });
+
+  it("preserves the searchable index if the history working copy disappears before sync", async () => {
+    write("preferences.md", "Use pnpm for package management.\n");
+    const saved = await saveStep();
+    await syncWorkspaceMemoryFromHistory(workspaceRoot, saved);
+
+    fs.rmSync(target.repo.gitDir, { recursive: true, force: true });
+    await syncWorkspaceMemoryFromHistory(workspaceRoot, saved);
+
+    const result = await search("pnpm");
+    expect(result.sync_status.state).toBe("error");
+    expect(result.items[0]?.relative_path).toBe(".memory/preferences.md");
+  });
+
+  it("keeps manifest metadata for binary-only Memory so searches do not re-trigger syncs", async () => {
+    write("diagram.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1, 2, 3]));
+    await syncWorkspaceMemoryFromHistory(workspaceRoot, await saveStep());
+
+    const manifest = readManifest();
+    expect(manifest.files).toEqual({});
+    expect(manifest.source_tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(manifest.ignored_blobs).toHaveLength(1);
+
+    const before = fs.readFileSync(getWorkspaceMemoryPaths(workspaceRoot).manifestPath, "utf8");
+    await syncWorkspaceMemoryFromHistory(workspaceRoot, await saveStep());
+    expect(fs.readFileSync(getWorkspaceMemoryPaths(workspaceRoot).manifestPath, "utf8")).toBe(before);
+
+    const result = await search("pnpm");
+    expect(result.sync_status.state).toBe("ready");
+    expect(result.sync_status.search_target).toBe("none");
+    expect(result.items).toEqual([]);
+  });
+
+  it("shares an in-flight history sync instead of starting a second refresh", async () => {
+    write("preferences.md", "Use pnpm for package management.\n");
+    const saved = await saveStep();
+    const inFlight = syncWorkspaceMemoryFromHistory(workspaceRoot, saved);
+    const redundant = vi.fn(async () => undefined);
+
+    await awaitMemorySyncWithin(workspaceRoot, redundant, 5_000);
+    await inFlight;
+
+    expect(redundant).not.toHaveBeenCalled();
+    expect((await search("pnpm")).items[0]?.relative_path).toBe(".memory/preferences.md");
+  });
 });

@@ -2,7 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const history = vi.hoisted(() => ({
   saves: [] as Array<{ source: string; finish: () => void }>,
-  workTree: "/workspace/.memory" as string | null
+  workTree: "/workspace/.memory" as string | null,
+  status: "unchanged" as "saved" | "unchanged",
+  publishError: null as Error | null
+}));
+
+vi.mock("../../lib/redis.js", () => ({
+  redis: {
+    publish: vi.fn(async () => {
+      if (history.publishError) throw history.publishError;
+      return 1;
+    })
+  }
 }));
 
 vi.mock("@meowbert/shared/memory-history", () => ({
@@ -13,7 +24,14 @@ vi.mock("@meowbert/shared/memory-history", () => ({
   })),
   // Each save stays open until the test finishes it, like a slow pass over network storage.
   saveMemoryHistory: vi.fn(({ meta }: { meta: { source: string } }) => new Promise((resolve) => {
-    history.saves.push({ source: meta.source, finish: () => resolve({ status: "unchanged", oversized: ["big.md"] }) });
+    history.saves.push({
+      source: meta.source,
+      finish: () => resolve(
+        history.status === "saved"
+          ? { status: "saved", commit: "a".repeat(40), oversized: ["big.md"] }
+          : { status: "unchanged", oversized: ["big.md"] }
+      )
+    });
   }))
 }));
 vi.mock("./context.js", () => ({ memoryHistoryContext: () => ({ db: vi.fn() }) }));
@@ -27,6 +45,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 beforeEach(() => {
   history.saves = [];
   history.workTree = "/workspace/.memory";
+  history.status = "unchanged";
+  history.publishError = null;
 });
 
 describe("saving Memory history in the background", () => {
@@ -71,5 +91,14 @@ describe("saving Memory history in the background", () => {
     await settle();
     history.saves[0]!.finish();
     expect(await saved).toBeNull();
+  });
+
+  it("still hands the saved history to the index if Redis publish fails", async () => {
+    history.status = "saved";
+    history.publishError = new Error("redis down");
+    const saved = saveWorkspaceMemoryHistoryInBackground("w", outside);
+    await settle();
+    history.saves[0]!.finish();
+    expect(await saved).toEqual({ repo: { gitDir: "/history/w/repo.git", workTree: "/workspace/.memory" }, oversized: ["big.md"] });
   });
 });

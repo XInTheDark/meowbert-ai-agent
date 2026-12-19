@@ -2,7 +2,7 @@
 export * from "./memory-history/types.js";
 export * from "./memory-history/paths.js";
 export { runGit, GitError, type HistoryRepo } from "./memory-history/git.js";
-export { listHistoryFiles, readHistoryBlobs, type HistoryFile, type HistoryFiles } from "./memory-history/files.js";
+export { historyTree, listHistoryFiles, readHistoryBlobs, type HistoryFile, type HistoryFiles } from "./memory-history/files.js";
 export { withHistoryLock, isLockedError } from "./memory-history/lock.js";
 export { ensureHistoryRepo, hasHistoryRepo, headCommit, isHistoryStep } from "./memory-history/repo.js";
 export { formatStepMessage, parseStepMessage, type HistoryStepMeta } from "./memory-history/message.js";

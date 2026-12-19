@@ -59,13 +59,18 @@ async function persistReadyStatus(target: MemoryIndexTarget, startedAt: string, 
   }));
 }
 
-async function handleEmptyMemory(target: MemoryIndexTarget, connection: Connection, startedAt: string): Promise<void> {
-  const table = await openMemoryTable(connection);
+async function handleEmptyMemory(step: SyncStep, manifest: MemoryManifest | null): Promise<void> {
+  const table = await openMemoryTable(step.connection);
   if (table) {
-    await connection.dropTable(MEMORY_TABLE_NAME).catch(() => undefined);
+    await step.connection.dropTable(MEMORY_TABLE_NAME).catch(() => undefined);
   }
-  await fsPromises.rm(target.paths.manifestPath, { force: true });
-  await persistReadyStatus(target, startedAt, "none");
+  // Keep an empty manifest so source_tree, ignored_blobs, and embedding_config_hash survive.
+  if (manifest) {
+    await refreshMemoryManifest(step.target.paths, manifest, step.snapshot, step.embeddingConfig.configHash);
+  } else {
+    await writeMemoryManifest(step.target.paths, step.snapshot, step.embeddingConfig.configHash);
+  }
+  await persistReadyStatus(step.target, step.startedAt, "none");
 }
 
 async function rebuildMemoryIndex(step: SyncStep): Promise<void> {
@@ -114,7 +119,7 @@ async function applyIncrementalMemoryChanges(step: SyncStep & {
 
 async function applySnapshot(step: SyncStep, table: Table | null, manifest: MemoryManifest | null): Promise<void> {
   if (step.snapshot.files.length === 0) {
-    await handleEmptyMemory(step.target, step.connection, step.startedAt);
+    await handleEmptyMemory(step, manifest);
     return;
   }
 
@@ -146,10 +151,11 @@ async function syncWithinLock(target: MemoryIndexTarget, source: MemoryIndexSour
 
   try {
     const table = await openMemoryTable(connection);
-    const indexCurrent = table !== null && manifest?.embedding_config_hash === embeddingConfig.configHash;
+    const manifestHasFiles = manifest !== null && Object.keys(manifest.files).length > 0;
+    const indexCurrent = manifest?.embedding_config_hash === embeddingConfig.configHash && (table !== null || !manifestHasFiles);
     const snapshot = await source({ manifest, indexCurrent });
     if (!snapshot) {
-      await persistReadyStatus(target, startedAt, "lancedb");
+      await persistReadyStatus(target, startedAt, table ? "lancedb" : "none");
       return;
     }
     await applySnapshot({ target, connection, startedAt, snapshot, embeddingConfig }, table, manifest);

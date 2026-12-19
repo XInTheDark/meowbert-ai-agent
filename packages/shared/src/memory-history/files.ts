@@ -1,6 +1,6 @@
 import { EMPTY_TREE, runGit, runGitBuffer, type HistoryRepo } from "./git.js";
 import { isMemoryHistoryExcluded, isRecordsPath } from "./paths.js";
-import { headCommit, treeOf } from "./repo.js";
+import { hasHistoryRepo, headCommit, treeOf } from "./repo.js";
 
 // Reading the latest step from the working copy, which is on the server's own disk, tells what
 // Memory holds without going over the Memory folder on storage.
@@ -18,11 +18,20 @@ export interface HistoryFiles {
   files: HistoryFile[];
 }
 
-// The Memory files of the latest step. Records, and anything history is set to leave out, are skipped.
-export async function listHistoryFiles(repo: HistoryRepo): Promise<HistoryFiles> {
+// Identifies the latest step's tree without listing its files. Fails when the working copy itself
+// is gone (for example, history was cleared), so callers never mistake a missing repo for empty Memory.
+export async function historyTree(repo: HistoryRepo): Promise<string> {
+  if (!(await hasHistoryRepo(repo))) {
+    throw new Error(`Memory history working copy is missing at ${repo.gitDir}.`);
+  }
   const head = await headCommit(repo);
-  if (!head) return { tree: EMPTY_TREE, files: [] };
-  const tree = await treeOf(repo, head);
+  return head ? treeOf(repo, head) : EMPTY_TREE;
+}
+
+// The Memory files of the latest step. Records, and anything history is set to leave out, are skipped.
+export async function listHistoryFiles(repo: HistoryRepo, knownTree?: string): Promise<HistoryFiles> {
+  const tree = knownTree ?? await historyTree(repo);
+  if (tree === EMPTY_TREE) return { tree: EMPTY_TREE, files: [] };
   const { stdout } = await runGit(repo, ["ls-tree", "-r", "-z", "--long", tree]);
   const files: HistoryFile[] = [];
   for (const entry of stdout.split("\0")) {

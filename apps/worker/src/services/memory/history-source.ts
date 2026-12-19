@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { WORKSPACE_MEMORY_DIRNAME } from "@meowbert/shared";
 import {
+  historyTree,
   isMemoryHistoryExcluded,
   listHistoryFiles,
   readHistoryBlobs,
@@ -108,8 +109,13 @@ async function trackOversized(memoryDir: string, oversized: string[], manifest: 
 
 export function historyIndexSource(input: SavedMemoryHistory & { memoryDir: string }): MemoryIndexSource {
   return async ({ manifest, indexCurrent }) => {
-    const listing = await listHistoryFiles(input.repo);
-    if (indexCurrent && input.oversized.length === 0 && describesTree(manifest, listing.tree)) return null;
+    const tree = await historyTree(input.repo);
+    if (indexCurrent && input.oversized.length === 0 && describesTree(manifest, tree)) return null;
+
+    const listing = await listHistoryFiles(input.repo, tree);
+    // Oversized files on storage replace any older, smaller version history still holds at the same
+    // path, even when the oversized file itself is binary or unreadable and not indexed.
+    const oversizedPaths = new Set(input.oversized.map((file) => `${WORKSPACE_MEMORY_DIRNAME}/${file}`));
 
     // A rebuild embeds every file, so every file's text is needed; otherwise only what is new.
     const known = indexCurrent ? manifest?.files ?? {} : {};
@@ -118,8 +124,9 @@ export function historyIndexSource(input: SavedMemoryHistory & { memoryDir: stri
     const binaryBlobs: string[] = [];
     const toRead: HistoryFile[] = [];
     for (const file of listing.files) {
-      if (file.sizeBytes <= 0) continue;
-      const previous = known[`${WORKSPACE_MEMORY_DIRNAME}/${file.path}`];
+      const relativePath = `${WORKSPACE_MEMORY_DIRNAME}/${file.path}`;
+      if (file.sizeBytes <= 0 || oversizedPaths.has(relativePath)) continue;
+      const previous = known[relativePath];
       if (previous?.blob === file.blob) unchanged.push(toTrackedFile(input.memoryDir, file, previous.sha256, previous.hashedAtMs ?? Date.now()));
       else if (knownBinary.has(file.blob)) binaryBlobs.push(file.blob);
       else toRead.push(file);
@@ -127,8 +134,7 @@ export function historyIndexSource(input: SavedMemoryHistory & { memoryDir: stri
 
     const read = await readFromHistory(input.repo, input.memoryDir, toRead);
     const oversized = await trackOversized(input.memoryDir, input.oversized, manifest);
-    const fromStorage = new Set(oversized.map((file) => file.relativePath));
-    const files = [...unchanged, ...read.tracked].filter((file) => !fromStorage.has(file.relativePath)).concat(oversized);
+    const files = [...unchanged, ...read.tracked, ...oversized];
     files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
     return {
       files,

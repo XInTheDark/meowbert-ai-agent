@@ -30,14 +30,20 @@ async function indexAfterSave(indexRoot: string | null, saved: SavedMemoryHistor
   }
 }
 
+// Coalesced run-start saves share one promise; only one index sync follows it.
+const indexedSaves = new WeakSet<Promise<SavedMemoryHistory | null>>();
+
 // Edits made since the last save belong to no run, so they are saved as the run starts. The run
 // never waits for it: storage can be slow.
 export function saveMemoryHistoryBeforeRun(input: { workspaceId: string; projectId: string; title: string | null; indexRoot: string | null }): void {
-  void saveWorkspaceMemoryHistoryInBackground(input.workspaceId, {
+  const save = saveWorkspaceMemoryHistoryInBackground(input.workspaceId, {
     source: "outside",
     title: `Changes before “${input.title ?? "Untitled task"}” started`,
     projectId: input.projectId
-  }).then((saved) => indexAfterSave(input.indexRoot, saved, true));
+  });
+  if (!input.indexRoot || indexedSaves.has(save)) return;
+  indexedSaves.add(save);
+  void save.then((saved) => indexAfterSave(input.indexRoot, saved, true));
 }
 
 // A workspace whose files are on a device has no root here.

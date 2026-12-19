@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MemoryRecordsQuery } from "../memory-records-store.js";
-import { listHistoryFiles, readHistoryBlobs } from "./files.js";
+import { historyTree, listHistoryFiles, readHistoryBlobs } from "./files.js";
 import { runGit } from "./git.js";
 import type { MemoryHistoryTarget } from "./location.js";
 import { isMemoryHistoryExcluded } from "./paths.js";
+import { ensureHistoryRepo } from "./repo.js";
 import { saveMemoryHistory, type SaveHistoryResult } from "./save.js";
 
 const ATLAS = "11111111-1111-4111-8111-111111111111";
@@ -63,6 +64,9 @@ describe("the Memory files of the latest step", () => {
   });
 
   it("gives the same tree while nothing changed, and a new one after an edit", async () => {
+    await expect(historyTree(target.repo)).rejects.toThrow("missing");
+    await expect(listHistoryFiles(target.repo)).rejects.toThrow("missing");
+    await ensureHistoryRepo(target.repo);
     expect((await listHistoryFiles(target.repo)).files).toEqual([]);
     await write("MEMORY.md", "overview\n");
     await save();
@@ -105,5 +109,33 @@ describe("the Memory files of the latest step", () => {
     expect((await save()).status).toBe("saved");
     const tracked = (await runGit(target.repo, ["ls-tree", "-r", "--name-only", "refs/heads/main"])).stdout.split("\n").filter(Boolean);
     expect(tracked).toEqual(["MEMORY.md"]);
+  });
+
+  it("ignores untracked temp files that disappear while staging changes", async () => {
+    await write("MEMORY.md", "overview\n");
+    await write("vanish-before-stat.tmp", "temp\n");
+    await write("vanish-before-add.tmp", "temp\n");
+    const realLstat = fs.lstat.bind(fs);
+    let removedAfterStat = false;
+    const spy = vi.spyOn(fs, "lstat").mockImplementation(async (targetPath, ...rest) => {
+      const asString = String(targetPath);
+      if (asString.endsWith("vanish-before-stat.tmp")) {
+        await fs.rm(asString, { force: true });
+        return realLstat(targetPath, ...rest);
+      }
+      if (asString.endsWith("vanish-before-add.tmp") && !removedAfterStat) {
+        removedAfterStat = true;
+        const stats = await realLstat(targetPath, ...rest);
+        await fs.rm(asString, { force: true });
+        return stats;
+      }
+      return realLstat(targetPath, ...rest);
+    });
+    try {
+      expect((await save()).status).toBe("saved");
+      expect((await listHistoryFiles(target.repo)).files.map((file) => file.path)).toEqual(["MEMORY.md"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

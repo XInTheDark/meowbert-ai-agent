@@ -13,12 +13,10 @@ export async function refreshWorkspaceMemoryIndex(input: {
   // Whether a workspace without history is watched from now on. A bulk job turns this off.
   watch?: boolean;
 }): Promise<MemorySyncStatus> {
-  // History pulls in storage tools, so it loads on first use.
-  const { saveWorkspaceMemoryHistory } = await import("../memory-history/save.js");
-  const saved = await saveWorkspaceMemoryHistory(input.workspaceId, { source: "outside", title: "Other changes" }).catch((error) => {
-    console.warn(`[memory] Memory history is unavailable for workspace ${input.workspaceId}; scanning the folder instead: ${error instanceof Error ? error.message : String(error)}`);
-    return null;
-  });
+  // History pulls in storage tools, so it loads on first use. Going through the background queue
+  // shares any queued run-start save for this workspace instead of contending on the repo lock.
+  const { saveWorkspaceMemoryHistoryInBackground } = await import("../memory-history/save.js");
+  const saved = await saveWorkspaceMemoryHistoryInBackground(input.workspaceId, { source: "outside", title: "Other changes" });
 
   if (saved) await syncWorkspaceMemoryFromHistory(input.workspaceRoot, saved);
   else if (input.watch === false) await syncWorkspaceMemoryOnce(input.workspaceRoot);

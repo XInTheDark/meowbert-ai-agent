@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { EMPTY_TREE, runGit, type HistoryRepo } from "./git.js";
+import { EMPTY_TREE, GitError, runGit, type HistoryRepo } from "./git.js";
 import { formatStepMessage, type HistoryStepMeta } from "./message.js";
 import { isRecordsPath, MEMORY_HISTORY_MAX_FILE_BYTES, MEMORY_HISTORY_RECORDS_DIR } from "./paths.js";
 import { headCommit, treeOf } from "./repo.js";
@@ -28,6 +28,8 @@ export async function commitMemoryState(repo: HistoryRepo, records: Map<string, 
   return { commit, oversized };
 }
 
+const MAX_STAGE_RETRIES = 2;
+
 // The folder can be on network storage, where looking at every file is slow, so it is gone over
 // once: git status finds what changed (it compares size and time against its index, so unchanged
 // files are not read), and only those paths are staged.
@@ -35,28 +37,68 @@ async function stageWorkTree(repo: HistoryRepo): Promise<string[]> {
   const { stdout } = await runGit(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], { workTree: true });
   const oversized: string[] = [];
   const changed: string[] = [];
+  const untracked = new Set<string>();
   for (const entry of stdout.split("\0")) {
     // The second column is the folder's state; a blank one is a file already staged as it is.
     if (entry.length < 4 || entry[1] === " ") continue;
     const file = entry.slice(3);
     // Records are never files in the folder, so git reports every one of them as deleted.
     if (isRecordsPath(file)) continue;
-    if (entry[1] !== "D" && await isOversized(repo, file)) oversized.push(file);
-    else changed.push(file);
+    if (entry[1] === "D") {
+      changed.push(file);
+      continue;
+    }
+    const stats = await lstatWorkFile(repo, file);
+    if (!stats) {
+      // A tracked file that vanished since status is staged as deleted; an untracked temp file is gone.
+      if (entry[1] !== "?") changed.push(file);
+      continue;
+    }
+    if (stats.isFile() && stats.size > MEMORY_HISTORY_MAX_FILE_BYTES) {
+      oversized.push(file);
+    } else {
+      changed.push(file);
+      if (entry[1] === "?") untracked.add(file);
+    }
   }
-  if (changed.length > 0) {
-    await runGit(repo, ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], {
-      workTree: true,
-      input: changed.map((file) => `:(literal)${file}`).join("\0")
-    });
-  }
+  await stageChangedPaths(repo, changed, untracked);
   return oversized;
 }
 
 // Large files stay out of history (and are never restored).
-async function isOversized(repo: HistoryRepo, file: string): Promise<boolean> {
-  const stats = await fs.lstat(path.join(repo.workTree!, file)).catch(() => null);
-  return stats?.isFile() === true && stats.size > MEMORY_HISTORY_MAX_FILE_BYTES;
+async function lstatWorkFile(repo: HistoryRepo, file: string) {
+  return fs.lstat(path.join(repo.workTree!, file)).catch(() => null);
+}
+
+// Untracked temp files written by a concurrent task can disappear between status and add. Dropping
+// those that vanished avoids failing the save without walking the folder again.
+async function stageChangedPaths(repo: HistoryRepo, changed: string[], untracked: Set<string>): Promise<void> {
+  let remaining = changed;
+  for (let attempt = 0; attempt <= MAX_STAGE_RETRIES && remaining.length > 0; attempt += 1) {
+    try {
+      await runGit(repo, ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], {
+        workTree: true,
+        input: remaining.map((file) => `:(literal)${file}`).join("\0")
+      });
+      return;
+    } catch (error) {
+      if (attempt === MAX_STAGE_RETRIES || untracked.size === 0 || !(error instanceof GitError) || !/did not match any files/i.test(error.stderr)) {
+        throw error;
+      }
+      const next: string[] = [];
+      let dropped = false;
+      for (const file of remaining) {
+        if (untracked.has(file) && !(await lstatWorkFile(repo, file))) {
+          untracked.delete(file);
+          dropped = true;
+          continue;
+        }
+        next.push(file);
+      }
+      if (!dropped) throw error;
+      remaining = next;
+    }
+  }
 }
 
 // Records go straight into the index, replacing the ones of the last step.
