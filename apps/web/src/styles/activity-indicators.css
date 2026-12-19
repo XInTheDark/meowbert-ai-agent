@@ -1,36 +1,106 @@
-/* Running indicators step from the shared activity clock (useActivityClock), which writes
-   data-activity-phase (0-7, eight steps a second) on the root element. They use no infinite
-   animations, which would redraw the page on every display refresh for as long as a task runs. */
+/* Live task activity indicators.
+   Animate only transform and opacity so the browser runs them entirely on the GPU compositor
+   with zero main-thread timers, style recalculations, or repaints. */
 
 .activity-spinner {
+  display: inline-block;
   flex: 0 0 auto;
   transform-origin: center;
+  animation: activity-spinner-rotate 0.95s linear infinite;
+  will-change: transform;
 }
 
 .activity-dots > span {
-  opacity: 0.6;
+  animation: activity-dot-bounce 1.2s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-activity-phase="1"] .activity-spinner { transform: rotate(45deg); }
-  :root[data-activity-phase="2"] .activity-spinner { transform: rotate(90deg); }
-  :root[data-activity-phase="3"] .activity-spinner { transform: rotate(135deg); }
-  :root[data-activity-phase="4"] .activity-spinner { transform: rotate(180deg); }
-  :root[data-activity-phase="5"] .activity-spinner { transform: rotate(225deg); }
-  :root[data-activity-phase="6"] .activity-spinner { transform: rotate(270deg); }
-  :root[data-activity-phase="7"] .activity-spinner { transform: rotate(315deg); }
+.activity-dots > :nth-child(1) {
+  animation-delay: -0.36s;
+}
 
-  /* One dot lights at a time for two steps, then all rest for two. */
-  .activity-dots > span {
+.activity-dots > :nth-child(2) {
+  animation-delay: -0.18s;
+}
+
+.activity-dots > :nth-child(3) {
+  animation-delay: 0s;
+}
+
+.send-btn-dots.activity-dots > span {
+  animation-name: activity-send-dot-pulse;
+  animation-duration: 1s;
+}
+
+.send-btn-dots.activity-dots > :nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.send-btn-dots.activity-dots > :nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+.send-btn-dots.activity-dots > :nth-child(3) {
+  animation-delay: 0s;
+}
+
+@keyframes activity-spinner-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes activity-dot-bounce {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.84);
+  }
+
+  50% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+@keyframes activity-send-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  40% {
+    opacity: 1;
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes activity-dot-fade {
+  0%,
+  100% {
     opacity: 0.3;
   }
 
-  :root[data-activity-phase="0"] .activity-dots > :nth-child(1),
-  :root[data-activity-phase="1"] .activity-dots > :nth-child(1),
-  :root[data-activity-phase="2"] .activity-dots > :nth-child(2),
-  :root[data-activity-phase="3"] .activity-dots > :nth-child(2),
-  :root[data-activity-phase="4"] .activity-dots > :nth-child(3),
-  :root[data-activity-phase="5"] .activity-dots > :nth-child(3) {
+  50% {
     opacity: 0.95;
+  }
+}
+
+/* Keep live activity visibly running under reduced motion, using calmer rotation and opacity-only pulses. */
+@media (prefers-reduced-motion: reduce) {
+  .activity-spinner {
+    animation-duration: 1.6s;
+  }
+
+  .activity-dots > span,
+  .send-btn-dots.activity-dots > span {
+    animation-name: activity-dot-fade;
+    animation-duration: 1.4s;
   }
 }

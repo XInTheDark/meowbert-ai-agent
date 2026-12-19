@@ -1705,6 +1705,11 @@
   background: var(--brand);
 }
 
+.tool-activity-step.running .tool-activity-step-marker {
+  animation: tool-activity-step-pulse 1.6s ease-in-out infinite;
+  will-change: opacity;
+}
+
 .tool-activity-step-text {
   min-width: 0;
   white-space: nowrap;
@@ -1712,10 +1717,41 @@
   text-overflow: ellipsis;
 }
 
-/* Static on purpose: a moving text shimmer repaints the text on every display refresh. */
-.tool-activity-step.running .tool-activity-step-text,
+/* Compositor-only opacity breathe: avoids main-thread text repaints from background-position shimmers. */
+.tool-activity-step.running .tool-activity-step-text {
+  color: var(--text);
+  animation: tool-activity-step-text-pulse 2s ease-in-out infinite;
+  will-change: opacity;
+}
+
 .tool-activity-progress-step-detail.running {
   color: var(--text);
+  animation:
+    tool-activity-step-enter 0.32s ease-out both,
+    tool-activity-step-text-pulse 2s ease-in-out 0.32s infinite;
+  will-change: opacity;
+}
+
+@keyframes tool-activity-step-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes tool-activity-step-text-pulse {
+  0%,
+  100% {
+    opacity: 0.58;
+  }
+
+  50% {
+    opacity: 1;
+  }
 }
 
 @keyframes tool-activity-step-enter {
@@ -1729,6 +1765,15 @@
   .tool-activity-step.latest,
   .tool-activity-progress-step-detail {
     animation: none;
+  }
+
+  .tool-activity-step.running .tool-activity-step-marker {
+    animation-duration: 2.2s;
+  }
+
+  .tool-activity-step.running .tool-activity-step-text,
+  .tool-activity-progress-step-detail.running {
+    animation: tool-activity-step-text-pulse 2.6s ease-in-out infinite;
   }
 }
 
@@ -2078,7 +2123,14 @@
   height: 0.55rem;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand) 78%, var(--surface) 22%);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 28%, transparent);
+  animation: tool-activity-step-pulse 1.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-inspector-loading-dot {
+    animation-duration: 2s;
+  }
 }
 
 .tool-call-card {
