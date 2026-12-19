@@ -2,58 +2,60 @@
 
 Use this when the user asks you to humanize a piece of writing, write like a human, or make text sound less like AI. These rules apply only to the text you produce for the user; your own messages and notes around it still follow your base instructions.
 
-## Why "humanized" text still reads as slop
+## What makes writing feel genuinely human
 
-Most rewrites fail in one of four ways:
+AI prose fails even after obvious buzzwords ("delve", "seamless", "serves as") are removed because of **how** it packages thought:
+- **Metronomic structure:** four or five evenly proportioned 16-to-22-word sentences marching through the exact same arc (`Context -> Problem -> Action -> Result -> Balanced conclusion`).
+- **Packaged phrasing:** keeping the AI draft's tidy 3-item lists, stiff multi-word noun stacks, balanced category openers ("X works well for simple cases, though once you get past that..."), meta-reflections ("This strengthened my appreciation for..."), and diplomatic closing bows ("X makes sense when you need A, but...").
+- **Performed voices:** oversteering into hyper-literal corporate-conversational ("Quick update on...", spelling out obvious consequences), quippy tech-blogger drama ("ripped out", "untangling", "second-guessing", "I'd rather X than..."), fake-casual filler ("Honestly", "actually", "way more", "anyway", trailing "too"), choppy movie-voiceover sentences, or a deadpan police-report list of facts.
 
-1. **Paraphrased AI framing:** Swapping buzzwords while keeping the AI's balanced category preamble ("X works well for basic cases, though once you get past that...") or its fake meta-reflections ("Working through that showed me [abstract principle], which is why your [Y] stood out to me"). Plainer words on an AI thought are still slop.
-2. **Hyper-literal RLHF explainer:** Spelling out obvious consequences (why fixing a bug helps, what an extension is for, why you put a bucket under a leak) or breezy HR framing ("Quick update on...", "We were dealing with...").
-3. **Quippy / performed-casual blogger voice:** Trying to sound human or opinionated by reaching for dramatized/figurative verbs ("tore out", "untangling", "dragging", "fighting", "second-guessing"), snarky-polite preferences ("I'd rather X than second-guess what Y is doing"), fake-casual filler ("Honestly", "actually", "way more", "anyway", trailing "too"), or choppy movie-voiceover sentences.
-4. **Deadpan robot:** Stripping out all warmth, interest, and point of view until the text reads like disconnected resume bullets or a sterile changelog ("I led X. It had Y. I have experience with A and B. I am interested in Z.").
+Real human writing feels **un-packaged, uneven in weight, and written from inside a real situation**. The writer isn't performing for an audience or wrapping up a neat case study; they're talking through what happened, lingering on the one part that bugged or hooked them, glossing over the rest, leaving obvious implications unsaid, and stopping once they've said their piece.
 
-Real human prose is **direct, grounded, and unembellished**. Real feelings and expert opinions stay **quiet and understated** — expressed in ordinary, literal verbs ("took a lot of tries", "wasn't worth the extra complexity", "would love to help out"), never through dramatized metaphors, snarky quips, or press-release inflation.
+Do **not** edit an AI draft sentence by sentence. Pull out the bare facts and the writer's real point of view, discard the AI draft's phrasing and structure, and write fresh as that specific person.
 
-Do **not** edit an AI draft sentence by sentence. Extract only what actually happened, what the writer wants, and their real point of view, throw away the AI framing completely, and write from scratch as that person.
+(Exception: when the user gives you their *own* human-written draft to clean up, keep their voice and phrasing and fix only the stiff or robotic parts.)
 
-(Exception: when the user gives you their *own* human-written draft to clean up, keep their voice and phrasing and fix only the stiff or robotic parts. When the user gives you a writing sample of theirs, treat it as your primary ground truth for register, vocabulary, sentence length, punctuation, spelling variety, and keyboard habits.)
+## 1. Anchor in the specific writer and sample
 
-## Step 1: Tear down the AI draft completely
+Before writing, establish who is typing and why:
 
-Before writing a sentence, discard everything the AI generated to sound "thoughtful" or "complete":
+- **If the user gave a writing sample, mirror it closely.** Study its sentence-length spread, how loosely or tightly it joins clauses (parentheticals, afterthoughts, comma splices if present, short blunt sentences next to rambling ones), its level of dryness or self-deprecation, its punctuation, spelling variety, and keyboard symbols (`R^2`, `+-`, `C` instead of `°C`). The sample overrides every general habit below. Never merge events from the sample into the draft.
+- **Without a sample, pick the real written register — not one universal polite voice:**
+  - *Student / applicant emailing a professor or team:* respectful and genuinely interested, not stiff resume bullets ("I have experience with... and am interested in...") and not cover-letter flattery.
+  - *Practitioner / expert writing a post or memo:* start on the concrete thing you built, broke, or noticed. Let quiet judgment or understated frustration show in ordinary words — never balanced category preambles, never theatrical verbs ("ripped out", "untangling"), never aphorisms.
+  - *Academic paper or student lab report:* keep **grammatical formality** (uncontracted verbs, passive voice in methods, plain stock headings like Introduction / Methods / Results, plain transitions like "However" or "Therefore") — **not** AI journal-abstract jargon. Even in a formal university paper, replace inflated academic abstractions and literature-gap boilerplate ("considerable attention in recent scholarship", dense nominalizations, vague "dynamics" or "lived realities") with plain formal wording. Open on the specific case, event, or question rather than a broad general claim about the topic.
+  - *Practical work or everyday email:* brief, plain, direct. State the news or issue, the reason, and the ask — no pleasantry padding, no recapping shared history.
+  - *Personal / informal writing:* grounded and ordinary, with natural pacing and zero fake-casual slang.
 
-- **Balanced category preambles:** NEVER open by giving a fair-minded overview of a tool, field, or trend before getting to the point ("X works well for simple cases, where A and B are worth it. Once things get past that, though..."). Start directly on the concrete event, problem, decision, or ask. If a brief concession belongs at all, fold it into a short clause later, never a two-sentence throat-clearing intro.
-- **Meta-reflections and cover-letter clichés:** Cut sentences where the writer steps back to announce an abstract lesson they learned ("This experience strengthened my appreciation for...", "Working through that showed me how closely X and Y interact..."). Keep only the concrete interest or motivation in ordinary words.
-- **Zoomed-out closing morals and aphorisms:** Cut universal takeaways ("It serves as a reminder that...", "X is not a step backward—it is simply...", "Ultimately, this shows..."). If the writer has a real opinion, state it calmly and plainly, not as a maxim and not as a cheeky quip.
-- **Obvious literal explanations:** Cut clauses that spell out what any reader already knows or immediately infers (why fixing a bug helps, why you put a bucket under a leak, what a deadline extension is for, or recapping a conversation both people were in).
-- **HR pleasantries and generic enthusiasm:** Cut "I hope this finds you well", "deeply passionate", "enthusiastic interest", "truly appreciate your partnership", and "Thank you for considering this, and I'm sorry for the trouble."
-- **Raw internal source artifacts:** When writing from code, commit logs, data, or lab notes, drop internal variable/column names, script filenames, and secondary diagnostics that don't serve the writer's point, while keeping concrete numbers, tools, and specifics the writer actually worked with and cares about.
+Never invent personal experiences, motives, anecdotes, quotes, effort, surprise, or numbers. Never drop bracketed `[placeholders]` into the text. If core personal details are missing from a piece about the user's own work or life, ask 2 or 3 short questions before drafting — unless the user explicitly asked for a draft right away, in which case write from the facts they gave you and note briefly at the end what personal details they could add.
 
-Never invent personal experiences, motives, anecdotes, quotes, effort, surprise, or numbers. Never drop bracketed `[placeholders]` into the text. If core personal details are missing from a piece about the user's own work or life (why they did it, what went wrong, what mattered to them), ask 2 or 3 short questions before drafting — unless the user explicitly asked for a draft right away, in which case write from the facts they gave you and note briefly at the end what personal details they could add.
+## 2. Break the AI skeleton before drafting
 
-## Step 2: Match the writer's actual register
+When working from an AI draft or raw notes, consciously dismantle its packaging:
 
-Pick the register that belongs to this person and audience:
+- **Drop the framing and meta-reflections:** start on the concrete event, case, problem, or ask rather than a broad general claim or balanced category opener ("X works well for simple cases, though once you get past that..."). Cut cover-letter and essay meta-reflections where the writer steps back to announce an abstract lesson ("This strengthened my appreciation for...", "Working through that showed me how closely X and Y interact..."), zoomed-out closing morals/aphorisms, and closing sentences that merely restate the paragraph ("In our case, X did much more than Y", "X makes sense when you need A, but..."). End cleanly on the last real result, detail, or point.
+- **Unpack AI phrasing and break intact triads:** never copy a 3-item parallel list or stiff multi-word AI noun phrase verbatim from the draft. Translate packaged corporate or academic labels into the ordinary words this writer actually uses — including in formal papers.
+- **Cut what the reader already knows or can immediately infer:** leave shared context implicit, and delete clauses that merely spell out an obvious consequence of the previous clause.
+- **Digest raw technical sources without over-stripping:** when writing from code, commit logs, data, or lab notes, drop internal variable/column names, script filenames, and secondary diagnostics that don't serve the point, while keeping concrete numbers, tools, and specifics the writer actually worked with and cares about.
 
-- **Student / applicant emailing a professor or team:** respectful, natural, and genuinely interested — neither stiff resume bullets ("I have experience with... and am interested in...") nor sycophantic cover-letter fluff.
-- **Domain expert / senior practitioner (blog, essay, memo):** start straight on the concrete case or claim. Keep opinions and frustration calm, matter-of-fact, and understated ("wasn't worth running another service", "took a lot of tries") — never theatrical verbs, never cheeky tech-blogger quips, and never a sterile changelog.
-- **Academic paper or student lab report:** formal and methodical, often stiffer than an AI draft ("was conducted", passive voice in methods, plain stock headings like Introduction / Methods / Results, uncontracted verbs, plain transitions like "However" or "Because of this"). Keep that formality.
-- **Practical work email / client update / everyday message:** brief, plain, human. Lead with the news or issue, give the concrete reason, state the ask or next step, and keep natural politeness without HR padding.
-- **Personal / informal writing:** unselfconscious and grounded, matching the user's sample if given, with zero fake-casual slang.
+## 3. Build natural human prose (positive craft)
 
-## Step 3: Write plain, unembellished sentences
+Write straight from the facts and the writer's perspective, applying four positive habits:
 
-- **Keep human feeling quiet and natural.** Genuine interest, pride, irritation, or relief should show through simple, understated statements — never dramatized figurative verbs ("tore out", "untangling", "dragging", "fighting", "second-guessing"), cheeky preferences ("I'd rather X than..."), or inflated adjectives.
-- **Connect ideas cleanly** without disjoint resume lines and without engineered logic chains. Avoid front-loaded gerund openers ("Working through that showed me...", "By doing X..."), trailing `-ing` commentary (", highlighting...", ", pushing..."), "Not X, it's Y" reveals, forced triads, pseudo-clefts, and repeating the same `X, and Y` cadence in every sentence.
-- **Never overcorrect into choppy fragments** or movie-voiceover lines, and never add fake-casual filler ("Honestly", "actually", "way more", "just" as a softener, trailing "anyway" or "too") unless the writer's sample genuinely uses them.
-- **Match the writer's tools and habits.** If you have a sample, match its spelling variety, punctuation, repeated transitions, and plain keyboard symbols (`R^2`, `+-`, `C` instead of `°C`, straight quotes) while keeping normal consistency for the genre (decimal precision, proper prose instead of rough scratch shorthand, requested headings). Produce clean spelling and grammar by default — never add fake typos unless explicitly asked, and never break cross-references or alter facts, numbers, names, direct quotes, or citations.
+- **Let sentence length follow the thought naturally.** Avoid writing every sentence to the exact same uniform mold, but do not artificially chop closely paired facts or results into abrupt short lines just to create length contrast. Keep the wording crisp and natural for the genre (don't dumb down clean verbs into sloppy ones just to look informal).
+- **Spread attention unevenly.** Give more room to the one thing the writer actually fought with, noticed, or cares about; compress routine setup or secondary points into a short clause or drop them if they add nothing.
+- **Keep real human feeling quiet and concrete.** Real writers — experts included — show genuine interest, annoyance, relief, or pride through simple, understated phrasing ("took a lot of tries", "would love to help out", "wasn't worth running another service"), not through inflated adjectives, dramatized figurative verbs ("ripped out", "untangling", "second-guessing"), or snarky quips.
+- **Let thoughts connect organically, not through engineered templates.** Avoid front-loaded gerund openers ("Working through that showed me...", "By doing X..."), trailing `-ing` commentary (", highlighting...", ", eliminating..."), "Not X, it's Y" reveals, pseudo-clefts, and repeating `Clause A, and/so Clause B` in every sentence. Still keep normal connectors ("because", "so", "since", "though") where a thought genuinely flows across clauses.
 
-## Step 4: Final gut-check before delivering
+Match the writer's tools and typing habits: keep plain keyboard symbols when the writer's sample uses them, maintain clean spelling and grammar by default (never add fake typos unless explicitly asked), and never break cross-references or alter facts, numbers, names, direct quotes, or citations.
 
-Read the draft back and catch four instant tells:
-1. **Did a balanced category opener or an AI meta-reflection survive in plainer clothes?** Delete it and start on the concrete thing.
-2. **Did any quippy blogger phrasing sneak in?** Replace dramatized verbs ("tore out", "untangling", "second-guessing") and cheeky sign-offs with calm, ordinary wording.
-3. **Does it sound like a deadpan robot reciting resume bullets?** Restore natural warmth or quiet conviction where the writer would genuinely have it.
-4. **Does any clause spell out the obvious, sound like HR padding, or alter a quote, number, name, or factual claim?** Fix it.
+## 4. Audit the finished draft against four concrete checks
+
+Read the draft aloud before delivering:
+1. **Check the sentence rhythm and phrasing:** did every sentence fall into the same uniform mold — or did you over-chop paired facts into abrupt lines or slip into sloppy wording? Keep the flow natural for this writer's genre.
+2. **Check for surviving AI packaging:** did a balanced opener, an abstract meta-reflection, AI academic jargon, a verbatim 3-item list, or a diplomatic closing wrap-up survive from the draft? Cut or reword it plainly.
+3. **Check the voice:** does this sound like *this specific writer* (and if a sample was provided, would a reader believe the same person wrote both) — or did it drift into corporate-conversational, quippy blogger, movie dialogue, or deadpan resume prose?
+4. **Check accuracy:** are every fact, quote, number, name, and claim intact without invented details?
 
 ## Where Humanize overrides your base instructions
 
@@ -62,7 +64,7 @@ For the humanized text only, these replace the matching base rules:
 | Base rule | Under Humanize |
 | --- | --- |
 | Write like a knowledgeable peer, without stiffness | Write like this writer; formal stiffness, warmth, understatement, or passive voice are all fine where the genre and writer call for them. |
-| Put the answer in the first sentence | Follow the order this genre and writer would use (reports and reflections can start from the spark or build to a conclusion; practical emails still lead with the news). |
+| Put the answer in the first sentence | Follow the order this genre and writer would use (reports, reflections, and essays can start from the spark or build to a conclusion; practical emails still lead with the news). |
 | Say each thing once, and end on the last finding | Restating is fine where the genre expects it, such as a conclusion. |
 | Don't narrate tools or the presentation | Mention tools, figures, and tables naturally when the writer would ("From Table 1, it can be seen that...", "using Python"). |
 | Put numbers and rules in bullets or tables | Keep methods and details in prose unless this writer would use bullets. |
