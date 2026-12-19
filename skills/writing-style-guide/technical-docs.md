@@ -26,7 +26,9 @@ Don't narrate the diff file by file (reviewers can read it), but name the key fi
 
 Describe each entry by its effect on the user ("Login now locks for 15 minutes after 5 failed attempts"), not by the implementation. Call out breaking changes and required config updates first.
 
-## Example
+## Examples
+
+### Environment variables
 
 > ## Environment variables
 >
@@ -37,3 +39,33 @@ Describe each entry by its effect on the user ("Login now locks for 15 minutes a
 > | `DATABASE_URL` | Yes      | None    | Postgres connection string (e.g., `postgres://app:secret@localhost/app`) |
 > | `REDIS_URL`    | Yes      | None    | Queue and cache connection (e.g., `redis://localhost:6379`)              |
 > | `SENTRY_DSN`   | No       | Unset   | Sends errors to Sentry; leave unset to disable                          |
+
+### PR description
+
+Flawed:
+
+> - Updated `src/webhooks/sender.ts` to change retry timing
+> - Updated `src/webhooks/queue.ts` to add a dead-letter status
+> - Updated `src/webhooks/sender.test.ts` to add tests
+>
+> Checklist:
+> - [ ] Confirm whether retries use [exponential / linear] backoff
+> - [ ] Confirm whether alerts go to [Slack / PagerDuty / none]
+
+In the flawed draft, the author walks through the diff file by file and puts speculative `[option / option]` brackets into the PR body.
+
+Preferred:
+
+> Cap webhook delivery retries at 5 attempts with exponential backoff (up to 30 minutes) and move exhausted deliveries to `dead_letter`, so a single unreachable endpoint stops filling the worker queue. Tracks `[ticket ID]`.
+>
+> ### What changed
+> - `src/webhooks/sender.ts` retries failed deliveries 5 times (previously unbounded) with delays from 10 seconds to 30 minutes.
+> - `src/webhooks/queue.ts` marks exhausted rows `dead_letter` instead of re-enqueuing them.
+>
+> ### Review focus
+> - Check whether existing endpoints that return HTTP 429 should respect `Retry-After` before hitting the 5-attempt cap.
+>
+> ### Testing
+> - Added unit tests in `src/webhooks/sender.test.ts` covering retry backoff and dead-letter transitions. End-to-end delivery against a staging endpoint has not been run yet.
+
+In the preferred version, the reason for the change comes first, the key modules are named where behavior changed without walking the diff file by file, `[ticket ID]` marks only a required missing fact, and untested paths are stated explicitly.

@@ -21,6 +21,30 @@ Collect limitations in a single section near the end. Keep the ones that change 
 
 ## Examples
 
+### Decision summary for a non-technical reader
+
+The reader is an operations lead deciding whether to roll out a new automated ticket router after a 2-week trial.
+
+Flawed:
+
+> Across n = 8,412 tickets after excluding 312 duplicate webhook retries (3.6%), 94 test tickets (1.1%), and 18 records with null `agent_id` (0.2%), first-response resolution rose from 61.2% (95% CI: 59.7%–62.7%) to 63.1% (95% CI: 61.6%–64.6%), z = 1.79, p = 0.073. A p-value represents the probability of observing a difference at least this large if the true difference were zero; since p > 0.05, the difference is not statistically significant at α = 0.05. We recommend running a second 4-week trial to achieve 80% statistical power.
+
+The decision is buried under a statistics lecture, routine cleaning percentages the reader can't act on take up the opening sentence, and the writer jumps straight to a costly re-test.
+
+Preferred:
+
+> Hold the full rollout for now. Overall first-response resolution rose from 61.2% to 63.1% across 8,412 tickets (after removing 424 duplicate, test, and incomplete records), which is too small to rule out normal week-to-week noise.
+>
+> | Queue | Current router | New router | Tickets |
+> | --- | --- | --- | --- |
+> | Billing | 68.4% | 72.9% | 3,120 |
+> | Technical | 56.9% | 57.3% | 5,292 |
+> | Overall | 61.2% | 63.1% | 8,412 |
+>
+> Before running another trial, check whether the billing queue gain holds once we separate password-reset tickets that the new router began auto-tagging mid-week.
+
+In the preferred version, the decision comes first, uncertainty is stated in plain English, routine cleaning takes one clause, the table stays focused with an overall row, and the writer checks existing data before asking for a re-test.
+
 ### Explaining rules and preconditions (technical audience)
 
 Flawed:
