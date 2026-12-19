@@ -1,8 +1,7 @@
 import { normalizeWorkspaceFileHost, readEmbeddingFeatures, workspaceFileFeatures } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
 import { resolveTaskWorkspaceRoot } from "../workspaces/workspace-storage.js";
-import { syncWorkspaceMemoryNow } from "./watcher.js";
-import { readMemorySyncStatus } from "./storage.js";
+import { refreshWorkspaceMemoryIndex } from "./refresh.js";
 
 export async function refreshLocalRunMemoryOnce(): Promise<void> {
   const result = await query<{ run_id: string; workspace_id: string; delay_seconds: number; root_path: string; file_host?: unknown }>(
@@ -20,8 +19,7 @@ export async function refreshLocalRunMemoryOnce(): Promise<void> {
         continue;
       }
       const root = await resolveTaskWorkspaceRoot({ workspaceId: refresh.workspace_id, rootPath: refresh.root_path });
-      await syncWorkspaceMemoryNow(root);
-      const status = await readMemorySyncStatus(root);
+      const status = await refreshWorkspaceMemoryIndex({ workspaceId: refresh.workspace_id, workspaceRoot: root });
       if (status.state !== "ready") throw new Error(status.error ?? "Workspace memory has not finished indexing.");
       await query("DELETE FROM local_run_memory_refreshes WHERE run_id = $1 AND delay_seconds = $2", [refresh.run_id, refresh.delay_seconds]);
     } catch (error) { console.warn("Local run memory refresh will retry", error); }

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { WORKSPACE_MEMORY_DIRNAME } from "@meowbert/shared";
+import { isMemoryHistoryExcluded } from "@meowbert/shared/memory-history";
 import { getOpenAiClient } from "@meowbert/run-executor/agent/openai-client";
 import { buildChunkContext, chunkMemoryFile } from "./chunking.js";
 import {
@@ -15,7 +16,7 @@ import {
   type ResolvedMemoryEmbeddingConfig
 } from "./shared.js";
 
-function isLikelyBinaryBuffer(buffer: Buffer): boolean {
+export function isLikelyBinaryBuffer(buffer: Buffer): boolean {
   if (buffer.length === 0) {
     return false;
   }
@@ -78,6 +79,34 @@ function reusableHash(
   return previous;
 }
 
+// One file of the Memory folder as it is on storage, or null when it is not indexed (empty, binary).
+export async function trackMemoryFile(
+  rootDir: string,
+  absolutePath: string,
+  previousFiles: Record<string, PersistedMemoryFileRecord>
+): Promise<MemoryTrackedFile | null> {
+  const stats = await fsPromises.stat(absolutePath);
+  if (!stats.isFile() || stats.size <= 0) {
+    return null;
+  }
+
+  const relativeInsideMemory = path.relative(rootDir, absolutePath).split(path.sep).join("/");
+  const relativePath = `${WORKSPACE_MEMORY_DIRNAME}/${relativeInsideMemory}`;
+  const reused = reusableHash(previousFiles[relativePath], stats);
+  if (!reused && !(await isSupportedMemoryFile(absolutePath))) {
+    return null;
+  }
+
+  return {
+    absolutePath,
+    relativePath,
+    sha256: reused?.sha256 ?? await hashFile(absolutePath),
+    sizeBytes: stats.size,
+    modifiedAtMs: stats.mtimeMs,
+    hashedAtMs: reused?.hashedAtMs ?? Date.now()
+  };
+}
+
 async function scanMemoryFilesRecursive(
   rootDir: string,
   currentDir: string,
@@ -88,37 +117,25 @@ async function scanMemoryFilesRecursive(
 
   for (const entry of entries) {
     const absolutePath = path.resolve(currentDir, entry.name);
+    const insideMemory = path.relative(rootDir, absolutePath).split(path.sep).join("/");
 
     if (entry.isDirectory()) {
-      await scanMemoryFilesRecursive(rootDir, absolutePath, results, previousFiles);
+      // Search covers what Memory history keeps. The rule is asked about a file inside the folder,
+      // so a left-out folder is never opened.
+      if (!isMemoryHistoryExcluded(`${insideMemory}/file`)) {
+        await scanMemoryFilesRecursive(rootDir, absolutePath, results, previousFiles);
+      }
       continue;
     }
 
-    if (!entry.isFile()) {
+    if (!entry.isFile() || isMemoryHistoryExcluded(insideMemory)) {
       continue;
     }
 
-    const stats = await fsPromises.stat(absolutePath);
-    if (stats.size <= 0) {
-      continue;
+    const tracked = await trackMemoryFile(rootDir, absolutePath, previousFiles);
+    if (tracked) {
+      results.push(tracked);
     }
-
-    const relativeInsideMemory = path.relative(rootDir, absolutePath).split(path.sep).join("/");
-    const relativePath = `${WORKSPACE_MEMORY_DIRNAME}/${relativeInsideMemory}`;
-    const reused = reusableHash(previousFiles[relativePath], stats);
-    if (!reused && !(await isSupportedMemoryFile(absolutePath))) {
-      continue;
-    }
-
-    const hashedAtMs = reused?.hashedAtMs ?? Date.now();
-    results.push({
-      absolutePath,
-      relativePath,
-      sha256: reused?.sha256 ?? await hashFile(absolutePath),
-      sizeBytes: stats.size,
-      modifiedAtMs: stats.mtimeMs,
-      hashedAtMs
-    });
   }
 }
 
@@ -152,11 +169,9 @@ export function diffTrackedFiles(
       continue;
     }
 
-    if (
-      previousEntry.sha256 !== file.sha256
-      || previousEntry.sizeBytes !== file.sizeBytes
-      || previousEntry.modifiedAtMs !== file.modifiedAtMs
-    ) {
+    // The hash is of the content, so a file that was only touched or moved between storage and
+    // history is not embedded again.
+    if (previousEntry.sha256 !== file.sha256) {
       modified.push(file);
     }
   }
@@ -191,12 +206,12 @@ function resolveLineNumber(offsets: number[], charIndex: number): number {
   return Math.max(1, high + 1);
 }
 
-async function readUtf8(filePath: string): Promise<string> {
-  return fsPromises.readFile(filePath, "utf8");
-}
+export type MemoryTextReader = (file: MemoryTrackedFile) => Promise<string>;
 
-async function buildFileChunks(file: MemoryTrackedFile): Promise<MemoryChunk[]> {
-  const text = await readUtf8(file.absolutePath);
+const readFromStorage: MemoryTextReader = (file) => fsPromises.readFile(file.absolutePath, "utf8");
+
+async function buildFileChunks(file: MemoryTrackedFile, readText: MemoryTextReader): Promise<MemoryChunk[]> {
+  const text = await readText(file);
   if (!text.trim()) {
     return [];
   }
@@ -286,9 +301,10 @@ export async function embedTexts(
 
 export async function buildIndexRows(
   files: MemoryTrackedFile[],
-  embeddingConfig: ResolvedMemoryEmbeddingConfig
+  embeddingConfig: ResolvedMemoryEmbeddingConfig,
+  readText: MemoryTextReader = readFromStorage
 ): Promise<MemoryIndexRow[]> {
-  const chunks = (await Promise.all(files.map((file) => buildFileChunks(file)))).flat();
+  const chunks = (await Promise.all(files.map((file) => buildFileChunks(file, readText)))).flat();
   if (chunks.length === 0) {
     return [];
   }

@@ -737,6 +737,7 @@ describe("dispatchResponseOutput", () => {
     await dispatchResponseOutput(outputItems, ctx, state);
 
     expect(memorySearchMock).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
       workspaceRoot: "/tmp/workspace",
       currentProjectId: "env-1",
       query: "package manager preference",

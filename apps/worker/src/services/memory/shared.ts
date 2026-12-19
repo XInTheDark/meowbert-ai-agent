@@ -38,6 +38,9 @@ export interface PersistedMemoryFileRecord {
   modifiedAtMs: number;
   // When the hash was computed. Older manifests lack it, which makes the next scan re-hash.
   hashedAtMs?: number;
+  // git's id of the content, for a file indexed from Memory history. Size and time then say
+  // nothing about the file on storage, and the id alone tells whether it changed.
+  blob?: string;
 }
 
 export interface MemoryTrackedFile extends PersistedMemoryFileRecord {
@@ -48,8 +51,31 @@ export interface MemoryTrackedFile extends PersistedMemoryFileRecord {
 export interface MemoryManifest {
   embedding_config_hash: string;
   files: Record<string, PersistedMemoryFileRecord>;
+  // The Memory history tree the index was built from, when it was built from history.
+  source_tree?: string;
+  // History contents already found to be binary, so they are not read again on every sync.
+  ignored_blobs?: string[];
   updated_at: string;
 }
+
+// What a sync found in Memory and how to read it.
+export interface MemoryIndexSnapshot {
+  files: MemoryTrackedFile[];
+  // Reads a file's text. Left out, the file is read from storage.
+  readText?: (file: MemoryTrackedFile) => Promise<string>;
+  sourceTree?: string;
+  ignoredBlobs?: string[];
+}
+
+export interface MemoryIndexSourceContext {
+  manifest: MemoryManifest | null;
+  // Whether a searchable index exists that was built with the current embedding settings.
+  indexCurrent: boolean;
+}
+
+// Finds what Memory holds now. Returns null when it can tell, without looking at any file, that
+// nothing changed since the manifest was written.
+export type MemoryIndexSource = (context: MemoryIndexSourceContext) => Promise<MemoryIndexSnapshot | null>;
 
 export interface MemorySyncStatus {
   state: MemorySyncState;
@@ -215,26 +241,46 @@ export async function readMemoryManifest(paths: WorkspaceMemoryPaths): Promise<M
   return manifest;
 }
 
-export async function writeMemoryManifest(
-  paths: WorkspaceMemoryPaths,
-  files: MemoryTrackedFile[],
-  configHash: string
-): Promise<void> {
-  const manifest: MemoryManifest = {
+export function buildMemoryManifest(snapshot: MemoryIndexSnapshot, configHash: string): MemoryManifest {
+  return {
     embedding_config_hash: configHash,
     files: Object.fromEntries(
-      files.map((file) => [
+      snapshot.files.map((file) => [
         file.relativePath,
         {
           sha256: file.sha256,
           sizeBytes: file.sizeBytes,
           modifiedAtMs: file.modifiedAtMs,
-          hashedAtMs: file.hashedAtMs
+          hashedAtMs: file.hashedAtMs,
+          ...(file.blob ? { blob: file.blob } : {})
         }
       ])
     ),
+    ...(snapshot.sourceTree ? { source_tree: snapshot.sourceTree } : {}),
+    ...(snapshot.ignoredBlobs?.length ? { ignored_blobs: snapshot.ignoredBlobs } : {}),
     updated_at: nowIso()
   };
-  await writeJsonFileAtomic(paths.manifestPath, manifest);
 }
 
+export async function writeMemoryManifest(
+  paths: WorkspaceMemoryPaths,
+  snapshot: MemoryIndexSnapshot,
+  configHash: string
+): Promise<void> {
+  await writeJsonFileAtomic(paths.manifestPath, buildMemoryManifest(snapshot, configHash));
+}
+
+// Writes the manifest only when it would say something new, such as a file's new time on storage
+// or its id in history, so that an unchanged Memory costs no write.
+export async function refreshMemoryManifest(
+  paths: WorkspaceMemoryPaths,
+  previous: MemoryManifest,
+  snapshot: MemoryIndexSnapshot,
+  configHash: string
+): Promise<void> {
+  const next = buildMemoryManifest(snapshot, configHash);
+  const comparable = (manifest: MemoryManifest): string => JSON.stringify({ ...manifest, updated_at: null });
+  if (comparable(next) !== comparable(previous)) {
+    await writeJsonFileAtomic(paths.manifestPath, next);
+  }
+}

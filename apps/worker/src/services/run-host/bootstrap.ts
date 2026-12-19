@@ -57,7 +57,6 @@ import {
   pickRunToolOptions
 } from "@meowbert/run-executor/agent/utils";
 import {
-  ensureWorkspaceMemoryWatcher,
   readProjectMemoryMainFile,
   readWorkspaceMemoryMainFile
 } from "../memory/index.js";
@@ -578,18 +577,20 @@ async function resolveRuntimeConfig(
   };
 }
 
-const saveHistoryBeforeRun = (snapshot: TaskSnapshot) => saveMemoryHistoryBeforeRun({
+// The save is followed by a sync of the search index, unless Memory search is off or the files
+// are on a device (which has no workspace root here).
+const saveHistoryBeforeRun = (snapshot: TaskSnapshot, workspaceRoot: string, embeddingFeatures: EmbeddingFeatures) => saveMemoryHistoryBeforeRun({
   workspaceId: snapshot.task.workspace_id,
   projectId: snapshot.environment.id,
-  title: snapshot.task.title
+  title: snapshot.task.title,
+  indexRoot: embeddingFeatures.memorySearchEnabled && workspaceRoot ? workspaceRoot : null
 });
 
 // The model router reads the memory files to judge the request; the executor reads its own copy.
-async function readRoutingMemoryFiles(snapshot: TaskSnapshot, workspaceRoot: string, embeddingFeatures: EmbeddingFeatures) {
+async function readRoutingMemoryFiles(snapshot: TaskSnapshot, workspaceRoot: string) {
   if (snapshot.environment.workspace_memory_enabled !== true) {
     return { memoryMainFile: null, projectMemoryMainFile: null };
   }
-  if (embeddingFeatures.memorySearchEnabled) void ensureWorkspaceMemoryWatcher(workspaceRoot);
   const project = { workspaceRoot, projectId: snapshot.environment.id, projectName: snapshot.environment.name };
   const [memoryMainFile, projectMemoryMainFile] = await Promise.all([
     readWorkspaceMemoryMainFile(workspaceRoot).catch(() => null),
@@ -850,8 +851,8 @@ export async function loadServerRunState(
   const githubPromise = refreshStartupGitHubAccess(refreshGitHubToken, snapshot, debugLogger);
   githubPromise.catch(() => undefined);
   const embeddingFeatures = await readEmbeddingFeatures(query);
-  const memoryFiles = roots.fileHost.kind === "device" ? { memoryMainFile: null, projectMemoryMainFile: null } : await readRoutingMemoryFiles(snapshot, roots.workspaceRoot, embeddingFeatures);
-  if (snapshot.environment.workspace_memory_enabled === true) saveHistoryBeforeRun(snapshot);
+  const memoryFiles = roots.fileHost.kind === "device" ? { memoryMainFile: null, projectMemoryMainFile: null } : await readRoutingMemoryFiles(snapshot, roots.workspaceRoot);
+  if (snapshot.environment.workspace_memory_enabled === true) saveHistoryBeforeRun(snapshot, roots.workspaceRoot, embeddingFeatures);
   const runtime = await debugLogger.stage({
     stage: "startup.runtime_config",
     startMessage: "Resolving runtime configuration.",

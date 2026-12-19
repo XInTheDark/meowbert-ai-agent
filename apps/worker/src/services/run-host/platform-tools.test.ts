@@ -44,9 +44,9 @@ it("binds Memory evidence to the run's project and rejects requests when Memory 
 
 it.each(["all", "workspace", "current_project"] as const)("keeps %s memory searches in the resolved workspace/project", async (scope) => {
   const { platform } = fixture();
-  const input = { query: "needle", limit: 7, paths: ["notes.md"], scope, workspaceRoot: "/foreign", currentProjectId: "foreign" };
+  const input = { query: "needle", limit: 7, paths: ["notes.md"], scope, workspaceId: "foreign", workspaceRoot: "/foreign", currentProjectId: "foreign" };
   await platform.searchMemory(input as never);
-  expect(searchMemoryIndex).toHaveBeenCalledExactlyOnceWith({ ...input, workspaceRoot: "/owned/workspace", currentProjectId: "project" });
+  expect(searchMemoryIndex).toHaveBeenCalledExactlyOnceWith({ ...input, workspaceId: "workspace", workspaceRoot: "/owned/workspace", currentProjectId: "project" });
 });
 
 it("keeps platform mutations and live-folder searches bound to the run's identity", async () => {

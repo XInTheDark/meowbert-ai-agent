@@ -1,43 +1,36 @@
-import fsPromises from "node:fs/promises";
 import path from "node:path";
 import chokidar, { type FSWatcher } from "chokidar";
-import type { Connection, Table } from "@lancedb/lancedb";
-import { resolveMemoryEmbeddingConfig } from "./embedding-config.js";
-import { buildIndexRows, diffTrackedFiles, scanMemoryFiles } from "./indexing.js";
+import type { Connection } from "@lancedb/lancedb";
+import { historyIndexSource, type SavedMemoryHistory } from "./history-source.js";
+import { scanMemoryFiles } from "./indexing.js";
 import {
-  LEGACY_MEMORY_TABLE_NAMES,
   MEMORY_INDEX_DEBOUNCE_MS,
-  MEMORY_TABLE_NAME,
   createMemorySyncStatus,
   ensureWorkspaceMemoryDir,
   getWorkspaceMemoryPaths,
-  nowIso,
-  readMemoryManifest,
   readPersistedStatus,
-  writeMemoryManifest,
   writeMemorySyncStatus,
-  type ResolvedMemoryEmbeddingConfig,
+  type MemoryIndexSource,
   type MemorySyncStatus,
-  type MemoryTrackedFile,
   type WorkspaceMemoryPaths
 } from "./shared.js";
-import {
-  assertVectorDimensionsMatch,
-  buildRelativePathPredicate,
-  closeMemoryWriteLockPool,
-  ensureTableIndices,
-  maybeOptimizeTable,
-  openMemoryConnection,
-  openMemoryTable,
-  withWorkspaceMemoryWriteLock
-} from "./storage.js";
+import { closeMemoryWriteLockPool, openMemoryConnection } from "./storage.js";
+import { syncMemoryIndex } from "./sync.js";
 
-interface WorkspaceMemoryWatcherEntry {
+// Decides when a workspace's index is synced, and keeps its syncs one at a time.
+//
+// A workspace with Memory history is synced after each history save, from what the save recorded,
+// and nothing watches its folder. A workspace without history has a file watcher instead, and
+// each sync scans the folder.
+
+interface WorkspaceMemoryEntry {
   workspaceRoot: string;
   paths: WorkspaceMemoryPaths;
+  // Open while the folder is watched; a history sync opens its own.
   connection: Connection | null;
   watcher: FSWatcher | null;
-  initPromise: Promise<void> | null;
+  // Starting and stopping the watcher, one at a time.
+  lifecycle: Promise<void>;
   syncPromise: Promise<void>;
   boundedSync: Promise<void> | null;
   debounceTimer: NodeJS.Timeout | null;
@@ -45,269 +38,102 @@ interface WorkspaceMemoryWatcherEntry {
   stopped: boolean;
 }
 
-const watcherEntries = new Map<string, WorkspaceMemoryWatcherEntry>();
+const entries = new Map<string, WorkspaceMemoryEntry>();
 
-async function createTableFromFiles(input: {
-  connection: Connection;
-  files: MemoryTrackedFile[];
-  optimizeState: { lastOptimizeAtMs: number };
-  embeddingConfig: ResolvedMemoryEmbeddingConfig;
-}): Promise<Table | null> {
-  const rows = await buildIndexRows(input.files, input.embeddingConfig);
-  if (rows.length === 0) {
-    return null;
-  }
-
-  const table = await input.connection.createTable(MEMORY_TABLE_NAME, rows, {
-    mode: "create",
-    existOk: false
-  });
-  await ensureTableIndices(table);
-  await maybeOptimizeTable(input.optimizeState, table);
-  return table;
+function createEntry(resolvedWorkspaceRoot: string): WorkspaceMemoryEntry {
+  return {
+    workspaceRoot: resolvedWorkspaceRoot,
+    paths: getWorkspaceMemoryPaths(resolvedWorkspaceRoot),
+    connection: null,
+    watcher: null,
+    lifecycle: Promise.resolve(),
+    syncPromise: Promise.resolve(),
+    boundedSync: null,
+    debounceTimer: null,
+    lastOptimizeAtMs: 0,
+    stopped: false
+  };
 }
 
-async function persistReadyStatus(input: {
-  entry: WorkspaceMemoryWatcherEntry;
-  startedAt: string;
-  searchTarget: "lancedb" | "none";
-  detail?: string | null;
-}): Promise<void> {
-  await writeMemorySyncStatus(input.entry.paths, createMemorySyncStatus({
-    state: "ready",
-    searchTarget: input.searchTarget,
-    detail: input.detail ?? null,
-    lastStartedAt: input.startedAt,
-    lastSuccessfulAt: nowIso()
-  }));
-}
-
-async function handleEmptyMemory(entry: WorkspaceMemoryWatcherEntry, connection: Connection, startedAt: string): Promise<void> {
-  const table = await openMemoryTable(connection);
-  if (table) {
-    await connection.dropTable(MEMORY_TABLE_NAME).catch(() => undefined);
-  }
-  await fsPromises.rm(entry.paths.manifestPath, { force: true });
-  await persistReadyStatus({
-    entry,
-    startedAt,
-    searchTarget: "none",
-    detail: "Memory is empty."
-  });
-}
-
-async function rebuildMemoryIndex(input: {
-  entry: WorkspaceMemoryWatcherEntry;
-  connection: Connection;
-  startedAt: string;
-  currentFiles: MemoryTrackedFile[];
-  embeddingConfig: ResolvedMemoryEmbeddingConfig;
-}): Promise<void> {
-  for (const tableName of [MEMORY_TABLE_NAME, ...LEGACY_MEMORY_TABLE_NAMES]) {
-    await input.connection.dropTable(tableName).catch(() => undefined);
+function getOrCreateEntry(workspaceRoot: string): WorkspaceMemoryEntry {
+  const resolvedWorkspaceRoot = path.resolve(workspaceRoot);
+  const existing = entries.get(resolvedWorkspaceRoot);
+  if (existing) {
+    return existing;
   }
 
-  const table = await createTableFromFiles({
-    connection: input.connection,
-    files: input.currentFiles,
-    optimizeState: input.entry,
-    embeddingConfig: input.embeddingConfig
-  });
-  await writeMemoryManifest(input.entry.paths, input.currentFiles, input.embeddingConfig.configHash);
-  await persistReadyStatus({
-    entry: input.entry,
-    startedAt: input.startedAt,
-    searchTarget: table ? "lancedb" : "none",
-    detail: table ? null : "Memory is empty."
-  });
+  const entry = createEntry(resolvedWorkspaceRoot);
+  entries.set(resolvedWorkspaceRoot, entry);
+  return entry;
 }
 
-async function applyIncrementalMemoryChanges(input: {
-  entry: WorkspaceMemoryWatcherEntry;
-  connection: Connection;
-  startedAt: string;
-  currentFiles: MemoryTrackedFile[];
-  table: Table;
-  embeddingConfig: ResolvedMemoryEmbeddingConfig;
-  changedFiles: MemoryTrackedFile[];
-  removedPaths: string[];
-}): Promise<void> {
-  // Embed and check before deleting, so a rejected batch leaves the old rows searchable.
-  const rowsToAdd = input.changedFiles.length > 0 ? await buildIndexRows(input.changedFiles, input.embeddingConfig) : [];
-  if (rowsToAdd.length > 0) {
-    await assertVectorDimensionsMatch(input.table, rowsToAdd[0].vector.length);
-  }
-
-  if (input.removedPaths.length > 0) {
-    await input.table.delete(buildRelativePathPredicate(input.removedPaths));
-  }
-
-  if (rowsToAdd.length > 0) {
-    await input.table.add(rowsToAdd);
-    await ensureTableIndices(input.table);
-    await maybeOptimizeTable(input.entry, input.table);
-  }
-
-  await writeMemoryManifest(input.entry.paths, input.currentFiles, input.embeddingConfig.configHash);
-  await persistReadyStatus({
-    entry: input.entry,
-    startedAt: input.startedAt,
-    searchTarget: "lancedb"
-  });
+function scanSource(entry: WorkspaceMemoryEntry): MemoryIndexSource {
+  return async ({ manifest }) => ({ files: await scanMemoryFiles(entry.paths.memoryDir, manifest?.files) });
 }
 
-async function syncWorkspaceMemoryWithinLock(entry: WorkspaceMemoryWatcherEntry, startedAt: string): Promise<void> {
-  const manifest = await readMemoryManifest(entry.paths);
-  const currentFiles = await scanMemoryFiles(entry.paths.memoryDir, manifest?.files);
-  const embeddingConfig = await resolveMemoryEmbeddingConfig();
-  const connection = entry.connection ?? await openMemoryConnection(entry.paths);
-  const shouldCloseConnection = entry.connection === null;
-
-  try {
-    const table = await openMemoryTable(connection);
-    if (currentFiles.length === 0) {
-      await handleEmptyMemory(entry, connection, startedAt);
-      return;
-    }
-
-    const needsFullRebuild = !table || !manifest || manifest.embedding_config_hash !== embeddingConfig.configHash;
-    if (needsFullRebuild) {
-      await rebuildMemoryIndex({
-        entry,
-        connection,
-        startedAt,
-        currentFiles,
-        embeddingConfig
-      });
-      return;
-    }
-
-    const changes = diffTrackedFiles(manifest.files, currentFiles);
-    if (changes.added.length === 0 && changes.modified.length === 0 && changes.removed.length === 0) {
-      await persistReadyStatus({
-        entry,
-        startedAt,
-        searchTarget: "lancedb"
-      });
-      return;
-    }
-
-    if (!table) {
-      await rebuildMemoryIndex({
-        entry,
-        connection,
-        startedAt,
-        currentFiles,
-        embeddingConfig
-      });
-      return;
-    }
-
-    await applyIncrementalMemoryChanges({
-      entry,
-      connection,
-      startedAt,
-      currentFiles,
-      table,
-      embeddingConfig,
-      changedFiles: [...changes.added, ...changes.modified],
-      removedPaths: [...changes.removed, ...changes.modified.map((file) => file.relativePath)]
-    });
-  } finally {
-    if (shouldCloseConnection) {
-      connection.close();
-    }
-  }
-}
-
-async function writeIndexingStartedStatus(entry: WorkspaceMemoryWatcherEntry, startedAt: string): Promise<string | null> {
-  const previousStatus = await readPersistedStatus(entry.paths);
-  await writeMemorySyncStatus(entry.paths, createMemorySyncStatus({
-    state: "indexing",
-    searchTarget: previousStatus?.search_target === "lancedb" ? "lancedb" : "none",
-    detail: "Syncing workspace Memory in the background.",
-    lastStartedAt: startedAt,
-    lastSuccessfulAt: previousStatus?.last_successful_at ?? null
-  }));
-  return previousStatus?.last_successful_at ?? null;
-}
-
-async function syncWorkspaceMemory(entry: WorkspaceMemoryWatcherEntry): Promise<void> {
-  const startedAt = nowIso();
-  const lastSuccessfulAt = await writeIndexingStartedStatus(entry, startedAt);
-
-  try {
-    await withWorkspaceMemoryWriteLock(entry.workspaceRoot, async () => {
-      await syncWorkspaceMemoryWithinLock(entry, startedAt);
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await writeMemorySyncStatus(entry.paths, createMemorySyncStatus({
-      state: "error",
-      searchTarget: (await readPersistedStatus(entry.paths))?.search_target === "lancedb" ? "lancedb" : "none",
-      detail: "Workspace Memory indexing failed.",
-      error: message,
-      lastStartedAt: startedAt,
-      lastSuccessfulAt
-    }));
-    console.warn(`[memory] Failed to sync workspace Memory for ${entry.workspaceRoot}: ${message}`);
-  }
-}
-
-function queueWorkspaceSync(entry: WorkspaceMemoryWatcherEntry): Promise<void> {
+function queueSync(entry: WorkspaceMemoryEntry, source: MemoryIndexSource = scanSource(entry)): Promise<void> {
   entry.syncPromise = entry.syncPromise.catch(() => undefined).then(async () => {
     if (entry.stopped) {
       return;
     }
-    await syncWorkspaceMemory(entry);
+    await syncMemoryIndex(entry, source);
   });
 
   return entry.syncPromise;
 }
 
-function scheduleWorkspaceSync(entry: WorkspaceMemoryWatcherEntry): void {
+function onLifecycle(entry: WorkspaceMemoryEntry, step: () => Promise<void>): Promise<void> {
+  const run = entry.lifecycle.then(step);
+  entry.lifecycle = run.catch(() => undefined);
+  return run;
+}
+
+function clearDebounce(entry: WorkspaceMemoryEntry): void {
   if (entry.debounceTimer) {
     clearTimeout(entry.debounceTimer);
+    entry.debounceTimer = null;
   }
+}
 
+function scheduleSync(entry: WorkspaceMemoryEntry): void {
+  clearDebounce(entry);
   entry.debounceTimer = setTimeout(() => {
     entry.debounceTimer = null;
-    void queueWorkspaceSync(entry);
+    void queueSync(entry);
   }, MEMORY_INDEX_DEBOUNCE_MS);
 }
 
-function attachWatcherEventHandlers(entry: WorkspaceMemoryWatcherEntry): void {
-  const handleFsEvent = (): void => {
-    scheduleWorkspaceSync(entry);
-  };
+async function reportWatcherError(entry: WorkspaceMemoryEntry, detail: string, error: unknown): Promise<string> {
+  const message = error instanceof Error ? error.message : String(error);
+  await writeMemorySyncStatus(entry.paths, createMemorySyncStatus({
+    state: "error",
+    searchTarget: "none",
+    detail,
+    error: message,
+    lastStartedAt: null,
+    lastSuccessfulAt: (await readPersistedStatus(entry.paths))?.last_successful_at ?? null
+  }));
+  return message;
+}
 
-  entry.watcher
-    ?.on("add", handleFsEvent)
+function attachWatcherEventHandlers(entry: WorkspaceMemoryEntry, watcher: FSWatcher): void {
+  const handleFsEvent = (): void => scheduleSync(entry);
+  watcher
+    .on("add", handleFsEvent)
     .on("change", handleFsEvent)
     .on("unlink", handleFsEvent)
     .on("addDir", handleFsEvent)
     .on("unlinkDir", handleFsEvent)
-    .on("error", async (error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      await writeMemorySyncStatus(entry.paths, createMemorySyncStatus({
-        state: "error",
-        searchTarget: "none",
-        detail: "Workspace Memory watcher failed.",
-        error: message,
-        lastStartedAt: null,
-        lastSuccessfulAt: (await readPersistedStatus(entry.paths))?.last_successful_at ?? null
-      }));
-    });
+    .on("error", (error) => void reportWatcherError(entry, "Workspace Memory watcher failed.", error));
 }
 
-async function initializeWatcherEntry(entry: WorkspaceMemoryWatcherEntry): Promise<void> {
-  if (entry.initPromise) {
-    return entry.initPromise;
-  }
-
-  entry.initPromise = (async () => {
+// Starts watching the folder and queues a first sync. Does nothing while it is already watched.
+function startFileWatcher(entry: WorkspaceMemoryEntry): Promise<void> {
+  return onLifecycle(entry, async () => {
+    if (entry.watcher || entry.stopped) {
+      return;
+    }
     await ensureWorkspaceMemoryDir(entry.workspaceRoot);
-    await fsPromises.mkdir(entry.paths.indexDir, { recursive: true });
     entry.connection = await openMemoryConnection(entry.paths);
     entry.watcher = chokidar.watch(entry.paths.memoryDir, {
       ignoreInitial: true,
@@ -317,61 +143,50 @@ async function initializeWatcherEntry(entry: WorkspaceMemoryWatcherEntry): Promi
         pollInterval: 100
       }
     });
-
-    attachWatcherEventHandlers(entry);
-    void queueWorkspaceSync(entry);
-  })();
-
-  return entry.initPromise;
+    attachWatcherEventHandlers(entry, entry.watcher);
+    void queueSync(entry);
+  });
 }
 
-function createWatcherEntry(resolvedWorkspaceRoot: string): WorkspaceMemoryWatcherEntry {
-  return {
-    workspaceRoot: resolvedWorkspaceRoot,
-    paths: getWorkspaceMemoryPaths(resolvedWorkspaceRoot),
-    connection: null,
-    watcher: null,
-    initPromise: null,
-    syncPromise: Promise.resolve(),
-    boundedSync: null,
-    debounceTimer: null,
-    lastOptimizeAtMs: 0,
-    stopped: false
-  };
+// Stops watching, for a workspace whose syncs now come from Memory history. The connection is
+// closed behind any sync still using it. Does nothing while the folder is not watched.
+function stopFileWatcher(entry: WorkspaceMemoryEntry): Promise<void> {
+  return onLifecycle(entry, async () => {
+    if (!entry.watcher) {
+      return;
+    }
+    clearDebounce(entry);
+    await entry.watcher.close().catch(() => undefined);
+    entry.watcher = null;
+    entry.syncPromise = entry.syncPromise.catch(() => undefined).then(() => {
+      entry.connection?.close();
+      entry.connection = null;
+    });
+    await entry.syncPromise;
+  });
 }
 
-function getOrCreateWatcherEntry(workspaceRoot: string): WorkspaceMemoryWatcherEntry {
-  const resolvedWorkspaceRoot = path.resolve(workspaceRoot);
-  const existing = watcherEntries.get(resolvedWorkspaceRoot);
-  if (existing) {
-    return existing;
-  }
-
-  const entry = createWatcherEntry(resolvedWorkspaceRoot);
-  watcherEntries.set(resolvedWorkspaceRoot, entry);
-  return entry;
-}
-
+// For a workspace without Memory history.
 export function ensureWorkspaceMemoryWatcher(workspaceRoot: string): void {
-  const entry = getOrCreateWatcherEntry(workspaceRoot);
-  void initializeWatcherEntry(entry).catch(async (error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    await writeMemorySyncStatus(entry.paths, createMemorySyncStatus({
-      state: "error",
-      searchTarget: "none",
-      detail: "Workspace Memory initialization failed.",
-      error: message,
-      lastStartedAt: null,
-      lastSuccessfulAt: (await readPersistedStatus(entry.paths))?.last_successful_at ?? null
-    }));
+  const entry = getOrCreateEntry(workspaceRoot);
+  void startFileWatcher(entry).catch(async (error) => {
+    const message = await reportWatcherError(entry, "Workspace Memory initialization failed.", error);
     console.warn(`[memory] Failed to initialize workspace Memory watcher for ${workspaceRoot}: ${message}`);
   });
 }
 
+// Scans the folder and syncs, watching it from then on.
 export async function syncWorkspaceMemoryNow(workspaceRoot: string): Promise<void> {
-  const entry = getOrCreateWatcherEntry(workspaceRoot);
-  await initializeWatcherEntry(entry);
-  await queueWorkspaceSync(entry);
+  const entry = getOrCreateEntry(workspaceRoot);
+  await startFileWatcher(entry);
+  await queueSync(entry);
+}
+
+// Syncs from what a Memory history save recorded, without going over the folder.
+export async function syncWorkspaceMemoryFromHistory(workspaceRoot: string, saved: SavedMemoryHistory): Promise<void> {
+  const entry = getOrCreateEntry(workspaceRoot);
+  await stopFileWatcher(entry);
+  await queueSync(entry, historyIndexSource({ ...saved, memoryDir: entry.paths.memoryDir }));
 }
 
 // Longest a caller that needs an answer now waits for a sync. A small Memory syncs well inside it.
@@ -379,19 +194,23 @@ export async function syncWorkspaceMemoryNow(workspaceRoot: string): Promise<voi
 // background after the wait ends.
 export const MEMORY_SYNC_WAIT_MS = 5_000;
 
-// Starts a sync and waits for it only up to `waitMs`. Returns whether it finished in that time.
-// Calls made while a sync is still running share it instead of queueing another one behind it.
-export async function syncWorkspaceMemoryWithin(workspaceRoot: string, waitMs: number = MEMORY_SYNC_WAIT_MS): Promise<boolean> {
-  const entry = getOrCreateWatcherEntry(workspaceRoot);
+// Runs a sync and waits for it only up to `waitMs`. Returns whether it finished in that time.
+// Calls made while one is still running share it instead of starting another behind it.
+export async function awaitMemorySyncWithin(
+  workspaceRoot: string,
+  sync: () => Promise<void>,
+  waitMs: number = MEMORY_SYNC_WAIT_MS
+): Promise<boolean> {
+  const entry = getOrCreateEntry(workspaceRoot);
   if (!entry.boundedSync) {
-    const sync = syncWorkspaceMemoryNow(workspaceRoot).finally(() => {
-      if (entry.boundedSync === sync) {
+    const running = sync().finally(() => {
+      if (entry.boundedSync === running) {
         entry.boundedSync = null;
       }
     });
     // A failed sync is recorded in the status file, which is what callers report.
-    sync.catch(() => undefined);
-    entry.boundedSync = sync;
+    running.catch(() => undefined);
+    entry.boundedSync = running;
   }
 
   let timer: NodeJS.Timeout | null = null;
@@ -407,29 +226,28 @@ export async function syncWorkspaceMemoryWithin(workspaceRoot: string, waitMs: n
   }
 }
 
-// One-off sync for bulk jobs such as a full re-index. It shares a live watcher's queue when one
-// exists so syncs stay serialized, but never starts a file watcher of its own.
+// One-off scan and sync for bulk jobs such as a full re-index. It shares a live entry's queue so
+// syncs stay serialized, but never starts a file watcher of its own.
 export async function syncWorkspaceMemoryOnce(workspaceRoot: string): Promise<MemorySyncStatus | null> {
   const resolvedWorkspaceRoot = path.resolve(workspaceRoot);
-  const entry = watcherEntries.get(resolvedWorkspaceRoot) ?? createWatcherEntry(resolvedWorkspaceRoot);
-  await fsPromises.mkdir(entry.paths.indexDir, { recursive: true });
-  await queueWorkspaceSync(entry);
+  const entry = entries.get(resolvedWorkspaceRoot) ?? createEntry(resolvedWorkspaceRoot);
+  await queueSync(entry);
   return readPersistedStatus(entry.paths);
 }
 
 export async function stopWorkspaceMemoryWatchers(): Promise<void> {
-  const entries = [...watcherEntries.values()];
-  watcherEntries.clear();
+  const stopping = [...entries.values()];
+  entries.clear();
 
-  await Promise.all(entries.map(async (entry) => {
+  await Promise.all(stopping.map(async (entry) => {
     entry.stopped = true;
-    if (entry.debounceTimer) {
-      clearTimeout(entry.debounceTimer);
-      entry.debounceTimer = null;
-    }
+    clearDebounce(entry);
+    await entry.lifecycle;
     await entry.watcher?.close().catch(() => undefined);
+    entry.watcher = null;
     await entry.syncPromise.catch(() => undefined);
     entry.connection?.close();
+    entry.connection = null;
   }));
   await closeMemoryWriteLockPool();
 }

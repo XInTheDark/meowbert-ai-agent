@@ -85,7 +85,7 @@ describe("workspace memory indexing", () => {
       const before = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
       vi.mocked(query).mockResolvedValue({ rows: [{ api_key: "new-key", base_url: "https://new-embeddings.test/v1" }] } as never);
 
-      await expect(searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5 })).rejects.toThrow("Re-embed Memory");
+      await expect(searchMemoryIndex({ workspaceId: "workspace-1", workspaceRoot, query: "pnpm", limit: 5 })).rejects.toThrow("Re-embed Memory");
       expect(JSON.parse(fs.readFileSync(manifestPath, "utf8")).embedding_config_hash).toBe(before.embedding_config_hash);
     } finally {
       await stopWorkspaceMemoryWatchers();
@@ -106,7 +106,7 @@ describe("workspace memory indexing", () => {
         rows: [{ api_key: "new-key", base_url: "https://new-embeddings.test/v1", index_generation: 2 }]
       } as never);
 
-      const result = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5 });
+      const result = await searchMemoryIndex({ workspaceId: "workspace-1", workspaceRoot, query: "pnpm", limit: 5 });
       expect(result.items[0]?.text).toContain("pnpm");
       expect(JSON.parse(fs.readFileSync(manifestPath, "utf8")).embedding_config_hash).not.toBe(before.embedding_config_hash);
     } finally {
@@ -189,16 +189,16 @@ describe("workspace memory indexing", () => {
     });
 
     try {
-      const during = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5, syncWaitMs: 50 });
+      const during = await searchMemoryIndex({ workspaceId: "workspace-1", workspaceRoot, query: "pnpm", limit: 5, syncWaitMs: 50 });
       expect(during.sync_status.state).toBe("indexing");
       expect(during.items).toEqual([]);
 
       // A second search shares the running build instead of waiting behind it.
-      const again = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5, syncWaitMs: 50 });
+      const again = await searchMemoryIndex({ workspaceId: "workspace-1", workspaceRoot, query: "pnpm", limit: 5, syncWaitMs: 50 });
       expect(again.sync_status.state).toBe("indexing");
 
       releaseEmbeddings();
-      const after = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5 });
+      const after = await searchMemoryIndex({ workspaceId: "workspace-1", workspaceRoot, query: "pnpm", limit: 5 });
       expect(after.sync_status.state).toBe("ready");
       expect(after.items[0]?.text).toContain("pnpm");
     } finally {
@@ -218,6 +218,7 @@ describe("workspace memory indexing", () => {
     try {
       await syncWorkspaceMemoryNow(workspaceRoot);
       const result = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         query: "pnpm",
         limit: 5
@@ -244,6 +245,7 @@ describe("workspace memory indexing", () => {
     try {
       await syncWorkspaceMemoryNow(workspaceRoot);
       const projectResult = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         currentProjectId: projectId,
         query: "pnpm",
@@ -255,6 +257,7 @@ describe("workspace memory indexing", () => {
       ]);
 
       const workspaceResult = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         currentProjectId: projectId,
         query: "pnpm",
@@ -265,6 +268,7 @@ describe("workspace memory indexing", () => {
       expect(workspaceResult.items.some((item) => item.relative_path.startsWith(".memory/projects/"))).toBe(false);
 
       const pathResult = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         query: "pnpm",
         limit: 5,
@@ -289,6 +293,7 @@ describe("workspace memory indexing", () => {
     try {
       await syncWorkspaceMemoryNow(workspaceRoot);
       let result = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         query: "pnpm",
         limit: 5
@@ -298,6 +303,7 @@ describe("workspace memory indexing", () => {
       fs.writeFileSync(notePath, "Use yarn in this repo.");
       await syncWorkspaceMemoryNow(workspaceRoot);
       result = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         query: "yarn",
         limit: 5
@@ -308,6 +314,7 @@ describe("workspace memory indexing", () => {
       fs.rmSync(notePath, { force: true });
       await syncWorkspaceMemoryNow(workspaceRoot);
       result = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         query: "yarn",
         limit: 5
@@ -332,6 +339,7 @@ describe("workspace memory indexing", () => {
 
       await syncWorkspaceMemoryNow(workspaceRoot);
       const result = await searchMemoryIndex({
+        workspaceId: "workspace-1",
         workspaceRoot,
         query: "recovery",
         limit: 5

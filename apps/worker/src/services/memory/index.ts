@@ -14,9 +14,12 @@ export type {
 } from "./shared.js";
 export { readMemorySyncStatus } from "./storage.js";
 export { searchMemoryIndex } from "./search.js";
+export { refreshWorkspaceMemoryIndex } from "./refresh.js";
+export type { SavedMemoryHistory } from "./history-source.js";
 export {
   ensureWorkspaceMemoryWatcher,
   stopWorkspaceMemoryWatchers,
+  syncWorkspaceMemoryFromHistory,
   syncWorkspaceMemoryNow,
   syncWorkspaceMemoryOnce
 } from "./watcher.js";

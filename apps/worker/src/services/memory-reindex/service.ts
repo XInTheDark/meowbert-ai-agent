@@ -1,6 +1,6 @@
 import { MEMORY_REINDEX_EVENT_CHANNEL } from "@meowbert/shared";
 import { redis } from "../../lib/redis.js";
-import { syncWorkspaceMemoryOnce } from "../memory/index.js";
+import { refreshWorkspaceMemoryIndex } from "../memory/index.js";
 import { resolveTaskWorkspaceRoot } from "../workspaces/workspace-storage.js";
 import {
   claimReindexJob,
@@ -44,8 +44,8 @@ async function reindexWorkspace(workspace: ReindexWorkspace): Promise<string | n
       rootPath: workspace.root_path ?? "",
       storageBackendId: workspace.storage_backend_id
     });
-    const status = await syncWorkspaceMemoryOnce(workspaceRoot);
-    return status?.state === "error" ? status.error ?? "Memory indexing failed." : null;
+    const status = await refreshWorkspaceMemoryIndex({ workspaceId: workspace.id, workspaceRoot, watch: false });
+    return status.state === "error" ? status.error ?? "Memory indexing failed." : null;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

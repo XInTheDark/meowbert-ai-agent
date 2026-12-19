@@ -18,7 +18,11 @@ export interface SaveHistoryInput {
 }
 
 // deferred: the working copy is gone and only the worker can fetch it again.
-export type SaveHistoryResult = { status: "saved"; commit: string } | { status: "unchanged" } | { status: "deferred" };
+// oversized: files in the Memory folder that history leaves out for their size, as paths inside it.
+export type SaveHistoryResult =
+  | { status: "saved"; commit: string; oversized: string[] }
+  | { status: "unchanged"; oversized: string[] }
+  | { status: "deferred" };
 
 export async function saveMemoryHistory(input: SaveHistoryInput): Promise<SaveHistoryResult> {
   return withHistoryLock(input.target.dir, "repo", () => saveMemoryHistoryLocked(input));
@@ -32,10 +36,10 @@ export async function saveMemoryHistoryLocked(input: SaveHistoryInput): Promise<
   }
   await markWorkingCopyUsed(target.dir);
   if (target.repo.workTree) await fs.mkdir(target.repo.workTree, { recursive: true });
-  const commit = await commitMemoryState(target.repo, await loadRecordsSnapshot(db, target.workspaceId), input.meta);
-  if (!commit) return { status: "unchanged" };
+  const { commit, oversized } = await commitMemoryState(target.repo, await loadRecordsSnapshot(db, target.workspaceId), input.meta);
+  if (!commit) return { status: "unchanged", oversized };
   if (target.remoteUrl) await markHistoryPush(db, target.workspaceId);
-  return { status: "saved", commit };
+  return { status: "saved", commit, oversized };
 }
 
 // A new repository would clash with history already on storage, so that one is fetched first.

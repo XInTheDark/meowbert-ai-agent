@@ -276,8 +276,8 @@ export function createDbPlatformToolHost(requireRun: () => ServerRunState): Plat
       return readOrganizedTaskHistory(args, { taskId, environmentId, branchLeafId, allowOtherTasks, staged: staged ?? undefined });
     },
     searchMemory: (input) => {
-      const { run, environmentId } = scope();
-      return searchMemoryIndex({ ...input, workspaceRoot: run.bootstrap.roots.workspaceRoot, currentProjectId: environmentId });
+      const { run, workspaceId, environmentId } = scope();
+      return searchMemoryIndex({ ...input, workspaceId, workspaceRoot: run.bootstrap.roots.workspaceRoot, currentProjectId: environmentId });
     },
     setMemoryRecord: (input) => setRunMemoryRecord(recordIdentity(scope().run, { write: true }), input),
     retireMemoryRecord: (input) => retireRunMemoryRecord(recordIdentity(scope().run, { write: true }), input),

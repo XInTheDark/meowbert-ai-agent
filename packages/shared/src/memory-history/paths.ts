@@ -13,6 +13,16 @@ export const MEMORY_HISTORY_MAX_AGE_DAYS = 90;
 // Left out of history: the generated file index, checkpoint logs and the records folder.
 export const MEMORY_HISTORY_EXCLUDES = ["/index/", `/${PROJECT_MEMORY_PARENT_DIRNAME}/*/index/`, ".thinking", "/.meowbert/"];
 
+// The same rule for one path inside .memory, for code that does not go through git. Memory search
+// follows it too, so history and search cover the same files.
+export function isMemoryHistoryExcluded(relativePath: string): boolean {
+  const parts = relativePath.split("/").filter((part) => part.length > 0);
+  if (parts.includes(".thinking")) return true;
+  if (parts.length < 2) return false;
+  if (parts[0] === "index" || parts[0] === ".meowbert") return true;
+  return parts.length > 3 && parts[0] === PROJECT_MEMORY_PARENT_DIRNAME && parts[2] === "index";
+}
+
 export function resolveMemoryHistoryDir(workspaceRoot: string): string {
   return path.resolve(workspaceRoot, MEMORY_HISTORY_DIRNAME);
 }
