@@ -27,7 +27,13 @@ describe("agy_acp model metadata", () => {
       agyModel: "gemini-3.1-pro",
       agyThinkingLevel: "high"
     });
-    expect(resolveIdleCompactionForModel("gemini-3.1-pro-acp", metadata).promptCacheTtlSeconds).toBe(900);
+    expect(resolveIdleCompactionForModel("gemini-3.1-pro-acp", metadata).promptCacheTtlSeconds).toBe(1800);
+    expect(
+      resolveIdleCompactionForModel("gemini-3.1-pro-acp", {
+        ...metadata,
+        default: { ...metadata.default, prompt_cache_ttl_seconds: 600 }
+      }).promptCacheTtlSeconds
+    ).toBe(600);
   });
 
   it("falls back to the model key when agy_model is omitted", () => {
