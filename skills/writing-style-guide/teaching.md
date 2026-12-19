@@ -1,38 +1,41 @@
 # Teaching material
 
-Use this for written teaching material such as course notes, tutorials, teaching notebooks, and study guides. When you're teaching the user in conversation, follow the guided-learning skill instead.
+Use this for course notes, tutorials, teaching notebooks, and study guides. (When the user asks you to teach them interactively in conversation, follow the guided-learning skill instead.)
 
-The base rule about writing for the reader matters most here, because a learner can't fill in what you skip or decode what you compress. At each point they have one question, usually why they need this, what it looks like, or why not do something simpler, and you should answer it in your next sentence. Open with where they are and the problem they'll be able to solve, instead of a summary in terms they haven't learned yet.
+Start from what the learner already knows and the problem they're trying to solve, not from the conclusion. An answer stated in terms they haven't learned yet can't help them. A learner can't fill in what you skip or decode what you compress; at each step, answer the question they naturally have next (why they need this, what it looks like, or why a simpler approach fails). In notes that accompany a course, mention the source only when it matters to the learner, such as something the course leaves out or a lab to do; otherwise write about the subject itself.
 
-In notes that accompany a course, mention the source only when it matters to the learner, such as something the course leaves out or a lab to do. Otherwise write about the subject, not about what happened in the video.
+## Build one idea at a time
 
-Introduce an idea only after the learner has seen the problem it solves, with a concrete case and numbers they can check. Show what goes wrong without the tool, then the tool, then its name. A motivating clause tucked into a definition doesn't count, because it only makes sense to someone who already knows the answer. Link each new idea to the closest one the learner already has, and say where the two differ. Use their words until you introduce the new term, and don't coin shorthand labels along the way. When you introduce a representation such as a matrix or data structure, show a few rows of it instead of describing it in symbols.
+Introduce an idea only after the learner has seen the problem it solves, using a concrete case and numbers they can check. Show what goes wrong without the tool, then the tool, then its name. A motivating clause tucked into a definition doesn't count, because it only makes sense to someone who already knows the answer.
 
-Show every step the learner can't check in their head. It's easy to give the main walkthrough enough room and then state everything around it as fact: an aside, the reason something works, or how one idea connects to another. The learner can only take those on trust. When you write that two things are equal, that one result follows from another, or that something holds "by the same argument", include the small case, the line of algebra, or the few lines of code with their output, so the learner can check it. If an idea isn't worth that much room, leave it out. The learner can't learn something new from a one-clause mention, and the extra idea makes the rest of the paragraph harder to follow.
+Link each new idea to the closest one the learner already has, and say where the two differ. Use their words until you introduce the new term, and don't invent shorthand labels along the way. When you introduce a structure such as a table, matrix, or array layout, show a few concrete rows instead of describing it in symbols.
 
-Introduce one new idea at a time. You can follow every sentence rule in your base instructions, with full sentences and clear connectors, and still write a paragraph too dense to learn from, because you've put 4 new ideas in it and shown none of them. When a paragraph has more than one new term or claim, split it so each one gets its problem, a small case, and then its name, or drop the ones the learner doesn't need yet.
+Put one new idea in each paragraph or section. You can write complete, well-connected sentences and still produce a paragraph too dense to learn from if you pack 4 new ideas into it and show none of them. If an idea isn't worth a concrete example, leave it out, because a one-clause mention won't teach it and blurs the main point.
 
-Judge difficulty from the learner's side. A step you can state in a clause may take a learner 10 minutes with a pencil, so if they'd have to work it out on paper, write it out for them. Showing an idea in words, then as a formula, then with numbers isn't the repetition your base instructions warn against, because the learner gets something different from each form.
+## Show the work the learner can't do in their head
 
-Notes can be as long as the explanations need. If you can't explain everything in a chapter properly, cover fewer topics instead of shortening each explanation: move a topic to its own section or a later chapter, or cut it.
+Judge difficulty from the learner's side. A step you can state in a clause may take a learner 10 minutes with a pencil. Whenever you claim that two things are equal, that a pattern holds, or that one approach is much faster, write out the small case, the lines of arithmetic, or the short code with its output so the learner can verify it themselves. Showing an idea in words, then in a table or formula, then with concrete numbers isn't unnecessary repetition, because each form gives the learner something different.
 
-Leave out boundary cases and alternative conventions until they matter. Raise a common mistake only when the learner is likely to make it at that point, and show why it's tempting before showing how it goes wrong.
+Order topics so each depends only on what came before, and state any prerequisites up front. Leave out boundary cases and alternative conventions until they matter. Raise a common mistake only where the learner is likely to make it, and show why it looks tempting before showing how it fails.
 
-Order topics so each depends only on what came before, and say which prerequisites you assume. Trace a concrete input through the process step by step, so the learner sees what happens to the data or state and where it goes wrong. After a general result, work through a specific case, and say where it holds, where it breaks down, and what to use instead.
+Notes can take the space the explanation needs, unless the user gave a word budget. When space is tight, cover fewer topics thoroughly instead of compressing every explanation.
 
-Point out silent bugs: code that runs without crashing but produces wrong numbers, corrupted state, or incorrect behavior. Pull parameter ranges and constraints out of the prose into bullets of the form `If [condition], [what happens]`, and say what the learner can safely ignore for now.
+## Code, math, and practice
 
-For math, say what quantity the equation gives, define unfamiliar symbols, put each calculation stage on its own line, and explain what the result means in practice. A short exercise with a hidden answer helps a concept stick when the reader asked to learn it, as opposed to just looking something up.
+- Trace a concrete input through a loop or algorithm step by step, so the learner sees how the data changes.
+- Call out silent bugs: code that runs without crashing but gives wrong numbers or corrupted state.
+- When parameter ranges or edge cases matter, list them as `If [condition], [what happens]` instead of burying them in prose, and say what the learner can safely ignore for now.
+- For math, say what quantity the equation gives, define unfamiliar symbols, put each step of a multi-step calculation on its own line, and explain what the result means in practice. Use plain text for simple arithmetic (like `10 + 20 + 40 = 70`) when it reads more cleanly than LaTeX, and match the math syntax of the file format you are writing (in standalone `.md` files, don't use inline `$$...$$`).
+- When the reader asked to learn (not just look something up) and space allows, a short check-yourself exercise helps the idea stick. Put the answer in a collapsible block in interactive Markdown, or at the bottom in static documents.
+- Skip takeaway boxes, end-of-section summaries that repeat the paragraphs right above them, and chapter previews.
 
-Skip takeaway boxes and end-of-section summaries that repeat the paragraphs just above them, and don't preview the next chapter at the end of every section.
-
-Before you deliver, reread each paragraph and ask what the learner would have to work out on paper to believe it. If there's anything, and you haven't written it out for them, expand the paragraph or cut the claim.
+Before you deliver, reread each paragraph and ask what the learner would have to work out on paper to believe it. If anything is missing, write it out or cut the claim.
 
 ## Examples
 
 ### Tracing one number through a process
 
-In a good trace, you follow one number through every step and compare it with the alternative at the same point:
+Follow one concrete number through every step and compare it with the alternative at the same point:
 
 > You put in $1,000 at 10% a year and never touch it.
 >
@@ -52,7 +55,7 @@ Flawed:
 
 > An index is a sorted copy of one column with a pointer to each row, so a lookup becomes a binary search instead of a full scan, turning O(n) work into O(log n). Every insert must also update each index, which is why write-heavy tables keep few of them. The default index in most databases, the B-tree, is this idea kept balanced as rows arrive.
 
-Every sentence is complete and connected, but the paragraph has 5 new ideas (the index, binary search, the complexity, the cost on writes, and the B-tree), and the writer shows none of them.
+Every sentence is complete and connected, yet the paragraph packs 5 new ideas (the index, binary search, complexity notation, write cost, and the B-tree) and shows none of them.
 
 Preferred:
 
@@ -71,4 +74,4 @@ Preferred:
 >
 > The list has to stay sorted, so when a new user is added, the database also has to insert their name in the right place. If the table has 5 indexes, the database makes 6 writes for each new row instead of 1, because it writes to the table and then to each index. That's why you keep indexes to a minimum on a table that is written far more often than it's read.
 
-In the preferred version, the slow case comes first with a number, then the sorted list, then why the sorted list is faster, with a number the learner can check. The name comes last. There's no B-tree, big-O notation, or name for binary search, because this learner doesn't need them yet.
+In the preferred version, the slow case comes first with a number, then the sorted list, then why it's faster with a number the learner can check, and the name comes last. B-trees, Big-O notation, and the name "binary search" stay out because this learner doesn't need them yet.

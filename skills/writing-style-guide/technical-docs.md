@@ -18,9 +18,9 @@ Start with what the change does and why, in 1 or 2 sentences. Then cover:
 
 - behavior that changed, with exact values (limits, status codes, defaults)
 - risks, and what reviewers should check closely
-- how it was tested
+- how it was tested, including what wasn't tested yet
 
-Don't narrate the diff file by file; reviewers can read it. If you haven't seen the code, mark unknowns as `[placeholders]` instead of guessing.
+Don't narrate the diff file by file (reviewers can read it), but name the key files or modules when describing a behavior change, removed code, or risk. Use `[placeholders]` only for required facts the PR clearly needs that weren't provided (such as a ticket ID or a missing rollout decision). Don't invent speculative `[placeholders]` for implementation details the author didn't mention; if you think a detail may be worth confirming, mention it briefly outside the PR body instead of stuffing brackets into the description.
 
 ## Changelogs
 
@@ -32,8 +32,8 @@ Describe each entry by its effect on the user ("Login now locks for 15 minutes a
 >
 > The app reads its settings from environment variables at startup. Put them in a `.env` file in the project root for local development.
 >
-> | Variable       | Required | Example                                 | Purpose                                      |
-> | -------------- | -------- | --------------------------------------- | -------------------------------------------- |
-> | `DATABASE_URL` | Yes      | `postgres://app:secret@localhost/app`   | Postgres connection string                   |
-> | `REDIS_URL`    | Yes      | `redis://localhost:6379`                | Queue and cache connection                   |
-> | `SENTRY_DSN`   | No       | `https://key@o0.ingest.sentry.io/0`     | Sends errors to Sentry; leave unset to disable |
+> | Variable       | Required | Default | Purpose                                                                 |
+> | -------------- | -------- | ------- | ----------------------------------------------------------------------- |
+> | `DATABASE_URL` | Yes      | None    | Postgres connection string (e.g., `postgres://app:secret@localhost/app`) |
+> | `REDIS_URL`    | Yes      | None    | Queue and cache connection (e.g., `redis://localhost:6379`)              |
+> | `SENTRY_DSN`   | No       | Unset   | Sends errors to Sentry; leave unset to disable                          |

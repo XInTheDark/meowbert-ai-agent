@@ -11,4 +11,4 @@ Your base instructions contain the writing rules that apply everywhere. Each gui
 
 In every example, the preferred version has the same facts and limitations as the text it was rewritten from, and only the writing is different. Where a detail was left out on purpose, the note under the example says so.
 
-When the user asks you to humanize writing or make it sound less like AI, read `../humanize/skill.md`, which overrides some of these rules for that text.
+When the user asks you to humanize writing or make it sound less like AI, read `../humanize/skill.md` and use it as the primary guide instead of stacking the guides above.

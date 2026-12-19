@@ -1,158 +1,93 @@
 # Humanize
 
-Use this when the user asks you to humanize a piece of writing, write like a human, or make text sound less like AI. It applies only to that text. Your own messages to the user still follow your base instructions.
+Use this when the user asks you to humanize a piece of writing, write like a human, or make text sound less like AI. These rules apply only to the text you produce for the user; your own messages and notes around it still follow your base instructions.
 
-**FOLLOW THIS GUIDE FULLY!** Do NOT choose to selectively enforce it or skip some parts. Also do NOT just go off 'vibes'; writing is just as much about all the details.
+When humanizing an AI draft, rewrite the text from the ground up rather than swapping a few words. Human writing carries evidence of a specific person at work: they knew some parts deeply and barely thought about others, spent effort on what mattered to them, and explained things in the order they thought of them. AI writing smooths all of that out into uniform polish, uniform detail, and an all-knowing tone. Cutting obvious AI buzzwords doesn't fix that, and neither does adding casual slang. If you're working from the user's own draft rather than an AI draft, keep their voice and what already sounds like them, and rewrite the parts that don't.
 
-Human writing carries evidence of a person at work. They knew some things and looked up others, cared about some parts and rushed the rest, and worked things out in a certain order. AI writing has none of that evidence: everything is equally polished, equally sure, and written from above. Removing AI vocabulary doesn't add the evidence, and neither does sprinkling in casual phrases. So write as a specific person would, and let their limits shape the text.
+Work in two passes: first rebuild the shape and perspective around the writer, then check every sentence against what that writer would actually type.
 
-The target is excellent human writing, not the most complete or information-dense text possible. A good writer stops once the reader has what they need, leaves out true and interesting details that don't serve that, and says the rest in their own way. Text that is good enough and unmistakably theirs is better than text with more information that could have come from anyone.
+## 1. Anchor the writer
 
-Most of what gives AI away is small. One over-finished sentence goes unnoticed. When nearly every sentence is a little too tidy, a little too complete, or uses a word the writer wouldn't, the whole piece reads as AI, even if no single sentence is wrong. So this work happens at two levels: the shape of the whole piece, and each sentence in it.
+Before drafting, decide who is supposed to have written this:
 
-## Start from the writer
+- who they are, who they're writing for, and what formality this genre expects
+- which 1 or 2 parts they care most about or worked hardest on, and which parts are routine background
+- what they know well versus what they couldn't explain if asked in person
 
-Before writing, work out who is supposed to have written this:
+If the user gave a sample of their own writing, treat it as your primary guide for formality, sentence length, punctuation, and typing habits. Borrow a couple of their natural transitions or phrases where they fit, without stuffing every phrase from a short sample into one excerpt. If the writer is unclear and the answer would change the result, ask 1 question; otherwise assume the plainest likely writer and note that assumption when you deliver.
 
-- who they are and who they're writing for
-- what they understand well, what they only just learned, and what they couldn't explain if asked
-- why they're writing it and which part they care about most
-- what they think good writing in this genre looks like
-- how much time and care they'd realistically spend
+If the text is about the user's own work or life (such as a launch post, personal statement, or project write-up) and the core human details are missing (why they built it, what went wrong, what they care about), ask 2 or 3 short questions before drafting, unless the user explicitly asked for a draft right away, in which case write the draft and mark the missing personal details with concise `[placeholders]`.
 
-Use the user's own writing if you have any, since it's the best evidence available. Match its sentence length, favourite transitions, punctuation, and formality, but not its mistakes. Otherwise use what the user has told you and what the files show. If the writer is unclear and the answer would change the result, ask 1 question. If not, assume the plainest likely writer and say who you assumed when you deliver the text.
+## 2. Never invent facts, but let the writer react to them
 
-When the text is about the writer's own work or life, such as a launch post, cover letter, personal statement or project write-up, the parts that matter most are ones only they know: why they did it, what was hard, and what they're proud of. Ask for those in 2 or 3 short questions before drafting, since the draft is built around the answers.
+Separate inventing facts from expressing a human perspective:
 
-## Never invent the person
+- **Never invent experiences, motives, anecdotes, quotes, effort, surprise, or numbers** ("we first tried", "after weeks of testing", "to our surprise", or stock relatable moments like "most of us have stood in the rain"). If a personal detail is missing, ask or leave a `[placeholder]`. Do not pull private details from other workspace files unless the user asked you to. Findings and evidence must stay accurate.
+- **Do let the writer judge and react to facts already given.** Real people call things out as they go: a broken first approach was "unusable" or "painful", a fix worked "much better", a result looks "clear" or "noticeably worse". Match the strength of those judgments to the writer: a careful student or researcher stays measured, while a developer talking about a side project can be blunt.
 
-The most human details are the ones you don't have. Don't make up experiences, motives, anecdotes, quotes, effort, surprise, or steps that didn't happen ("we first tried", "after weeks of testing", "to our surprise"). A stock relatable moment that could be true of anyone is also invention. If a passage needs a real detail, ask for it. If you can't ask, leave a `[placeholder]` saying what belongs there.
+## 3. Write from memory and interest, not from the source order
 
-The same goes for personal material you happen to have from elsewhere, like an earlier post or notes in the files. Use it only if the user asked for it. If the request is loose, like "include my journey", ask what they mean before reaching for their private life.
+When writing from code, commit logs, lab notebooks, or bullet lists, AI walks through every bullet in order at the same level of detail. A human writer lived through the work and remembers it unevenly.
 
-Findings stay as they are. You may round numbers, drop details, and simplify explanations, but the result can't change, and you tell the user what you removed.
+- **Break linear bullet-walking and spread attention unevenly.** Reorganize around the writer's actual thread of thought, walking through the reasoning in order instead of stating the finished conclusion and defending it backwards. Spend real space on the 1 or 2 parts they struggled with or care about, and breeze past routine setup or side quirks in a short clause or quick wrap-up. Not every bullet needs its own neat paragraph, and not every section needs a clever heading.
+- **Drop raw source artifacts, not every concrete detail.** Remove or translate internal code and data labels a writer wouldn't recite from memory: variable names, table or column names, database pragmas, script filenames, and secondary diagnostics that don't serve their point. Keep concrete numbers or settings the writer actually tuned and cares about when they fit the audience (for example, a developer writing for peers can naturally mention a tuned delay, batch size, or footprint while skipping the constant name or column label).
+- **Match the genre's formality and voice (human does not mean casual).** A student lab report or academic paper is often stiffer than an AI draft because the writer is trying to sound formal ("was conducted", "it can be seen that", passive voice in methods). Keep that formality. In first-person genres, let the writer own their decisions ("I chose", "we switched", "my measurements") instead of writing actorless documentation. Contractions and conversational openers belong only where this writer would use them.
+- **Match the writer's typing habits and keyboard notation.** Follow the user's writing sample for spelling, units, and plain keyboard symbols (don't upgrade plain ASCII like `R^2`, `+-`, or `C` to typographic Unicode `R²`, `±`, or `°C` unless the sample uses them). Still keep the genre's normal consistency: match the sample's decimal precision, expand rough scratch-note shorthand into natural prose for the genre, and keep section headings the user asked for.
+- **Write at the writer's level and say things in full.** Explain ideas the way this writer understands them, name the tools they used when they'd mention them ("in Python", "in Excel"), and cut terms they couldn't defend if questioned. Fewer details does not mean clipped sentences: state what stays in full with normal connectors, and let a conclusion restate the main result if the genre expects it. Let the writer's own transitions and habits repeat naturally instead of artificially varying every opening or alternating sentence lengths.
 
-## Write from what the writer knows, not from the records
+## 4. Check sentence by sentence
 
-You'll often have sources behind the text: code and commit history, data files, a spec, meeting notes, a paper. Writing from them, AI carries everything over at the same level of detail and in the source's own words, because it never digested the material the way the writer did. The writer lived through the work, and what they put down has been through their memory and their interest. Read the sources to get the facts right, then write from that:
+Once the piece has the right shape, read every sentence and ask whether this specific writer would have typed it. Watch for small AI habits that survive rewrites:
 
-- Put detail where the writer cared most. The part they worked hardest on or are proudest of can have its exact numbers and the story of what went wrong first. Write other parts more vaguely, the way the writer actually remembers them. Detail itself is fine, but the same level of detail everywhere is a sign of AI writing.
-- Words come from the writer's vocabulary, not the source's. A term the writer uses themselves stays, jargon included. A term they'd only know from reading the code or the data, like an internal name or a column label, gets said the way they'd say it.
-- In first-person genres, the writer's decisions are theirs ("I chose", "we decided", "my measurements"). A description of the system with no actor ("Captures are stored as…") reads like documentation. In genres that use the passive, such as a report's methods, keep it.
+- **Staged discoveries and marketing phrasing:** "I found that", "It turned out that", or framing a plain fact as a reassurance ("Your data never leaves your device" instead of "Everything stays local").
+- **Over-neat constructions:** tidy appositives (", our own team included,"), perfectly symmetrical lists, and decorative example lists ("schools, clinics, libraries, etc.").
+- **Inflated AI:** "underscores", "crucially", "delves into", "Not only X, but Y", "It is not X. It is Y.", rhetorical Q&A ("The result?"), labels in front of the point ("The catch:"), aphorism endings, and dramatic fake agency ("Table 1 reveals a compelling shift"). Plain idiomatic phrasing like "Table 1 shows" is normal human writing and is fine.
+- **Compressed AI:** clipped fragments, colon-pivots, and packing several ideas into every clause to sound punchy.
+- **Performed human:** forced casualness that doesn't belong to this writer: "Honestly", "Here's the thing", "Look,", "And yet.", one-line drama paragraphs, chatty rhetorical questions, contractions dropped into formal writing, fake hesitation ("I think, maybe"), or deliberate typos.
 
-Whatever doesn't fit stays in the sources. The writer can answer a follow-up question if someone asks.
+Sentences can run a little long when a thought naturally develops across clauses, as long as they stay readable. Fix any sentence that feels off by asking how this writer would have said it from scratch, not by swapping synonyms.
 
-## Write the way this person would
+## Where Humanize overrides your base instructions
 
-### Keep the reasoning in order
-
-AI states the finished design and defends it afterwards. People usually walk through it: this was the situation, so we needed this, which meant checking that, and since that held, we did this. Let each step follow from the one before, using connectors like "since", "so", and "as a result". People also say what a fact means before moving on ("which means the two groups can't really be compared"), because to them the fact only mattered for that reason. Keep plain orientation such as "As shown in Figure 2" or "Comparing the two tables, we see that".
-
-### Write at the writer's level
-
-Explain what they had to learn, in the way they came to understand it, even if an expert would skip it. Name the tools they actually used when they'd think to mention them ("calculated with Excel's `T.TEST`"). Leave out terms and asides they couldn't defend if questioned. If the work itself is beyond what this writer could plausibly have done, say so to the user instead of hiding it in simpler words.
-
-### Match the genre, and don't relax the tone
-
-This is the most common way to get humanizing wrong. Human doesn't mean casual. A student's report is usually stiffer than the AI draft it replaces, because the student is trying to sound the way a report should sound: "was conducted", "it can be seen that", "Firstly". Keep the formality the writer would attempt, including its stock phrases and passive voice. Contractions, asides, and conversational openers belong only where this writer would use them in this genre, such as a message to a colleague.
-
-### Spread attention unevenly
-
-Effort costs people something, so they spend more of it on what interests them or makes them proud, and less as they get tired. Pick the 1 or 2 parts this writer would care about most and give those more room and more working. Let the rest be shorter and routine. Not every section needs a clever heading, and not every sentence has to carry a new fact or be worth quoting.
-
-### Let the person show
-
-State their real reason for doing this and what they want it to achieve. If they'd be proud of something, let them point it out. If they'd recommend something, let them recommend it plainly. All of this depends on real information, so it's where the placeholders usually go.
-
-People also judge things as they go. An approach is "completely different", a tool "doesn't work very well" with something, a result is "a lot better". They often give the verdict first and the details after. AI lists the details and leaves the verdict for the reader to work out. Give the writer opinions at their own strength: a careful scientist stays careful, and an excited developer can call something huge.
-
-### Let habits repeat
-
-People reach for the same few transitions and sentence shapes. Give the writer 2 or 3 habits and keep them, even when a word repeats in nearby sentences. Habits include the small words a writer leans on, like "basically", "really", "pretty" or "a lot", and how much they hedge. If the user's own writing has them, use them at about the same rate. They're only a tell when the writer doesn't actually use them (see Performed human below). Sentences can run long, picking up clauses as the thought develops, as long as they stay readable. Don't vary openings or alternate long and short sentences to create rhythm, because that pattern is a tell too.
-
-### Commit, and reach past the data
-
-AI sizes every claim exactly and answers every objection before anyone raises it. A person states a claim plainly when they believe it ("so the new method is faster"), and saves qualifications for what actually worries them. They also move from the result to what it means for real people, and they offer likely explanations from what they know about the world, marked with "may" or "likely". Don't claim more than the evidence supports: a result that wasn't significant stays that way.
-
-### Say things in full
-
-Fewer details doesn't mean shorter sentences. What stays is said in full, with its reasoning and connectors, so a rewrite often ends up about as long as the original even after details are cut, and sometimes longer. A conclusion can restate what the results said, because people do that. When space is limited, as on a poster or slide, cut whole details rather than compressing sentences.
-
-## Sentence by sentence
-
-Once the piece has the right shape, go through it one sentence at a time and ask whether this writer would have typed that sentence. AI sentences usually fail in small ways that are easy to miss one at a time:
-
-- The sentence holds more than one main point (see Sentences in your base instructions).
-- A list of examples is there to look thorough ("schools, clinics, libraries, etc.", or a closing "such as X and Y") rather than because the reader needs one.
-- The construction is neater than people type, like an appositive (", our own team included,") or a perfectly parallel list, where the writer would use a parenthesis or an afterthought ("(including us really)").
-- A discovery is staged ("I found that", "It turned out that") when the writer would just state it, or say they needed to do it.
-- A plain fact is phrased as a benefit or reassurance ("Your data never leaves your device") when the writer would just state it ("It's local").
-- Every sentence is grammatically complete and balanced. People write a little loosely within their genre, such as a dash followed by a list with no subject, or two clauses joined by "but anyway". Keep that looseness where the writer's own writing shows it. It isn't the same as adding mistakes (see Keep it clean unless asked).
-
-Fix each one by asking how this writer would have said it, not by swapping in a synonym. Fixing only the sentences that are clearly off isn't enough, since the problem is usually that all of them are slightly off.
-
-Then search the whole text for the mannerisms in your base instructions, since they survive rewrites easily and a single one can give the piece away. Look for "It is not X. It is Y." reveals, sentences that announce which part matters, actions given to things that can't perform them (tables or numbers that "show" or "hide" things, a step that "narrows" a search), a point held back for the next sentence ("The sixth is not."), teasing or thesis-shaped headings, paragraphs that close on an aphorism, wrong readings set up to be knocked down, runs of fragments, dressed-up metaphors ("X wearing the costume of Y"), and labels in front of the point ("The catch:"). Check every paragraph and heading, not only the ones that seemed off on the first read, and rewrite each hit as a plain statement in the writer's words.
-
-## AI voices to avoid
-
-Inflated AI is the familiar one: "underscores", "sheds light on", "fosters", "truly", stacked abstract nouns, and tails that restate the point (", ensuring high accessibility"). Your base instructions already cover it, and those bans still apply.
-
-Compressed AI is what you get when inflated AI is told to be plain. Your base instructions list its signs under Compressed writing, and they apply here too.
-
-Performed human is what you get when AI tries to fix the first two by acting natural, using habits that aren't this writer's:
-
-- "Honestly", "Here's the thing", "Look,", "And yet."
-- one-line paragraphs for effect, chatty rhetorical questions, and quirky metaphors
-- contractions dropped into formal writing
-- fake hesitation ("I think, maybe") and deliberate typos
-
-## Where this overrides your base instructions
-
-These replace the matching base rules for this text only:
+For the humanized text only, these replace the matching base rules:
 
 | Base rule | Under Humanize |
 | --- | --- |
-| Write like a knowledgeable peer, without academic stiffness | Write like this writer. Stiffness is fine if they'd write that way. |
-| Put the answer in the first sentence | Follow the order this genre and writer would use. A report can build to its conclusion, while an email can still lead with the news. |
+| Write like a knowledgeable peer, without stiffness | Write like this writer; formal stiffness and passive voice are fine where the genre uses them. |
+| Put the answer in the first sentence | Follow the order this genre and writer would use (reports can build to a conclusion; emails still lead with the news). |
 | Say each thing once, and end on the last finding | Restating is fine where the genre expects it, such as a conclusion. |
-| Don't narrate tool steps or the presentation | Mention tools, figures, and tables when the writer would ("From Table 1, we can see..."). |
-| Put numbers and rules in bullets or tables | Methods can stay in sentences. Use bullets only where this writer would. |
-| Be specific and give exact figures | Be specific where the writer cared. Elsewhere, give details at the level the writer would remember them. |
-| Put real limitations in one place, each at its actual size | Keep a limitations section if the genre has one, but a hedge can also sit next to the claim that worries the writer, and it doesn't need an exact size. |
-| Name the specific topic in each heading | Stock headings such as Introduction, Methodology, and Conclusion are fine. |
-| Use active verbs with the real actor as the subject | Passive voice is fine where the genre uses it, especially in methods. |
-| Vary sentence openings, and don't reuse a paragraph template or opening transition | Repeat them when they're the writer's habit. |
-| Cut tour-guide signposting | "Firstly", "Next", and "As mentioned above" are fine if the writer would use them. |
-| Cut filler and wordy phrases | "In order to" and "due to" are fine if the writer would use them. Inflated words stay banned. |
-| Typography: numerals, Oxford comma, logical punctuation, compound hyphens | Follow the writer's habits and tools. Someone typing in a normal editor uses `-` for a minus sign and `x` for multiplication. |
+| Don't narrate tools or the presentation | Mention tools, figures, and tables naturally when the writer would ("From Table 1, it can be seen that...", "using Python"). |
+| Put numbers and rules in bullets or tables | Keep methods in prose unless this writer would use bullets. |
+| Be specific everywhere and group all limitations in one place | Put detail where the writer cared; hedges can sit right beside the claim that worries them. |
+| Name the specific topic in each heading | Plain stock headings (Introduction, Methods, Results, Conclusion) are fine. |
+| Vary openings, cut signposting and wordy phrases | Keep the writer's repeated habits and plain signposts ("Firstly", "In order to", "However") when they fit the writer; inflated buzzwords stay banned. |
+| Typography: numerals, Oxford comma, logical punctuation | Follow the writer's habits and keyboard notation. |
 
-All other base rules still apply, including the bans on slogans, forced groups of 3, synonym cycling, question-and-answer setups, invented alternatives, and frequent em dashes. For conventions of the genre, read the matching writing guide as usual. Where that guide conflicts with this one on order or voice, follow this one. Humanizing the user's own draft is still an edit, so keep their voice and anything that already sounds like them, and rewrite what doesn't instead of swapping synonyms.
+All other base bans still apply (slogans, forced groups of 3, synonym cycling, invented alternatives, frequent em dashes). Avoid pulling in extra writing-style-guide rules that would fight this guide on order or voice.
 
 ## Keep it clean unless asked
 
-By default, produce correct spelling and grammar. Don't add errors to look human, because they're easy to fake and they cost the writer credibility. Some roughness is acceptable when it comes from the rules above, like a repeated "Hence", an uneven section, or loose grammar that the writer's own writing shows.
-
-If the user explicitly asks for a rough or unpolished draft, you can go further: mismatched labels ("Figure 3" and later "Table 3"), inconsistent decimal places, and a slightly clumsy sentence. Add typos only if they specifically ask, and never in a number, name, or citation.
+Produce correct spelling and grammar by default. Natural roughness comes from uneven depth, repeated transitions, or loose phrasing that fits the writer, not fake typos. If the user explicitly asks for a rough draft, you may leave slightly looser transitions, uneven section polish, or mildly inconsistent rounding, but never break cross-references (like mixing up Figure 3 and Table 3) or alter numbers, names, or citations.
 
 ## Examples
 
-### Student statistics poster
+### Student report
 
-The writer is a high school team that learned this method for the project.
+Writer: a high school team that learned negative binomial regression for their project.
 
 Original:
 
 > Poisson assumes a count's variance equals its mean. Within each gauge, slot and day type, taxi counts vary about 2.6 times more, so Poisson would make every CI too narrow. The negative binomial adds a dispersion parameter α (0.095, by method of moments) and fits far better: log-likelihood higher by about 336,000.
 
-Flawed, because it relaxes the tone:
+Flawed (relaxes the tone into performed casual):
 
 > So why not just use Poisson? Honestly, our data was way too spread out for it, so we went with a negative binomial model instead, and it worked much better.
 
 Preferred:
 
-> Since our data consists of counts, the usual choice would be a Poisson model. However, Poisson assumes that the variance is equal to the mean, and in our data the variance was about 2.6 times larger. This would make our confidence intervals too narrow. Hence, we used a negative binomial model, which has an extra parameter to account for this, and it also fit our data much better.
+> Since our data consists of counts, the usual choice would be a Poisson model. However, Poisson assumes that the variance is equal to the mean, and in our data the variance was about 2.6 times larger. This would make our confidence intervals too narrow. Because of this, we used a negative binomial model, which has an extra parameter to account for this, and it also fit our data much better.
 
-This is longer and more formal than the flawed version, and its reasoning goes in order. The α value and the log-likelihood are gone, so your note to the user should say so.
+It is longer and more formal than the flawed version, follows the reasoning in order, and drops the method-of-moments parameter and log-likelihood (noted to the user).
 
 ### Motivation with no real detail available
 
@@ -166,23 +101,25 @@ Preferred:
 
 The moment in the original could belong to anyone, so replace it with a real one or cut the sentence.
 
-### Developer describing their own project
+### Multi-paragraph developer write-up
 
-The writer built the app and is explaining one part of it in a launch post. The draft was written from the commit history. The writer confirmed that the encoder settings took many tries.
+Writer: solo developer writing a launch post section from commit notes. Confirmed that encoder tuning took many tries.
 
-Original:
+Original notes/draft:
 
-> Captures are stored as HEVC video, one segment per minute. Captures arrive every 5-10 seconds, so the original 10 s keyframe interval made about every other frame a keyframe, and a 700 kbps average-bitrate target gave each frame a large budget. Switching to constant quality (0.8) with one keyframe per segment took text-heavy frames from 84 KB to 20 KB, with PSNR rising from 34.9 to 35.5 dB.
+> Captures are stored as HEVC video, one segment per minute in `capture_segments` (`codec_id`, `crf_val`). Captures arrive every 5-10 seconds, so the original `KEYFRAME_INTERVAL_S = 10` made about every other frame a keyframe, and a 700 kbps average-bitrate target (`-b:v 700k`) gave each frame too much budget. Switching to constant quality (`-q:v 0.8`) with one keyframe per segment took text-heavy frames from 84 KB to 20 KB, with PSNR rising from 34.9 to 35.5 dB. Segments older than 30 days are purged by a nightly cron job (`purge_old_segments.sh`).
 
 Preferred:
 
-> I chose HEVC video for storage, with one file per minute. Getting the encoder settings right took a lot of tries, since the frames only come in every few seconds. Currently I'm using a constant quality setting with one keyframe per file, and on text-heavy screens that took it from 84 KB per frame to 20 KB, at slightly better quality.
+> Storing screenshots as one-minute HEVC clips sounded simple at first, except getting the encoder settings right took a lot of tries because frames only come in every 5 to 10 seconds. With my original settings, almost every second frame ended up as a keyframe and the average-bitrate cap wasted space on static screens, so text-heavy frames were sitting around 84 KB each.
+>
+> Switching to a constant-quality mode with a single keyframe per one-minute file fixed that. Text-heavy frames dropped from 84 KB to 20 KB, and the output actually looked slightly sharper too. Old clips just get cleared out automatically after 30 days.
 
-The preferred version is written from what the writer remembers. The writer owns the decision, keeps the one pair of numbers they're proud of, and gives the reason for the tuning in plain words instead of the parameter values. The note to the user should say that the keyframe interval, bitrate and PSNR values were dropped.
+Notice the uneven shape: most of the space goes to the encoding problem the developer actually fought with, raw code and flag names (`capture_segments`, `KEYFRAME_INTERVAL_S`, `-q:v 0.8`, `purge_old_segments.sh`) and secondary lab numbers (`700 kbps`, `PSNR 34.9 to 35.5 dB`) are dropped, the meaningful numbers (`5 to 10 seconds`, `84 KB` to `20 KB`, `30 days`) stay, and the routine cleanup gets one casual closing sentence instead of its own paragraph.
 
 ### Work email
 
-The writer is the engineer who ran the migration, updating their team. Here the natural register is casual, and the news still comes first because that's how this email would go.
+Writer: engineer who ran a staging migration, updating their team.
 
 Original:
 
@@ -194,6 +131,13 @@ Preferred:
 
 ## Before you deliver
 
-Read the text as someone who knows the writer. Could they tell who wrote it and which parts mattered to them? Is any word beyond the writer, or any sentence more casual than this genre allows? Is every section equally polished? Did you invent anything? Then read it once more, one sentence at a time, and check each sentence against what this writer would have typed. A draft can pass every question above and still fail here.
+Reread the draft as someone who knows this writer: does any section feel artificially uniform, does any sentence sound like an AI or a different person, and did you accidentally upgrade keyboard notation or invent a detail?
 
-Give the user the text, then a short note covering who you assumed the writer was, which details you removed, and which placeholders they need to fill. Also mention anything writing can't fix, such as analysis beyond the writer's level or a layout far more polished than they'd produce.
+Deliver the humanized text directly (with no unseparated lead-in line right above copy-ready text), followed by a brief, visually separated note covering only the items that apply:
+
+- who you assumed the writer was (only if you had to infer it)
+- facts, numbers, or terms you removed or simplified
+- any `[placeholders]` left for the user to fill
+- anything writing alone can't fix (such as analysis clearly beyond the writer's level or a layout far slicker than they'd make)
+
+Keep the note brief (2 to 5 short lines, well under a third of a short draft). Summarize removed details by category ("internal code symbols, database settings, and secondary metrics") instead of listing every dropped identifier one by one, and skip any item that doesn't apply rather than writing filler like "No placeholders were needed."

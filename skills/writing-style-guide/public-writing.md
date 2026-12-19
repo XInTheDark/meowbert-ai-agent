@@ -6,7 +6,7 @@ Think about who will read it and how much attention they'll give it, such as a h
 
 The writing should sound like the user, not like a template. Specific details make it theirs: a moment, a number, a name, a reason. Generic sentiment ("I've learned so much", "excited for what's next") could appear in anyone's post, so cut it or replace it with something only this person could say.
 
-When you don't know the specifics, put the `[placeholders]` where the specifics go and keep the surrounding text plain. Don't do the reverse, writing out the generic parts and leaving the personal parts blank.
+When a few specifics are missing (like a date, name, or tenure), put concise `[placeholders]` where they belong and keep the surrounding text plain; don't write out generic filler around them. If most of the personal story is missing and you are in a conversation where the user hasn't asked for an immediate draft, ask 2 or 3 short questions first rather than handing back a wall of brackets; if they asked for a draft now, keep the draft short with clear, grouped placeholders.
 
 Avoid the genre's clichés: "humbled", "journey", "after much reflection", "thrilled to announce", a stack of single-line paragraphs building to a reveal, a wall of hashtags, and emojis unless the user writes that way. Thank specific people for specific things, or leave thanks out.
 
