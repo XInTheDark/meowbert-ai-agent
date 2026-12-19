@@ -19,6 +19,9 @@ function loadPrompt(name: string): string {
   return prompt;
 }
 
+// Appended to the swarm guide on runtimes that cannot fork an upstream session (such as agy_acp).
+export const SWARM_FRESH_ONLY_NOTE = "In this runtime, every `split` and `diverge` lane starts with a fresh context and does not inherit your conversation. Include everything a lane needs in its `direction` (or `question`), `spine_path`, board records, or files.";
+
 // In the prefix of every forked swarm agent; it covers both the parent and the lane role so lanes
 // inherit the leader's prefix unchanged.
 export function loadSwarmGuide(): string {
@@ -69,14 +72,16 @@ export function buildDivergeBrief(input: {
   question: string;
   direction: string | null;
   laneDir: string;
+  fresh?: boolean;
 }): string {
   return [
     `You are lane ${input.label}, one of several lanes answering the same question independently.`,
+    input.fresh ? "You started with a fresh context and do not see your parent's conversation; work from this question and the files named here." : null,
     `Question: ${input.question}`,
     input.direction ? `Your angle: ${input.direction}` : "Answer it your own way; you have no angle.",
     `Write files only in ${input.laneDir}.`,
     "You will not see the other answers. Work it out fully, then submit your answer with decisions: each key choice, why you made it, and what would make you choose differently."
-  ].join("\n");
+  ].filter((line): line is string => line !== null).join("\n");
 }
 
 // The first message of a Check lane. It sees what the user asked and what would be delivered,

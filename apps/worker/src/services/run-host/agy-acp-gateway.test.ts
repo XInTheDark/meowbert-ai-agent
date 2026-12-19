@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   behaviors: [] as Array<(session: unknown) => void>,
   hydrateCalls: 0,
   hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
-  driverOptions: [] as Array<{ webSearch?: boolean }>,
+  driverOptions: [] as Array<{ webSearch?: boolean; isSwarmLane?: boolean }>,
   followUpCalls: [] as Array<{ previousInputLength: number }>,
   rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
   hydratedIds: [] as string[],
@@ -75,8 +75,8 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
 vi.mock("../agy-acp/agy-acp-driver.js", () => ({
   AgyAcpDriver: class {
     private alive = true;
-    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean }) {
-      mocks.driverOptions.push({ webSearch: options.webSearch });
+    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean; isSwarmLane?: boolean }) {
+      mocks.driverOptions.push({ webSearch: options.webSearch, isSwarmLane: options.isSwarmLane });
     }
     getLatestContextUsage() { return null; }
     isAlive() { return this.alive; }
@@ -108,15 +108,18 @@ const callTool: DriverBehavior = (session) => {
   void session.claimStart().then(() => session.invokeTool("read_file", { path: "a.txt" }));
 };
 
-function createGateway(webSearch = false) {
+function createGateway(
+  webSearch = false,
+  overrides?: { taskId?: string; task?: Record<string, unknown> }
+) {
   const run = {
     job: {
       runId: "run-1",
-      taskId: "task-1",
+      taskId: overrides?.taskId ?? "task-1",
       toolOptionsOverride: { webSearch, enabledSkills: [], enabledSources: [] }
     },
     bootstrap: { memoryEnabled: false, runtime: { modelType: "agy_acp", model: "gemini" } },
-    snapshot: { platform_model_metadata: {}, messages: [], task: {}, interactive_canvas: null }
+    snapshot: { platform_model_metadata: {}, messages: [], task: overrides?.task ?? {}, interactive_canvas: null }
   };
   return createAgyAwareModelGateway({
     job: run.job as never,
@@ -184,7 +187,7 @@ describe("createAgyAwareModelGateway", () => {
     await models.create(turnRequest());
 
     expect(mocks.hydrateOptions).toEqual([{ taskId: "task-1", webSearch: true }]);
-    expect(mocks.driverOptions).toEqual([{ webSearch: true }]);
+    expect(mocks.driverOptions).toEqual([{ webSearch: true, isSwarmLane: false }]);
   });
 
   it("replays the turn on a fresh ACP session when the current one fails", async () => {
@@ -298,5 +301,49 @@ describe("createAgyAwareModelGateway", () => {
     expect(retried.response).toBeDefined();
     expect(mocks.hydratedIds).toEqual(["a", "b"]);
     expect(mocks.heldLeases).toEqual(["b"]);
+  });
+
+  it("refuses forked sub-requests against an active ACP session and forwards isSwarmLane for lanes", async () => {
+    mocks.behaviors.push(callTool);
+    const { models } = createGateway(false, {
+      taskId: "lane-1",
+      task: { workflow_type: "agent_swarm", workflow_internal_role: "lane" }
+    });
+    await models.create(turnRequest());
+    expect(mocks.driverOptions).toEqual([{ webSearch: false, isSwarmLane: true }]);
+
+    await expect(models.create({
+      purpose: "turn",
+      headers: { "x-meridian-fork-from": "parent-session-key" },
+      body: { input: [{ role: "user", content: "hello" }, { role: "user", content: "handoff" }], tools: [] }
+    } as never)).rejects.toThrow(/cannot reuse an active Antigravity ACP session/i);
+  });
+
+  it("discards sessions with discard retention and protects priority parked sessions from eviction", async () => {
+    // Discard retention stops instead of parking (e.g. one-shot Check lanes).
+    mocks.behaviors.push(callTool);
+    const checkLane = createGateway(false, { taskId: "check-lane" });
+    await checkLane.models.create(turnRequest());
+    checkLane.onRunFinished({ status: "completed", sessionRetention: "discard" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(agySessionPool.size).toBe(0);
+
+    // Priority parked session (waiting swarm parent) survives when 32 dormant lanes fill the pool.
+    mocks.behaviors.push(callTool);
+    const parent = createGateway(false, { taskId: "swarm-parent" });
+    await parent.models.create(turnRequest());
+    parent.onRunFinished({ status: "completed", sessionRetention: "priority" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    for (let i = 0; i < 33; i += 1) {
+      mocks.behaviors.push(callTool);
+      const lane = createGateway(false, { taskId: `dormant-lane-${i}` });
+      await lane.models.create(turnRequest());
+      lane.onRunFinished({ status: "completed" });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(createGateway(false, { taskId: "swarm-parent" }).models.hasLiveSession?.()).toBe(true);
+    expect(createGateway(false, { taskId: "dormant-lane-0" }).models.hasLiveSession?.()).toBe(false);
   });
 });

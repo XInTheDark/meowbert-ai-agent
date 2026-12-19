@@ -6,7 +6,7 @@ import type { SwarmBackend } from "../backend.js";
 import { buildLaneBrief } from "../prompt.js";
 import { toolErrorResult, type ToolCallResult } from "../../agent-tool-dispatch/tool-call-result.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-dispatch/types.js";
-import { checkForkCallPosition, forkLanesFromCall, laneLabel, swarmSharedDirectory, type NewLane } from "./fork-call.js";
+import { checkForkCallPosition, forkLanesFromCall, isFreshOnlySwarmContext, laneLabel, swarmSharedDirectory, type NewLane } from "./fork-call.js";
 import { runSwarmToolCall } from "./swarm-tool-call.js";
 
 // Swarm record keys named in the split. Whether each is an active swarm record is checked when the
@@ -33,12 +33,17 @@ export async function handleSplit(backend: SwarmBackend, call: ResponseFunctionT
     const boardKeys = resolveBoardKeys(ctx, args.lanes.map((lane) => lane.board_keys ?? []));
     if (typeof boardKeys === "string") return toolErrorResult(boardKeys);
 
+    const freshOnly = isFreshOnlySwarmContext(ctx);
+    if (freshOnly && args.lanes.some((lane) => lane.context === "fork")) {
+      return toolErrorResult("Forked lane context is disabled for this model. Omit context (or pass \"fresh\") and put everything each lane needs in direction, spine_path, board_keys, or files.");
+    }
+
     const lanes: NewLane[] = args.lanes.map((lane, index) => ({
       label: laneLabel(index),
       title: lane.title,
       direction: lane.direction,
       weight: lane.weight ?? 1,
-      context: lane.context === "fresh" ? "fresh" : "fork",
+      context: freshOnly || lane.context === "fresh" ? "fresh" : "fork",
       modelRoute: buildLaneModelRoute(ctx.swarm!.run.router, lane.model, lane.effort),
       boardKeys: boardKeys[index]
     }));

@@ -42,7 +42,7 @@ import { resolveRunDeadline } from "./run-deadline.js";
 import { resolvePersistentRuntimeEnabled, type PreparedAgentRunContext } from "./runtime.js";
 import type { TaskDebugLogger } from "./run-debug-logger.js";
 import type { SwarmRunContext } from "../agent-swarm/run-context.js";
-import { loadCheckPrompt, loadSwarmGuide } from "../agent-swarm/prompt.js";
+import { loadCheckPrompt, loadSwarmGuide, SWARM_FRESH_ONLY_NOTE } from "../agent-swarm/prompt.js";
 import { resolveLaneMaxSteps } from "../agent-swarm/forced-submit.js";
 import type { ContextManagementState } from "../context-management-v2/types.js";
 import { reportForceIncludeIssues } from "./force-include-issues.js";
@@ -386,7 +386,11 @@ async function buildRunPromptEnvelope(input: {
   if (prepared.isProjectMaster) appendPromptEnvelopeDelta(promptEnvelope, { reason: "project-master", content: buildProjectMasterPrompt() });
   const workflowPrompt = input.workflow.workflowPromptContext;
   const guide = input.swarm
-    ? input.swarm.lane?.kind === "check" ? loadCheckPrompt(input.swarm.lane.review_effort ?? "standard") : loadSwarmGuide()
+    ? input.swarm.lane?.kind === "check"
+      ? loadCheckPrompt(input.swarm.lane.review_effort ?? "standard")
+      : prepared.runtimeModelType === "agy_acp"
+        ? `${loadSwarmGuide()}\n\n${SWARM_FRESH_ONLY_NOTE}`
+        : loadSwarmGuide()
     : workflowPrompt?.guide;
   if (guide) {
     appendPromptEnvelopeDelta(promptEnvelope, { reason: "workflow-guide", role: "developer", content: guide });
@@ -540,8 +544,9 @@ async function resolveRunStartingConversation(
   return {
     swarm,
     laneRun,
-    // Only a lane's initial window shares its parent's fork prefix and frozen tools; rolled-over windows run normally.
-    usingLaneSeed: Boolean(laneRun && laneRun.contextManagement.previousWindowId === null),
+    // Only a lane's initial window shares its parent's fork prefix and frozen tools; rolled-over
+    // windows and stateful ACP runtimes build their own tools and prompt envelope instead.
+    usingLaneSeed: Boolean(laneRun && laneRun.contextManagement.previousWindowId === null && prepared.runtimeModelType !== "agy_acp"),
     manualClearItems: isManualClear ? mappedConversationItems : null,
     contextManagement: resolvedContextManagement.state,
     conversationItems

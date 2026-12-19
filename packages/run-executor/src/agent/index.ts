@@ -40,9 +40,14 @@ export async function runAgentJob(job: TaskExecutionJob, environment: RunEnviron
 
     await runAgentStepLoop(execution);
     await finalizeAgentRun(execution);
+    const sessionRetention = execution.swarm?.lane?.kind === "check"
+      ? "discard"
+      : execution.state.dispatchState.swarmPark
+        ? "priority"
+        : undefined;
     finishOutcome = execution.state.bridgeParkedReason
       ? { status: "parked", message: execution.state.bridgeParkedReason }
-      : { status: "completed" };
+      : { status: "completed", ...(sessionRetention ? { sessionRetention } : {}) };
   } catch (error) {
     const isCancelled = error instanceof Error && error.message === "TASK_CANCELLED";
     finishOutcome = isCancelled

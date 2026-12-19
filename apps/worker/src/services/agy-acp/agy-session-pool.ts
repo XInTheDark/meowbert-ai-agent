@@ -11,6 +11,7 @@ export interface PooledAgySession {
   agyThinkingLevel: string | null;
   webSearch: boolean;
   lastInputLength: number;
+  priority?: boolean;
 }
 
 export interface PooledAgyMatchCriteria {
@@ -94,9 +95,16 @@ export class AgySessionPool {
     }
     this.evict(session.taskId);
     while (this.entries.size >= MAX_IDLE_SESSIONS) {
-      const oldestKey = this.entries.keys().next().value;
-      if (!oldestKey) break;
-      this.evict(oldestKey);
+      let evictKey: string | undefined;
+      for (const [key, entry] of this.entries) {
+        if (!entry.priority) {
+          evictKey = key;
+          break;
+        }
+      }
+      evictKey ??= this.entries.keys().next().value;
+      if (!evictKey) break;
+      this.evict(evictKey);
     }
     const expiryTimer = setTimeout(() => this.evict(session.taskId), ttlMs);
     expiryTimer.unref?.();

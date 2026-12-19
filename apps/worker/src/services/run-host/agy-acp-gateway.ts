@@ -99,9 +99,17 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     current.session.onRunEnded(outcome);
     current.bridgeHost.registry.unregister(current.registrationId);
     const gracefulPromptWaitMs = outcome.status === "completed" ? GRACEFUL_USAGE_WAIT_MS : 0;
-    const ttlMs = allowPark && outcome.status === "completed" ? idlePoolTtlMs() : 0;
+    const ttlMs = allowPark && outcome.status === "completed" && outcome.sessionRetention !== "discard"
+      ? idlePoolTtlMs()
+      : 0;
     if (ttlMs > 0) {
-      return parkAgyRuntime(current, { taskId: options.job.taskId, runId: options.job.runId, ttlMs, gracefulPromptWaitMs });
+      return parkAgyRuntime(current, {
+        taskId: options.job.taskId,
+        runId: options.job.runId,
+        ttlMs,
+        gracefulPromptWaitMs,
+        priority: outcome.sessionRetention === "priority"
+      });
     }
     return stopAgyRuntime(current, options.job.runId, gracefulPromptWaitMs);
   }
@@ -211,6 +219,9 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       }
       if (request.purpose !== "turn") {
         return options.directModels.create(request);
+      }
+      if (active && request.headers?.["x-meridian-fork-from"]) {
+        throw new Error("Forked sub-requests cannot reuse an active Antigravity ACP session.");
       }
       const currentInputLength = Array.isArray(request.body.input) ? request.body.input.length : 0;
       const { runtime, response } = await runTurnWithSessionRestarts(run, request, currentInputLength);

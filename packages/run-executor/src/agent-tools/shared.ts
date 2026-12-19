@@ -126,4 +126,6 @@ export interface ResponseToolAvailability {
   swarmTools?: SwarmToolSet;
   // The swarm's model router; split, diverge and check then let the parent pick a lane's model.
   swarmRouter?: PlatformModelRouter | null;
+  // Stateful external runtimes (such as agy_acp) cannot fork upstream sessions, so swarm lanes always start fresh.
+  swarmFreshOnly?: boolean;
 }

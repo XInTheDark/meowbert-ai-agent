@@ -49,6 +49,10 @@ export function swarmSharedDirectory(ctx: ToolDispatchContext): string {
   return path.resolve(ctx.envRoot, swarmSharedRootPath(ctx.swarm!.run.rootTaskPath));
 }
 
+export function isFreshOnlySwarmContext(ctx: Pick<ToolDispatchContext, "modelType">): boolean {
+  return ctx.modelType === "agy_acp";
+}
+
 // A fork call must be made directly and be the response's last call: its seed is everything up to it.
 export function checkForkCallPosition(call: ResponseFunctionToolCall, ctx: ToolDispatchContext, state: ToolDispatchState): string | null {
   if (ctx.codeModeParentCallId) return `Call ${call.name} directly, not from exec.`;

@@ -31,6 +31,7 @@ export interface AgyAcpDriverOptions {
   bridgeSession: BridgeSession;
   sessionCode: string;
   webSearch?: boolean;
+  isSwarmLane?: boolean;
   agyModel?: string | null;
   agyThinkingLevel?: string | null;
   handshakeTimeoutMs?: number;
@@ -433,7 +434,8 @@ export class AgyAcpDriver {
 
   private async drivePromptTurns(sessionId: string, initialPrompt: string): Promise<void> {
     const maxNudges = this.options.maxEndTurnNudges ?? MAX_END_TURN_NUDGES;
-    const promptOptions = { webSearch: this.options.webSearch === true };
+    const isSwarmLane = this.options.isSwarmLane === true;
+    const promptOptions = { webSearch: this.options.webSearch === true, isSwarmLane };
     let promptText = initialPrompt;
 
     for (let turn = 0; turn <= maxNudges; turn += 1) {
@@ -460,7 +462,8 @@ export class AgyAcpDriver {
         return;
       }
       if (turn === maxNudges) {
-        this.activeBridgeSession.fail(`Antigravity ACP ended (${stopReason}) without calling meowbert_final_response.`);
+        const terminalTool = isSwarmLane ? "submit" : "meowbert_final_response";
+        this.activeBridgeSession.fail(`Antigravity ACP ended (${stopReason}) without calling ${terminalTool}.`);
         return;
       }
       promptText = buildAgyContinuationNudgePrompt(promptOptions);

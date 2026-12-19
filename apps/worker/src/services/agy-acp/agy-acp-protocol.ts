@@ -134,10 +134,16 @@ export function decideAcpPermission(input: {
   return { response: { outcome: { outcome: "cancelled" } }, allowed: false, shouldCancelTurn: true };
 }
 
-export function buildAgyContinuationNudgePrompt(options?: { webSearch?: boolean }): string {
+export function buildAgyContinuationNudgePrompt(options?: { webSearch?: boolean; isSwarmLane?: boolean }): string {
   const toolsHint = options?.webSearch === true
     ? "the `meowbert-bridge` MCP tools (plus `read_file` for staged media and `search_web`/`read_url_content` for web lookups)"
     : "the `meowbert-bridge` MCP tools (plus `read_file` for staged media)";
+  if (options?.isSwarmLane === true) {
+    return [
+      "The Meowbert lane session is still open because no submission was made.",
+      `Continue using ${toolsHint} and finish by calling \`submit\` via \`meowbert_call_tool\` (do not call \`meowbert_final_response\`).`
+    ].join("\n");
+  }
   return [
     "The Meowbert bridge session is still open because no final response was submitted.",
     `Continue using ${toolsHint} and finish by calling \`meowbert_final_response\` (or \`meowbert_wait\` / \`meowbert_stop_task\`).`

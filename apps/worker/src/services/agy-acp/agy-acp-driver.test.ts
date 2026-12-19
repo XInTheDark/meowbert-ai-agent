@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AgyAcpDriver } from "./agy-acp-driver.js";
 import { ensureWorkerBridgeHost, stopWorkerBridgeHost } from "./agy-bridge-host.js";
-import { decideAcpPermission, isConfigOptionCurrentValue, parseAgyUsageCounts } from "./agy-acp-protocol.js";
+import {
+  buildAgyContinuationNudgePrompt,
+  decideAcpPermission,
+  isConfigOptionCurrentValue,
+  parseAgyUsageCounts
+} from "./agy-acp-protocol.js";
 import {
   buildIsolatedSettingsJson,
   buildMcpOnlyAgentMarkdown,
@@ -259,6 +264,15 @@ describe("agy-acp protocol helpers", () => {
     expect(isConfigOptionCurrentValue(options, "model", "gemini-3.1-pro")).toBe(true);
     expect(isConfigOptionCurrentValue(options, "thought_level", "high")).toBe(false);
     expect(isConfigOptionCurrentValue(options, "missing", "x")).toBe(false);
+  });
+
+  it("directs swarm lanes to submit instead of meowbert_final_response in continuation nudges", () => {
+    const laneNudge = buildAgyContinuationNudgePrompt({ isSwarmLane: true });
+    expect(laneNudge).toContain("`submit`");
+    expect(laneNudge).toContain("do not call `meowbert_final_response`");
+
+    const normalNudge = buildAgyContinuationNudgePrompt({ isSwarmLane: false });
+    expect(normalNudge).toContain("`meowbert_final_response`");
   });
 });
 

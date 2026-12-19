@@ -277,7 +277,11 @@ export function buildResponseTools(
     UPDATE_PROGRESS_TOOL,
     ...CONTEXT_V2_FUNCTION_TOOLS.filter((tool) => isToolEnabled(tool, options, availability)),
     ...COMPUTER_RESPONSE_FUNCTION_TOOLS.filter((tool) => isToolEnabled(tool, options, availability)),
-    ...(availability.swarmTools ? buildSwarmFunctionTools(availability.swarmTools, availability.swarmRouter ?? null) : []),
+    ...(availability.swarmTools
+      ? buildSwarmFunctionTools(availability.swarmTools, availability.swarmRouter ?? null, {
+        freshOnly: availability.swarmFreshOnly === true
+      })
+      : []),
     ...(availability.allowHostShell ? [HOST_SHELL_TOOL] : []),
     ...skillTools
   ];

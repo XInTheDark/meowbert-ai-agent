@@ -48,7 +48,7 @@ export interface BridgeSessionOptions {
 
 const DEFAULT_COALESCE_WINDOW_MS = 15;
 const START_BOOTSTRAP_WAIT_MS = 30_000;
-const IMMEDIATE_FLUSH_TOOLS = new Set(["final_response", "wait", "stop_task", "send_message"]);
+const IMMEDIATE_FLUSH_TOOLS = new Set(["final_response", "submit", "wait", "stop_task", "send_message"]);
 
 function errorToolResult(text: string): BridgeMcpToolResult {
   return { isError: true, content: [{ type: "text", text }] };

@@ -5,7 +5,9 @@ import { createPromptEnvelope } from "../../agent/prompt-envelope.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-dispatch/types.js";
 import { createSwarmActivity } from "../activity.js";
 import type { SwarmBackend } from "../backend.js";
+import { buildSwarmFunctionTools } from "../../agent-tools/swarm.js";
 import { prepareLaneRun } from "../lane-run.js";
+import { handleDiverge } from "./diverge.js";
 import { handleSplit } from "./split.js";
 
 function setup() {
@@ -193,5 +195,60 @@ describe("handleSplit context option", () => {
       runtimeModel: "fast-model"
     });
     expect(result).toBeNull();
+  });
+
+  it("forces fresh context and rejects context: fork in agy_acp mode for split and diverge", async () => {
+    const { backend, call, ctx, state } = setup();
+    ctx.modelType = "agy_acp";
+    state.contextUsage = { usedTokens: 250_000, maxContextTokens: 400_000, percent: 63 };
+    state.conversationItems = [{ role: "user", content: "long prior turn" }, call];
+
+    // Explicit context: "fork" is rejected before spawning any lane.
+    call.arguments = JSON.stringify({
+      lanes: [{ title: "Deep work", direction: "Continue.", weight: null, context: "fork" }],
+      spine_path: null
+    });
+    expect(await handleSplit(backend as unknown as SwarmBackend, call, ctx, state)).toMatchObject({
+      output: { error: expect.stringContaining("Forked lane context is disabled") }
+    });
+    expect(backend.forkLanes).not.toHaveBeenCalled();
+
+    // Omitting context defaults to fresh with no parent history captured or compacted.
+    call.arguments = JSON.stringify({
+      lanes: [{ title: "Research", direction: "Inspect src/.", weight: null }],
+      spine_path: null
+    });
+    await handleSplit(backend as unknown as SwarmBackend, call, ctx, state);
+    const splitFork = backend.forkLanes.mock.calls[0]![1];
+    expect(ctx.swarm!.compactForFork).not.toHaveBeenCalled();
+    expect(splitFork.seed.items).toEqual([]);
+    expect(splitFork.seed.capabilities.fresh).toBe(true);
+    expect(splitFork.lanes[0]).toMatchObject({ fresh: true, crossModel: false });
+
+    // Diverge also forces fresh lanes without capturing parent history.
+    const divergeCall: ResponseFunctionToolCall = {
+      id: "item-2",
+      type: "function_call",
+      call_id: "call-diverge",
+      name: "diverge",
+      arguments: JSON.stringify({
+        question: "Which architecture fits best?",
+        lanes: [{ title: "Option A", direction: "Event-driven" }]
+      })
+    };
+    state.conversationItems = [{ role: "user", content: "long prior turn" }, divergeCall];
+    await handleDiverge(backend as unknown as SwarmBackend, divergeCall, ctx, state);
+    const divergeFork = backend.forkLanes.mock.calls[1]![1];
+    expect(ctx.swarm!.compactForFork).not.toHaveBeenCalled();
+    expect(divergeFork.seed.items).toEqual([]);
+    expect(divergeFork.seed.capabilities.fresh).toBe(true);
+    expect(divergeFork.lanes.every((lane: { fresh?: boolean }) => lane.fresh === true)).toBe(true);
+    expect(divergeFork.lanes[0].brief).toContain("fresh context");
+
+    // Tool schema omits the context field when freshOnly is enabled.
+    const splitTool = buildSwarmFunctionTools("all", null, { freshOnly: true }).find((t) => t.name === "split")!;
+    const laneSchema = ((splitTool.parameters as { properties: { lanes: { items: { properties: Record<string, unknown>; required: string[] } } } }).properties.lanes.items);
+    expect(laneSchema.properties).not.toHaveProperty("context");
+    expect(laneSchema.required).not.toContain("context");
   });
 });

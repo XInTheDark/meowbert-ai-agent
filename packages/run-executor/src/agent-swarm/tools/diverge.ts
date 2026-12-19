@@ -6,7 +6,7 @@ import type { SwarmBackend } from "../backend.js";
 import { buildDivergeBrief } from "../prompt.js";
 import { toolErrorResult, type ToolCallResult } from "../../agent-tool-dispatch/tool-call-result.js";
 import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-dispatch/types.js";
-import { checkForkCallPosition, forkLanesFromCall, laneLabel, type NewLane } from "./fork-call.js";
+import { checkForkCallPosition, forkLanesFromCall, isFreshOnlySwarmContext, laneLabel, type NewLane } from "./fork-call.js";
 import { runSwarmToolCall } from "./swarm-tool-call.js";
 
 // The spread must not be limited to the angles the parent can name, so one lane always answers with no
@@ -25,11 +25,13 @@ export async function handleDiverge(backend: SwarmBackend, call: ResponseFunctio
       return toolErrorResult(`Diverge into at most ${maxLanes} lanes, counting the undirected lane that is always included.`);
     }
 
+    const freshOnly = isFreshOnlySwarmContext(ctx);
     const lanes: NewLane[] = requested.map((lane, index) => ({
       label: laneLabel(index),
       title: lane.title,
       direction: lane.direction,
       weight: 1,
+      context: freshOnly ? "fresh" : "fork",
       modelRoute: buildLaneModelRoute(ctx.swarm!.run.router, lane.model, lane.effort)
     }));
     const question = args.question;
@@ -41,7 +43,13 @@ export async function handleDiverge(backend: SwarmBackend, call: ResponseFunctio
       lanes,
       spinePath: null,
       wait: args.wait !== false,
-      buildBrief: (lane) => buildDivergeBrief({ label: lane.label, question, direction: lane.direction, laneDir: lane.laneDir })
+      buildBrief: (lane) => buildDivergeBrief({
+        label: lane.label,
+        question,
+        direction: lane.direction,
+        laneDir: lane.laneDir,
+        fresh: lane.context === "fresh"
+      })
     });
   });
 }

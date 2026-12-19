@@ -20,6 +20,7 @@ export interface BridgeMcpToolDefinition {
 export interface BridgePromptOptions {
   allowStagedMediaRead?: boolean;
   allowNativeWebTools?: boolean;
+  isSwarmLane?: boolean;
 }
 
 function buildStrictProxyHeader(options?: BridgePromptOptions): string {
@@ -45,7 +46,11 @@ function buildStrictProxyHeader(options?: BridgePromptOptions): string {
   } else {
     lines.push("Do not use your own built-in file tools.");
   }
-  lines.push("Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).");
+  if (options?.isSwarmLane === true) {
+    lines.push("Text written only in your chat window is invisible to your parent. Finish by calling `submit` via `meowbert_call_tool` (do not call `meowbert_final_response`).");
+  } else {
+    lines.push("Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).");
+  }
   return lines.join("\n");
 }
 

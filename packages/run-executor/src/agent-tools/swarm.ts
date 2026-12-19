@@ -131,14 +131,17 @@ const laneIdProperty = { type: "string", description: "The lane_id from split, d
 // With a router, each lane entry can pick its model from the router's targets, and its reasoning
 // effort when the router allows that. The leader and its forks build the same tools from the same
 // router, so their tools arrays still match.
-function modelChoiceProperties(router: PlatformModelRouter | null): Record<string, unknown> {
+function modelChoiceProperties(router: PlatformModelRouter | null, freshOnly = false): Record<string, unknown> {
   if (!router) return {};
   const options = router.models.map((target) => `- ${target.id}: ${target.description}`).join("\n");
+  const defaultHint = freshOnly
+    ? "Model this lane runs on; null for your own model. A different model widens a diverge or makes a more independent Check:"
+    : "Model this lane runs on; null for your own model, which shares your cache and is usually best. A different model widens a diverge or makes a more independent Check:";
   return {
     model: {
       type: ["string", "null"],
       enum: [...router.models.map((target) => target.id), null],
-      description: `Model this lane runs on; null for your own model, which shares your cache and is usually best. A different model widens a diverge or makes a more independent Check:\n${options}`
+      description: `${defaultHint}\n${options}`
     },
     ...(router.allowReasoningEffort ? {
       effort: {
@@ -150,8 +153,11 @@ function modelChoiceProperties(router: PlatformModelRouter | null): Record<strin
   };
 }
 
-function buildSplitTool(router: PlatformModelRouter | null): FunctionTool {
-  return tool(SPLIT_TOOL_NAME, "Start lanes that each take a different, concrete part of the work. By default (context \"fork\" or null) each lane inherits everything you know and shares your cache; pass context \"fresh\" for self-contained work that only needs its direction, spine, and files. Must be your last tool call in the response. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they run.", {
+function buildSplitTool(router: PlatformModelRouter | null, freshOnly = false): FunctionTool {
+  const description = freshOnly
+    ? "Start lanes that each take a different, concrete part of the work. Each lane starts with a fresh conversation and does not inherit your history — put everything it needs in direction, spine_path, board_keys, or files. Must be your last tool call in the response. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they run."
+    : "Start lanes that each take a different, concrete part of the work. By default (context \"fork\" or null) each lane inherits everything you know and shares your cache; pass context \"fresh\" for self-contained work that only needs its direction, spine, and files. Must be your last tool call in the response. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they run.";
+  return tool(SPLIT_TOOL_NAME, description, {
     lanes: {
       type: "array",
       minItems: 1,
@@ -159,13 +165,15 @@ function buildSplitTool(router: PlatformModelRouter | null): FunctionTool {
         title: { type: "string", description: "The part this lane owns, in a few words." },
         direction: { type: ["string", "null"], description: "What the lane should do and deliver, beyond what the title says." },
         weight: { type: ["number", "null"], description: "Relative share of the budget when budgets are on; null for an equal share." },
-        context: {
-          type: ["string", "null"],
-          enum: [...SPLIT_LANE_CONTEXT_MODES, null],
-          description: "How this lane starts: \"fork\" (default when null) inherits your conversation and cache; \"fresh\" starts an empty conversation from only its direction, spine, board records, and named files — cheaper for self-contained subtasks or a different model."
-        },
+        ...(freshOnly ? {} : {
+          context: {
+            type: ["string", "null"],
+            enum: [...SPLIT_LANE_CONTEXT_MODES, null],
+            description: "How this lane starts: \"fork\" (default when null) inherits your conversation and cache; \"fresh\" starts an empty conversation from only its direction, spine, board records, and named files — cheaper for self-contained subtasks or a different model."
+          }
+        }),
         board_keys: { type: ["array", "null"], items: { type: "string" }, description: "Keys of swarm records (the board) this lane takes on; the lane becomes their owner. Null for none." },
-        ...modelChoiceProperties(router)
+        ...modelChoiceProperties(router, freshOnly)
       })
     },
     spine_path: { type: ["string", "null"], description: "Path of the spine file you wrote for a split deliverable; null when there is none." },
@@ -173,8 +181,11 @@ function buildSplitTool(router: PlatformModelRouter | null): FunctionTool {
   });
 }
 
-function buildDivergeTool(router: PlatformModelRouter | null): FunctionTool {
-  return tool(DIVERGE_TOOL_NAME, "Fork lanes that each answer the same question independently and cannot see each other, then compare their answers. For judgment calls worth about three times the cost; at least one lane is always undirected. Must be your last tool call. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they answer.", {
+function buildDivergeTool(router: PlatformModelRouter | null, freshOnly = false): FunctionTool {
+  const description = freshOnly
+    ? "Start lanes that each answer the same question independently in a fresh context (they do not inherit your conversation or see each other), then compare their answers. Put all necessary background and file paths in question. For judgment calls worth about three times the cost; at least one lane is always undirected. Must be your last tool call. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they answer."
+    : "Fork lanes that each answer the same question independently and cannot see each other, then compare their answers. For judgment calls worth about three times the cost; at least one lane is always undirected. Must be your last tool call. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they answer.";
+  return tool(DIVERGE_TOOL_NAME, description, {
     question: { type: "string", description: "The question every lane answers, with what a full answer contains." },
     lanes: {
       type: "array",
@@ -182,14 +193,14 @@ function buildDivergeTool(router: PlatformModelRouter | null): FunctionTool {
       items: strictObject({
         title: { type: "string", description: "A short name for this answer." },
         direction: { type: ["string", "null"], description: "An angle to take, or null to answer with no steer." },
-        ...modelChoiceProperties(router)
+        ...modelChoiceProperties(router, freshOnly)
       })
     },
     wait: { type: ["boolean", "null"], description: "Whether to pause your turn now until the answers are in (default true when null). Pass false to keep working while they answer; their results arrive between your steps, or call wait with their lane_ids to pause for them later." }
   });
 }
 
-function buildCheckTool(router: PlatformModelRouter | null): FunctionTool {
+function buildCheckTool(router: PlatformModelRouter | null, freshOnly = false): FunctionTool {
   return tool(CHECK_TOOL_NAME, "Hand a deliverable to a fresh reviewer that sees the user's messages, the draft and its files, but none of your reasoning. By default (wait true or null) your turn ends and you resume with its findings; pass wait false to keep working while it reviews.", {
     draft: { type: "string", description: "The reply or deliverable as you would send it." },
     files: { type: "array", items: { type: "string" }, description: "Paths of the deliverable's files." },
@@ -199,7 +210,7 @@ function buildCheckTool(router: PlatformModelRouter | null): FunctionTool {
       description: "Review depth: standard checks correctness, requirements and writing; thorough uses Quality Control criteria, including rendered artifacts, visual quality and taste. Null uses standard. Independent of model reasoning effort."
     },
     wait: { type: ["boolean", "null"], description: "Whether to pause your turn now until the review is done (default true when null). Pass false to keep working; its findings arrive between your steps, or call wait with its lane_id to pause for them later." },
-    ...modelChoiceProperties(router)
+    ...modelChoiceProperties(router, freshOnly)
   });
 }
 
@@ -266,7 +277,22 @@ const SUBMIT_TOOL = tool(SUBMIT_TOOL_NAME, "Lanes only. Finish your part and rep
   files: { type: "array", items: { type: "string" }, description: "Paths of the files you produced, in your lane directory or the shared folder." }
 });
 
-export function buildSwarmFunctionTools(toolSet: SwarmToolSet, router: PlatformModelRouter | null = null): FunctionTool[] {
+export function buildSwarmFunctionTools(
+  toolSet: SwarmToolSet,
+  router: PlatformModelRouter | null = null,
+  options?: { freshOnly?: boolean }
+): FunctionTool[] {
   if (toolSet === "check") return [SUBMIT_TOOL];
-  return [buildSplitTool(router), buildDivergeTool(router), buildCheckTool(router), STEER_TOOL, STOP_LANE_TOOL, RESUME_TOOL, LIST_LANES_TOOL, SHARE_TOOL, SUBMIT_TOOL];
+  const freshOnly = options?.freshOnly === true;
+  return [
+    buildSplitTool(router, freshOnly),
+    buildDivergeTool(router, freshOnly),
+    buildCheckTool(router, freshOnly),
+    STEER_TOOL,
+    STOP_LANE_TOOL,
+    RESUME_TOOL,
+    LIST_LANES_TOOL,
+    SHARE_TOOL,
+    SUBMIT_TOOL
+  ];
 }

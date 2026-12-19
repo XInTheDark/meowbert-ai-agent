@@ -18,6 +18,10 @@ async function summarizeWithParentCache(
   parentRequest: ParentTurnRequest,
   items: ResponseInputItem[]
 ): Promise<ResponseInputItem[] | null> {
+  // Stateful bridge/ACP gateways drive one live session per run and cannot fork a side-request off it.
+  if (execution.prepared.runtimeModelType === "agy_acp" || execution.prepared.settings.bridgeMode === true) {
+    return null;
+  }
   try {
     const handoff = await summarizeFromParentTurn(parentRequest, items);
     return handoff ? [{ role: "system", content: `## Context Compaction\n\n${handoff}` }] : null;

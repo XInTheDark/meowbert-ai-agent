@@ -42,6 +42,7 @@ interface RuntimeParts {
   session: BridgeSession;
   bridgeHost: WorkerBridgeHost;
   lease: AgyAccountLease | null;
+  isSwarmLane: boolean;
 }
 
 function resumePooledRuntime(parts: RuntimeParts, pooled: PooledAgySession): ActiveAgyRuntime {
@@ -86,6 +87,7 @@ async function startFreshRuntime(parts: RuntimeParts, criteria: PooledAgyMatchCr
     bridgeSession: session,
     sessionCode: handoff.sessionCode,
     webSearch: input.webSearch,
+    isSwarmLane: parts.isSwarmLane,
     agyModel: criteria.agyModel,
     agyThinkingLevel: criteria.agyThinkingLevel,
     keepAliveOnComplete: true,
@@ -111,12 +113,14 @@ async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatc
   // Under smart rotation this worker's parked sessions on the old account must not outlive a switch.
   if (lease?.switchedAccount) agySessionPool.evictOtherAccounts(lease.credentialId);
   const bridgeHost = await ensureWorkerBridgeHost();
+  const isSwarmLane = input.run.snapshot.task.workflow_type === "agent_swarm"
+    && input.run.snapshot.task.workflow_internal_role === "lane";
   const session = new BridgeSession({
     connectTimeoutMs: AGY_CONNECT_TIMEOUT_MS,
     idleTimeoutMs: AGY_IDLE_TIMEOUT_MS,
-    promptOptions: { allowStagedMediaRead: true, allowNativeWebTools: input.webSearch }
+    promptOptions: { allowStagedMediaRead: true, allowNativeWebTools: input.webSearch, isSwarmLane }
   });
-  const parts: RuntimeParts = { input, session, bridgeHost, lease };
+  const parts: RuntimeParts = { input, session, bridgeHost, lease, isSwarmLane };
   const pooled = input.avoidCredentialIds.size === 0
     ? agySessionPool.take(input.taskId, { ...criteria, ...(lease ? { credentialId: lease.credentialId } : {}) })
     : null;
@@ -170,7 +174,7 @@ export async function stopAgyRuntime(runtime: ActiveAgyRuntime, runId: string, g
 /** Parks the process for a follow-up run once its turn is idle. A parked process sends nothing, so it holds no lease. */
 export async function parkAgyRuntime(
   runtime: ActiveAgyRuntime,
-  input: { taskId: string; runId: string; ttlMs: number; gracefulPromptWaitMs: number }
+  input: { taskId: string; runId: string; ttlMs: number; gracefulPromptWaitMs: number; priority?: boolean }
 ): Promise<void> {
   try {
     if (await runtime.driver.waitForTurnIdle(input.gracefulPromptWaitMs)) {
@@ -182,7 +186,8 @@ export async function parkAgyRuntime(
         agyModel: runtime.agyModel,
         agyThinkingLevel: runtime.agyThinkingLevel,
         webSearch: runtime.webSearch,
-        lastInputLength: runtime.lastInputLength
+        lastInputLength: runtime.lastInputLength,
+        ...(input.priority ? { priority: true } : {})
       }, input.ttlMs);
     } else {
       await runtime.driver.stop({ gracefulPromptWaitMs: 0 });
