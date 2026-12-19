@@ -9,6 +9,7 @@ const UPKEEP_INTERVAL_MS = 30_000;
  * Once that happens, this worker stops the ones still signed in as the old account.
  */
 async function evictParkedSessionsOffCurrentAccount(): Promise<void> {
+  if (agySessionPool.size === 0) return;
   const settings = await loadRotationSettings();
   if (!settings.enabled || settings.strategy !== "smart") return;
   const current = await loadCurrentRotationAccount();

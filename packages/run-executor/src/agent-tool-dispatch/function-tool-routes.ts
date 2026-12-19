@@ -31,6 +31,7 @@ import {
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
   SUBMIT_REVIEW_TOOL_NAME,
+  VIEW_FILE_NATIVE_TOOL_NAME,
   VIEW_IMAGE_TOOL_NAME,
   VIEW_PDF_FILE_TOOL_NAME,
   VIEW_TASK_HISTORY_TOOL_NAME,
@@ -46,7 +47,7 @@ import { handleMarkArtifact } from "./handlers/artifacts.js";
 import { handleConversationOrganization } from "./handlers/conversation-organization.js";
 import { handleCreateProjectCanvas } from "./handlers/create-project-canvas.js";
 import { handleIndexLookup, handleIndexSave } from "./handlers/file-index.js";
-import { handleViewImage, handleViewPdf } from "./handlers/files.js";
+import { handleViewFileNative, handleViewImage, handleViewPdf } from "./handlers/files.js";
 import { handleHarnessSettings } from "./handlers/harness-settings.js";
 import { handleMemorySearch, handleQueryTasks, handleViewTaskHistory } from "./handlers/history.js";
 import { handleHostShell } from "./handlers/host-shell.js";
@@ -164,6 +165,7 @@ export const FUNCTION_TOOL_ROUTES = buildRouteTable([
   [INIT_SANDBOX_TOOL_NAME, (_item, ctx) => handleInitSandbox(ctx)],
   [WAIT_TOOL_NAME, handleWaitTool],
   [STOP_TASK_TOOL_NAME, handleStopTask],
+  [VIEW_FILE_NATIVE_TOOL_NAME, handleViewFileNative],
   [VIEW_IMAGE_TOOL_NAME, handleViewImage],
   [VIEW_PDF_FILE_TOOL_NAME, (item, ctx, state) => {
     if (ctx.compatibilityModes?.includes("disablePdfFile")) {

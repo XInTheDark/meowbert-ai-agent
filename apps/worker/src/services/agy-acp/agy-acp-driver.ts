@@ -5,6 +5,7 @@ import {
   buildAgyContinuationNudgePrompt,
   decideAcpPermission,
   extractAgyTierMeta,
+  isConfigOptionCurrentValue,
   matchConfigOptionValue,
   parseAgyUsageCounts,
   type AcpPermissionRequestParams
@@ -76,6 +77,7 @@ export class AgyAcpDriver {
   private unregisterMediaDir: (() => void) | null = null;
   private onIdleExit: (() => void) | null = null;
   private inactivityTimer: NodeJS.Timeout | null = null;
+  private lastActivityAtMs = 0;
   private hardTurnTimer: NodeJS.Timeout | null = null;
   private cancelEscalationTimer: NodeJS.Timeout | null = null;
   private runPromise: Promise<void> | null = null;
@@ -177,13 +179,34 @@ export class AgyAcpDriver {
     if (this.cancelEscalationTimer) { clearTimeout(this.cancelEscalationTimer); this.cancelEscalationTimer = null; }
   }
 
-  private resetInactivityWatchdog(): void {
-    if (this.stopped || !this.acpSessionId || this.inFlightMcpCalls > 0) return;
+  private noteTurnActivity(): void {
+    this.lastActivityAtMs = Date.now();
+    if (!this.inactivityTimer) {
+      this.scheduleInactivityWatchdog();
+    }
+  }
+
+  private scheduleInactivityWatchdog(): void {
+    if (this.stopped || !this.turnActive || !this.acpSessionId || this.inFlightMcpCalls > 0) return;
     if (this.inactivityTimer) clearTimeout(this.inactivityTimer);
     const timeoutMs = this.options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
+    const elapsed = this.lastActivityAtMs > 0 ? Date.now() - this.lastActivityAtMs : 0;
+    const remaining = Math.max(1, timeoutMs - elapsed);
     this.inactivityTimer = setTimeout(() => {
+      this.inactivityTimer = null;
+      if (this.stopped || !this.turnActive || !this.acpSessionId || this.inFlightMcpCalls > 0) return;
+      const sinceLast = Date.now() - this.lastActivityAtMs;
+      if (sinceLast < timeoutMs) {
+        this.scheduleInactivityWatchdog();
+        return;
+      }
       this.triggerWatchdogCancel(`Antigravity ACP stalled with no activity for ${Math.round(timeoutMs / 1000)}s.`);
-    }, timeoutMs);
+    }, remaining);
+  }
+
+  private resetInactivityWatchdog(): void {
+    this.lastActivityAtMs = Date.now();
+    this.scheduleInactivityWatchdog();
   }
 
   private handleBridgeToolActivity(phase: "start" | "end"): void {
@@ -256,7 +279,7 @@ export class AgyAcpDriver {
       onRequest: async (request) => this.handleAgentRequest(request.method, request.params),
       onNotification: (notification) => {
         if (notification.method === "session/update") {
-          this.resetInactivityWatchdog();
+          this.noteTurnActivity();
           const update = (notification.params as { update?: Record<string, unknown> } | undefined)?.update;
           if (update?.sessionUpdate === "usage_update" && typeof update.used === "number" && Number.isFinite(update.used)) {
             const size = typeof update.size === "number" && Number.isFinite(update.size) ? update.size : 0;
@@ -386,17 +409,19 @@ export class AgyAcpDriver {
     let configOptions = initialConfigOptions;
     if (this.options.agyModel) {
       const matchedModel = matchConfigOptionValue(configOptions, "model", this.options.agyModel) ?? this.options.agyModel;
-      const updated = await this.client!.request<Record<string, unknown>>(
-        "session/set_config_option",
-        { sessionId, configId: "model", value: matchedModel },
-        timeoutMs
-      );
-      if (updated?.configOptions) configOptions = updated.configOptions;
+      if (!isConfigOptionCurrentValue(configOptions, "model", matchedModel)) {
+        const updated = await this.client!.request<Record<string, unknown>>(
+          "session/set_config_option",
+          { sessionId, configId: "model", value: matchedModel },
+          timeoutMs
+        );
+        if (updated?.configOptions) configOptions = updated.configOptions;
+      }
     }
 
     if (this.options.agyThinkingLevel) {
       const matchedThought = matchConfigOptionValue(configOptions, "thought_level", this.options.agyThinkingLevel);
-      if (matchedThought) {
+      if (matchedThought && !isConfigOptionCurrentValue(configOptions, "thought_level", matchedThought)) {
         await this.client!.request(
           "session/set_config_option",
           { sessionId, configId: "thought_level", value: matchedThought },

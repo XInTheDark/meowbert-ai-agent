@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
+import type { StageNativeFileInput, StagedNativeFile } from "@meowbert/run-executor/agent/ports/model-gateway";
 import {
   BridgeMcpServer,
   BridgeRegistry,
   listBridgeMcpTools,
   type BridgeMcpToolResult
 } from "@meowbert/run-executor/bridge/index";
-import { stageAgyBridgeMedia } from "./agy-media-staging.js";
+import { stageAgyBridgeMedia, stageAgyLocalFile } from "./agy-media-staging.js";
 
 export const AGY_BRIDGE_MCP_SERVER_NAME = "meowbert-bridge";
 
@@ -18,11 +19,20 @@ export interface WorkerBridgeHost {
   onSessionToolActivity: (sessionCode: string, listener: BridgeToolActivityListener) => () => void;
   registerSessionMediaDir: (sessionCode: string, mediaDir: string) => () => void;
   stageResultMedia: (sessionCode: string, result: BridgeMcpToolResult) => Promise<BridgeMcpToolResult>;
+  stageLocalFile: (sessionCode: string, input: StageNativeFileInput) => Promise<StagedNativeFile>;
+}
+
+interface SessionMediaState {
+  dir: string;
+  counter: number;
+  dirReady: boolean;
+  blobCache: Map<string, string>;
+  localFileCache: Map<string, string>;
 }
 
 const registry = new BridgeRegistry();
 const activityListeners = new Map<string, Set<BridgeToolActivityListener>>();
-const sessionMediaDirs = new Map<string, { dir: string; counter: number }>();
+const sessionMediaDirs = new Map<string, SessionMediaState>();
 
 let server: BridgeMcpServer | null = null;
 let startPromise: Promise<WorkerBridgeHost> | null = null;
@@ -43,10 +53,38 @@ async function transformSessionToolResult(
 ): Promise<BridgeMcpToolResult> {
   const media = sessionMediaDirs.get(sessionCode);
   if (!media) return result;
-  return stageAgyBridgeMedia(media.dir, result, () => {
-    media.counter += 1;
-    return media.counter;
-  });
+  const staged = await stageAgyBridgeMedia(
+    media.dir,
+    result,
+    () => {
+      media.counter += 1;
+      return media.counter;
+    },
+    { ensureDir: !media.dirReady, blobCache: media.blobCache }
+  );
+  if (staged !== result) media.dirReady = true;
+  return staged;
+}
+
+async function stageSessionLocalFile(
+  sessionCode: string,
+  input: StageNativeFileInput
+): Promise<StagedNativeFile> {
+  const media = sessionMediaDirs.get(sessionCode);
+  if (!media) {
+    throw new Error("Antigravity ACP media directory is not registered for this session.");
+  }
+  const staged = await stageAgyLocalFile(
+    media.dir,
+    input,
+    () => {
+      media.counter += 1;
+      return media.counter;
+    },
+    { ensureDir: !media.dirReady, localFileCache: media.localFileCache }
+  );
+  media.dirReady = true;
+  return staged;
 }
 
 const AGY_BRIDGE_CATALOG_OPTIONS = { omitSessionCode: true, omitStartTool: true } as const;
@@ -113,7 +151,13 @@ function buildHandle(endpointUrl: string, bearerToken: string): WorkerBridgeHost
       };
     },
     registerSessionMediaDir(sessionCode, mediaDir) {
-      sessionMediaDirs.set(sessionCode, { dir: mediaDir, counter: 0 });
+      sessionMediaDirs.set(sessionCode, {
+        dir: mediaDir,
+        counter: 0,
+        dirReady: false,
+        blobCache: new Map(),
+        localFileCache: new Map()
+      });
       return () => {
         if (sessionMediaDirs.get(sessionCode)?.dir === mediaDir) {
           sessionMediaDirs.delete(sessionCode);
@@ -122,6 +166,9 @@ function buildHandle(endpointUrl: string, bearerToken: string): WorkerBridgeHost
     },
     stageResultMedia(sessionCode, result) {
       return transformSessionToolResult(sessionCode, "prompt", result);
+    },
+    stageLocalFile(sessionCode, input) {
+      return stageSessionLocalFile(sessionCode, input);
     }
   };
 }

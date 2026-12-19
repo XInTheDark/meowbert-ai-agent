@@ -15,6 +15,7 @@ import type { ContextWindowUsage } from "../context-management-v2/token-usage.js
 import type { RunDeadline } from "../agent/run-deadline.js";
 import type { ContextEditRequest } from "../context-management-v2/context-edits.js";
 import type { RunControl } from "../agent/ports/run-control.js";
+import type { StageNativeFileInput, StagedNativeFile } from "../agent/ports/model-gateway.js";
 import type { ExecutorSettings } from "../agent/ports/executor-settings.js";
 import type { RunFeatures } from "../agent/ports/run-features.js";
 import type { ProjectMasterTaskAgent } from "../project-master/task-agent.js";
@@ -42,6 +43,7 @@ export interface ToolDispatchContext {
   compatibilityModes?: PlatformModelCompatibilityMode[];
   modelType?: PlatformModelType;
   searchWeb?: (query: string) => Promise<string>;
+  stageNativeFile?: (input: StageNativeFileInput) => Promise<StagedNativeFile>;
   contextManagementV2?: ContextManagementV2State | null;
   taskDir: string;
   taskScratchDir: string;

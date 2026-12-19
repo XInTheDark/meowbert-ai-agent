@@ -106,6 +106,7 @@ describe("tool output request shaping", () => {
       ["computer_local_shell", "command"],
       ["memory_search", "query"],
       ["enable_skill", "skill"],
+      ["view_file_native", "file_path"],
       ["view_image", "file_path"],
       ["view_pdf_file", "file_path"],
       ["notes_read_file", "path"],

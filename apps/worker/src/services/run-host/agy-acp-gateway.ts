@@ -114,12 +114,12 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
   ): Promise<ActiveAgyRuntime> {
     const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
     if (active && currentInputLength < active.lastInputLength) {
-      void retireActive({
+      await retireActive({
         status: "completed",
         message: "Context window rolled over after prompt cache expiry; continuing in a fresh ACP session."
       });
     } else if (active && active.webSearch !== webSearch) {
-      void retireActive({
+      await retireActive({
         status: "completed",
         message: "Web search setting changed; continuing in a fresh ACP session."
       });
@@ -231,6 +231,13 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         agyThinkingLevel: agyConfig.agyThinkingLevel,
         webSearch
       });
+    },
+    stageNativeFile: async (input) => {
+      const current = active;
+      if (!current) {
+        throw new Error("No active Antigravity ACP session is available to stage files.");
+      }
+      return current.bridgeHost.stageLocalFile(current.sessionCode, input);
     }
   };
 

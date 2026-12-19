@@ -78,6 +78,18 @@ export function matchConfigOptionValue(
   return caseInsensitive?.value ?? null;
 }
 
+export function isConfigOptionCurrentValue(
+  configOptions: unknown,
+  configId: string,
+  value: string
+): boolean {
+  if (!Array.isArray(configOptions)) return false;
+  const option = configOptions.find(
+    (entry): entry is AcpConfigOption => typeof entry === "object" && entry !== null && (entry as { id?: unknown }).id === configId
+  );
+  return typeof option?.currentValue === "string" && option.currentValue === value;
+}
+
 export function extractAgyTierMeta(result: Record<string, unknown>): { tierName: string | null; tierId: string | null } {
   const tier = (result._meta as { antigravity?: { tier?: { name?: unknown; id?: unknown } } } | undefined)?.antigravity?.tier;
   return {

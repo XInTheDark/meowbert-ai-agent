@@ -55,6 +55,8 @@ import {
   STOP_TASK_TOOL_NAME,
   SUBMIT_RESPONSE_TOOL_NAME,
   SUBMIT_REVIEW_TOOL_NAME,
+  VIEW_FILE_NATIVE_TOOL_NAME,
+  VIEW_IMAGE_TOOL_NAME,
   VIEW_TASK_HISTORY_TOOL_NAME,
   VIEW_PDF_FILE_TOOL_NAME,
   WAIT_TOOL_NAME,
@@ -118,8 +120,16 @@ function isToolEnabled(
     return availability.allowStopTask === true;
   }
 
+  if (tool.name === VIEW_FILE_NATIVE_TOOL_NAME) {
+    return availability.nativeFileViewing === true;
+  }
+
+  if (tool.name === VIEW_IMAGE_TOOL_NAME) {
+    return availability.nativeFileViewing !== true;
+  }
+
   if (tool.name === VIEW_PDF_FILE_TOOL_NAME) {
-    return availability.allowPdfFileTool !== false;
+    return availability.nativeFileViewing !== true && availability.allowPdfFileTool !== false;
   }
 
   if (tool.name === REFRESH_GH_TOKEN_TOOL_NAME) {

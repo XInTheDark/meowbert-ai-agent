@@ -72,9 +72,11 @@ export class AcpJsonRpcClient {
       });
     });
 
-    this.child.stdout.on("data", (chunk: Buffer) => this.handleStdoutChunk(chunk.toString("utf8")));
-    this.child.stderr.on("data", (chunk: Buffer) => {
-      this.stderrTail = (this.stderrTail + chunk.toString("utf8")).slice(-MAX_STDERR_CHARS);
+    this.child.stdout.setEncoding("utf8");
+    this.child.stderr.setEncoding("utf8");
+    this.child.stdout.on("data", (chunk: string) => this.handleStdoutChunk(chunk));
+    this.child.stderr.on("data", (chunk: string) => {
+      this.stderrTail = (this.stderrTail + chunk).slice(-MAX_STDERR_CHARS);
     });
   }
 
@@ -88,12 +90,16 @@ export class AcpJsonRpcClient {
 
   private handleStdoutChunk(text: string): void {
     this.stdoutBuffer += text;
-    const lines = this.stdoutBuffer.split("\n");
-    this.stdoutBuffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      this.dispatchLine(trimmed);
+    let start = 0;
+    let newlineIndex = this.stdoutBuffer.indexOf("\n", start);
+    while (newlineIndex !== -1) {
+      const trimmed = this.stdoutBuffer.slice(start, newlineIndex).trim();
+      if (trimmed) this.dispatchLine(trimmed);
+      start = newlineIndex + 1;
+      newlineIndex = this.stdoutBuffer.indexOf("\n", start);
+    }
+    if (start > 0) {
+      this.stdoutBuffer = this.stdoutBuffer.slice(start);
     }
   }
 

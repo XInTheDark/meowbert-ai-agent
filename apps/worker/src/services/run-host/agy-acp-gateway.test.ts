@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
   rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
   hydratedIds: [] as string[],
   heldLeases: [] as string[],
-  releasedLeases: [] as string[]
+  releasedLeases: [] as string[],
+  stagedLocalFiles: [] as Array<{ sessionCode: string; sourcePath: string }>
 }));
 
 vi.mock("../../lib/db.js", () => ({ query: vi.fn(async () => ({ rows: [] })) }));
@@ -62,7 +63,11 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
           return { sessionCode: sessionCode ?? runId };
         },
         unregister: (runId: string) => sessions.delete(runId)
-      }
+      },
+      stageLocalFile: vi.fn(async (sessionCode: string, input: { sourcePath: string; fileName: string; mimeType: string | null; sizeBytes: number }) => {
+        mocks.stagedLocalFiles.push({ sessionCode, sourcePath: input.sourcePath });
+        return { stagedPath: `/tmp/media/${input.fileName}`, mimeType: input.mimeType, sizeBytes: input.sizeBytes };
+      })
     }))
   };
 });
@@ -146,6 +151,7 @@ describe("createAgyAwareModelGateway", () => {
     mocks.hydratedIds.length = 0;
     mocks.heldLeases.length = 0;
     mocks.releasedLeases.length = 0;
+    mocks.stagedLocalFiles.length = 0;
   });
 
   it("moves through every rotation account that is out of quota within one turn", async () => {
@@ -252,5 +258,22 @@ describe("createAgyAwareModelGateway", () => {
 
     expect(mocks.followUpCalls).toEqual([]);
     expect(mocks.hydratedIds).toEqual(["a", "b"]);
+  });
+
+  it("stages workspace files for the active ACP session via models.stageNativeFile", async () => {
+    mocks.behaviors.push(callTool);
+    const { models } = createGateway();
+    await models.create(turnRequest());
+
+    const staged = await models.stageNativeFile!({
+      sourcePath: "/workspace/audio.mp3",
+      fileName: "audio.mp3",
+      mimeType: "audio/mpeg",
+      sizeBytes: 1234,
+      mtimeMs: 100
+    });
+
+    expect(staged).toEqual({ stagedPath: "/tmp/media/audio.mp3", mimeType: "audio/mpeg", sizeBytes: 1234 });
+    expect(mocks.stagedLocalFiles).toEqual([{ sessionCode: "run-1", sourcePath: "/workspace/audio.mp3" }]);
   });
 });

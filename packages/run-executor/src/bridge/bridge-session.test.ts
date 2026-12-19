@@ -181,4 +181,38 @@ describe("BridgeSession and BridgeModelGateway", () => {
       body: expect.objectContaining({ tools: [] })
     }));
   });
+
+  it("extracts arbitrary base64 input_file MIME types, parameterized image data URLs, and input_audio blocks", async () => {
+    const session = new BridgeSession({ coalesceWindowMs: 0 });
+    const audioBase64 = Buffer.from("ID3fake-mp3").toString("base64");
+    const videoBase64 = Buffer.from("ftypmp42").toString("base64");
+    const turnPromise = session.handleModelTurn({
+      input: [{
+        role: "user",
+        content: [
+          { type: "input_text", text: "Check all attachments" },
+          { type: "input_image", image_url: `data:IMAGE/PNG;charset=utf-8;base64,${SAMPLE_PNG_BASE64}` },
+          { type: "input_file", file_data: `data:video/mp4;base64,${videoBase64}`, filename: "clip.mp4" },
+          { type: "input_audio", input_audio: { data: audioBase64, format: "mp3" } }
+        ]
+      }],
+      tools: []
+    });
+
+    const started = await session.claimStart();
+    expect(started.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "image", mimeType: "image/png", data: SAMPLE_PNG_BASE64 }),
+      expect.objectContaining({
+        type: "resource",
+        resource: expect.objectContaining({ mimeType: "video/mp4", blob: videoBase64 })
+      }),
+      expect.objectContaining({
+        type: "resource",
+        resource: expect.objectContaining({ mimeType: "audio/mpeg", blob: audioBase64 })
+      })
+    ]));
+
+    session.cancel();
+    await expect(turnPromise).rejects.toThrow("TASK_CANCELLED");
+  });
 });

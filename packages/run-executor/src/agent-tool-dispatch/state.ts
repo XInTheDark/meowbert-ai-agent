@@ -12,6 +12,7 @@ const TOOL_OUTPUT_INPUT_FIELDS = new Map<string, readonly string[]>([
   ["history_search", ["query"]],
   ["history_read_item", ["item_id", "call_number"]],
   ["enable_skill", ["skill"]],
+  ["view_file_native", ["file_path"]],
   ["view_image", ["file_path"]],
   ["view_pdf_file", ["file_path"]],
   ["notes_read_file", ["path"]],

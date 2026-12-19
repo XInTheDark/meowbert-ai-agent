@@ -41,7 +41,7 @@ function buildStrictProxyHeader(options?: BridgePromptOptions): string {
     );
   }
   if (allowStagedMediaRead) {
-    lines.push("When a Meowbert MCP tool returns a staged local image or PDF path, call `read_file` on that path to view it; never read unrelated local files.");
+    lines.push("To inspect any workspace file (image, PDF, audio, video, or document) natively, stage it via `view_file_native` inside `meowbert_exec`, then call `read_file` on the returned `staged_path` (or any staged attachment path returned by Meowbert). Never read unrelated local files.");
   } else {
     lines.push("Do not use your own built-in file tools.");
   }
@@ -53,15 +53,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseDataImageUrl(url: string): { mimeType: string; data: string } | null {
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(url);
-  if (!match) return null;
-  return { mimeType: match[1], data: match[2].replace(/\s+/g, "") };
+const DATA_URL_BASE64_HEADER = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)(?:;[^,]*)?;base64$/i;
+const WHITESPACE_PATTERN = /\s/;
+
+const AUDIO_FORMAT_TO_MIME: Record<string, { mimeType: string; ext: string }> = {
+  mp3: { mimeType: "audio/mpeg", ext: "mp3" },
+  mpeg: { mimeType: "audio/mpeg", ext: "mp3" },
+  wav: { mimeType: "audio/wav", ext: "wav" },
+  ogg: { mimeType: "audio/ogg", ext: "ogg" },
+  opus: { mimeType: "audio/opus", ext: "opus" },
+  flac: { mimeType: "audio/flac", ext: "flac" },
+  m4a: { mimeType: "audio/mp4", ext: "m4a" },
+  aac: { mimeType: "audio/aac", ext: "aac" },
+  webm: { mimeType: "audio/webm", ext: "webm" }
+};
+
+function parseBase64DataUrl(url: string): { mimeType: string; data: string } | null {
+  const commaIndex = url.indexOf(",");
+  if (commaIndex <= 5) return null;
+  const headerMatch = DATA_URL_BASE64_HEADER.exec(url.slice(0, commaIndex));
+  if (!headerMatch) return null;
+  const rawData = url.slice(commaIndex + 1);
+  if (!rawData) return null;
+  const data = WHITESPACE_PATTERN.test(rawData) ? rawData.replace(/\s+/g, "") : rawData;
+  return data ? { mimeType: headerMatch[1].toLowerCase(), data } : null;
 }
 
-function parseDataPdfUrl(url: string): string | null {
-  const match = /^data:application\/pdf;base64,([A-Za-z0-9+/=\s]+)$/.exec(url);
-  return match ? match[1].replace(/\s+/g, "") : null;
+function extractAudioPart(part: Record<string, unknown>): BridgeMcpContentBlock | null {
+  const nested = isRecord(part.input_audio) ? part.input_audio : part;
+  if (typeof nested.data !== "string" || !nested.data) return null;
+  const rawFormat = typeof nested.format === "string" ? nested.format.trim().toLowerCase() : "wav";
+  const mapped = AUDIO_FORMAT_TO_MIME[rawFormat] ?? { mimeType: `audio/${rawFormat || "mpeg"}`, ext: rawFormat || "bin" };
+  const blob = WHITESPACE_PATTERN.test(nested.data) ? nested.data.replace(/\s+/g, "") : nested.data;
+  if (!blob) return null;
+  return {
+    type: "resource",
+    resource: { uri: `file:///attachments/audio.${mapped.ext}`, mimeType: mapped.mimeType, blob }
+  };
 }
 
 function extractTextAndImagesFromContent(content: unknown): { texts: string[]; images: BridgeMcpContentBlock[] } {
@@ -78,21 +106,25 @@ function extractTextAndImagesFromContent(content: unknown): { texts: string[]; i
     if ((part.type === "input_text" || part.type === "output_text" || part.type === "text") && typeof part.text === "string") {
       if (part.text.trim()) texts.push(part.text);
     } else if (part.type === "input_image" && typeof part.image_url === "string") {
-      const parsed = parseDataImageUrl(part.image_url);
-      if (parsed) {
+      const parsed = parseBase64DataUrl(part.image_url);
+      if (parsed && parsed.mimeType.startsWith("image/")) {
         images.push({ type: "image", mimeType: parsed.mimeType, data: parsed.data });
       }
     } else if (part.type === "input_file" && typeof part.file_data === "string") {
-      const blob = parseDataPdfUrl(part.file_data);
-      if (blob) {
+      const parsed = parseBase64DataUrl(part.file_data);
+      if (parsed) {
+        const defaultName = parsed.mimeType === "application/pdf" ? "attachment.pdf" : "attachment";
         const filename = typeof part.filename === "string" && part.filename.trim()
           ? part.filename.trim()
-          : "attachment.pdf";
+          : defaultName;
         images.push({
           type: "resource",
-          resource: { uri: `file:///attachments/${encodeURIComponent(filename)}`, mimeType: "application/pdf", blob }
+          resource: { uri: `file:///attachments/${encodeURIComponent(filename)}`, mimeType: parsed.mimeType, blob: parsed.data }
         });
       }
+    } else if (part.type === "input_audio") {
+      const audio = extractAudioPart(part);
+      if (audio) images.push(audio);
     }
   }
   return { texts, images };

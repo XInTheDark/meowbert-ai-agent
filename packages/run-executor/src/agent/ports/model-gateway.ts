@@ -24,6 +24,20 @@ export interface ModelGatewayResult {
   weightedTokens: number | null;
 }
 
+export interface StageNativeFileInput {
+  sourcePath: string;
+  fileName: string;
+  mimeType: string | null;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+export interface StagedNativeFile {
+  stagedPath: string;
+  mimeType: string | null;
+  sizeBytes: number;
+}
+
 // Every model call a run makes. The cloud worker calls the provider directly; other executors go
 // through the control plane's model proxy, which holds the keys and settles usage.
 export interface ModelGateway {
@@ -33,4 +47,7 @@ export interface ModelGateway {
   // Optional for stateful session-backed providers (such as agy_acp): false when no live
   // upstream session can be hooked onto, so Full idle compaction can roll over instead of replaying cold.
   hasLiveSession?: () => boolean;
+  // Optional for host-backed runtimes with native read_file (such as agy_acp): stages a validated
+  // workspace file into the runtime's isolated readable media directory without base64 round-tripping.
+  stageNativeFile?: (input: StageNativeFileInput) => Promise<StagedNativeFile>;
 }

@@ -48,6 +48,7 @@ export interface BridgeSessionOptions {
 
 const DEFAULT_COALESCE_WINDOW_MS = 15;
 const START_BOOTSTRAP_WAIT_MS = 30_000;
+const IMMEDIATE_FLUSH_TOOLS = new Set(["final_response", "wait", "stop_task", "send_message"]);
 
 function errorToolResult(text: string): BridgeMcpToolResult {
   return { isError: true, content: [{ type: "text", text }] };
@@ -117,9 +118,9 @@ export class BridgeSession {
     waiter.resolve(batch);
   }
 
-  private scheduleTurnFlush(): void {
+  private scheduleTurnFlush(immediate = false): void {
     if (!this.turnWaiter || this.queuedIncomingCalls.length === 0) return;
-    if (this.coalesceWindowMs <= 0) {
+    if (immediate || this.coalesceWindowMs <= 0) {
       this.flushQueuedCallsToWaiter();
       return;
     }
@@ -276,7 +277,7 @@ export class BridgeSession {
     const argumentsJson = JSON.stringify(args ?? {});
     return new Promise<BridgeMcpToolResult>((resolve) => {
       this.queuedIncomingCalls.push({ callId, name, argumentsJson, resolve });
-      this.scheduleTurnFlush();
+      this.scheduleTurnFlush(IMMEDIATE_FLUSH_TOOLS.has(name));
     });
   }
 

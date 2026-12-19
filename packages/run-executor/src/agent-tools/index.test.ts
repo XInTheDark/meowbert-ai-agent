@@ -31,6 +31,8 @@ import {
   SUBMIT_REVIEW_TOOL_NAME,
   TASK_SCHEDULING_TOOL_GROUP_ID,
   TASK_TITLE_FUNCTION_TOOL,
+  VIEW_FILE_NATIVE_TOOL_NAME,
+  VIEW_IMAGE_TOOL_NAME,
   VIEW_TASK_HISTORY_TOOL_NAME,
   VIEW_PDF_FILE_TOOL_NAME,
   WAIT_TOOL_NAME,
@@ -642,6 +644,28 @@ describe("buildResponseTools", () => {
 
     expect(enabled.some((tool) => tool.type === "function" && tool.name === VIEW_PDF_FILE_TOOL_NAME)).toBe(true);
     expect(disabled.some((tool) => tool.type === "function" && tool.name === VIEW_PDF_FILE_TOOL_NAME)).toBe(false);
+  });
+
+  it("replaces view_image and view_pdf_file with view_file_native when nativeFileViewing is enabled", () => {
+    const baseOptions = {
+      webSearch: false,
+      memorySearch: false,
+      scheduleTask: false,
+      subtasks: false,
+      computerUse: false,
+      enabledSkills: [],
+      enabledSources: []
+    };
+    const standard = buildResponseTools(baseOptions, []);
+    const native = buildResponseTools(baseOptions, [], { nativeFileViewing: true });
+
+    expect(standard.some((tool) => tool.type === "function" && tool.name === VIEW_FILE_NATIVE_TOOL_NAME)).toBe(false);
+    expect(standard.some((tool) => tool.type === "function" && tool.name === VIEW_IMAGE_TOOL_NAME)).toBe(true);
+    expect(standard.some((tool) => tool.type === "function" && tool.name === VIEW_PDF_FILE_TOOL_NAME)).toBe(true);
+
+    expect(native.some((tool) => tool.type === "function" && tool.name === VIEW_FILE_NATIVE_TOOL_NAME)).toBe(true);
+    expect(native.some((tool) => tool.type === "function" && tool.name === VIEW_IMAGE_TOOL_NAME)).toBe(false);
+    expect(native.some((tool) => tool.type === "function" && tool.name === VIEW_PDF_FILE_TOOL_NAME)).toBe(false);
   });
 
   it("defines mark_artifact with a strict remove parameter", () => {

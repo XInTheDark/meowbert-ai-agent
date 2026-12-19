@@ -636,7 +636,7 @@ export async function mapMessagesForResponsesInput(
   messages: TaskMessageRow[],
   taskInputDir: string,
   imageDetail: WorkspaceImageDetail,
-  options: { quickMode?: boolean; sendMetadataToModel?: boolean; pdfRuntime?: PdfSandboxRuntime; projectRoot?: string | null; onForceIncludeIssue?: (issue: string) => void } = {}
+  options: { quickMode?: boolean; nativeFileViewing?: boolean; sendMetadataToModel?: boolean; pdfRuntime?: PdfSandboxRuntime; projectRoot?: string | null; onForceIncludeIssue?: (issue: string) => void } = {}
 ): Promise<ResponseInputItem[]> {
   const output: ResponseInputItem[] = [];
   const fallbackOutputs: ResponseInputItem[] = [];
@@ -709,6 +709,7 @@ export async function mapMessagesForResponsesInput(
         roots: { taskInputDir, projectRoot: options.projectRoot },
         imageDetail,
         mode: options.quickMode === true ? "quick" : "normal",
+        nativeFileViewing: options.nativeFileViewing,
         pdfRuntime: options.pdfRuntime,
         onIssue: options.onForceIncludeIssue
       }));

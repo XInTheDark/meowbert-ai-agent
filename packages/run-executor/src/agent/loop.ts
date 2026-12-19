@@ -456,6 +456,7 @@ async function requestModelTurn(input: {
       useClaudeWebSearch: execution.prepared.runtimeModelType === "claude"
         || (isBridgeMode(execution) && execution.prepared.runtimeModelType !== "agy_acp"),
       nativeExternalWebSearch: execution.prepared.runtimeModelType === "agy_acp",
+      nativeFileViewing: execution.prepared.runtimeModelType === "agy_acp",
       swarmTools: execution.swarm ? (execution.swarm.lane?.kind === "check" ? "check" : "all") : undefined,
       swarmRouter: execution.swarm?.router ?? null
     },
@@ -595,6 +596,7 @@ function buildDispatchContext(execution: AgentExecutionContext, turn: ModelTurnR
     taskId: execution.job.taskId,
     compatibilityModes: execution.prepared.runtimeCompatibilityModes,
     modelType: execution.prepared.runtimeModelType,
+    ...(execution.prepared.models.stageNativeFile ? { stageNativeFile: execution.prepared.models.stageNativeFile } : {}),
     ...(execution.prepared.runtimeModelType === "claude"
       || (isBridgeMode(execution) && execution.prepared.runtimeModelType !== "agy_acp")
       ? {

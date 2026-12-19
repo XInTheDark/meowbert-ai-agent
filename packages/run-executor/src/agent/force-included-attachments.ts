@@ -32,6 +32,7 @@ export interface ForceIncludeOptions {
   roots: AttachmentRoots;
   imageDetail: WorkspaceImageDetail;
   mode: "normal" | "quick";
+  nativeFileViewing?: boolean;
   pdfRuntime?: PdfSandboxRuntime;
   onIssue?: (issue: string) => void;
 }
@@ -189,6 +190,13 @@ async function buildTextItems(attachment: TaskMessageAttachment, filePath: strin
   }];
 }
 
+function buildNativeViewHintItem(attachment: TaskMessageAttachment, filePath: string, sizeBytes: number): ResponseInputItem {
+  return {
+    role: "user",
+    content: `Force-included file (${attachment.label}, ${filePath}, ${sizeBytes} bytes). Call view_file_native on "${filePath}" to stage it and inspect it with read_file.`
+  };
+}
+
 function buildUnsupportedItems(attachment: TaskMessageAttachment, options: ForceIncludeOptions): ResponseInputItem[] {
   options.onIssue?.(`${attachment.label} can't be force included because this file type can't be sent to the model. The agent can still open it.`);
   return [buildMetadataItem(attachment)];
@@ -250,8 +258,12 @@ export async function buildForceIncludedAttachmentItems(
       return skipInQuickMode(attachment, options);
     }
 
-    return isLikelyTextAttachment(attachment, filePath)
-      ? await buildTextItems(attachment, filePath, fileStats.size, options)
+    if (isLikelyTextAttachment(attachment, filePath)) {
+      return await buildTextItems(attachment, filePath, fileStats.size, options);
+    }
+
+    return options.nativeFileViewing === true
+      ? [buildNativeViewHintItem(attachment, filePath, fileStats.size)]
       : buildUnsupportedItems(attachment, options);
   } catch (error) {
     if (mode === "quick" && attachment.forceInclude !== true) {

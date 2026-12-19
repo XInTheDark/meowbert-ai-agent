@@ -46,6 +46,10 @@ function matchesCriteria(entry: StoredIdleSession, criteria: PooledAgyMatchCrite
 export class AgySessionPool {
   private readonly entries = new Map<string, StoredIdleSession>();
 
+  get size(): number {
+    return this.entries.size;
+  }
+
   has(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): boolean {
     const entry = this.entries.get(taskId);
     if (!entry) return false;

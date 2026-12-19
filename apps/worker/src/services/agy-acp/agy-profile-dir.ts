@@ -121,7 +121,6 @@ async function hydrateAgyProfileRow(
   const webSearch = options?.webSearch === true;
 
   const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "meowbert-agy-run-"));
-  await fs.chmod(rootDir, 0o700);
   const homeDir = path.join(rootDir, "home");
   const mediaDir = path.join(rootDir, "media");
   const safeTaskId = options?.taskId?.replace(/[^a-zA-Z0-9_-]/g, "");
@@ -134,10 +133,12 @@ async function hydrateAgyProfileRow(
   const agentsDir = path.join(homeDir, ".gemini", "config", "agents");
   const tokenPath = path.join(cliDir, "antigravity-oauth-token");
 
-  await fs.mkdir(cacheDir, { recursive: true, mode: 0o700 });
-  await fs.mkdir(agentsDir, { recursive: true, mode: 0o700 });
-  await fs.mkdir(cwdDir, { recursive: true, mode: 0o700 });
-  await fs.mkdir(mediaDir, { recursive: true, mode: 0o700 });
+  await Promise.all([
+    fs.mkdir(cacheDir, { recursive: true, mode: 0o700 }),
+    fs.mkdir(agentsDir, { recursive: true, mode: 0o700 }),
+    fs.mkdir(cwdDir, { recursive: true, mode: 0o700 }),
+    fs.mkdir(mediaDir, { recursive: true, mode: 0o700 })
+  ]);
 
   await Promise.all([
     fs.writeFile(tokenPath, oauthTokenJson, { mode: 0o600 }),
@@ -209,47 +210,46 @@ async function syncCredentialMetadata(input: {
     && (!oldExpiry || Date.parse(newExpiry) > Date.parse(oldExpiry))
   );
 
-  await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock($1)", [ANTIGRAVITY_CREDENTIALS_LOCK]);
-    if (hasNewerExpiry && input.latestOauthTokenJson) {
-      const encrypted = encryptAntigravitySecret(input.latestOauthTokenJson, config.security.jwtSecret);
-      await client.query(
+  const writePromise = hasNewerExpiry && input.latestOauthTokenJson
+    ? withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock($1)", [ANTIGRAVITY_CREDENTIALS_LOCK]);
+        const encrypted = encryptAntigravitySecret(input.latestOauthTokenJson!, config.security.jwtSecret);
+        await client.query(
+          `UPDATE antigravity_credentials
+              SET oauth_token_encrypted = $2,
+                  token_expiry = $3,
+                  revision = revision + 1,
+                  tier_name = COALESCE($4, tier_name),
+                  tier_id = COALESCE($5, tier_id),
+                  last_error = $6,
+                  last_used_at = now(),
+                  updated_at = now()
+            WHERE id = $1
+              AND revision = $7
+              AND (token_expiry IS NULL OR token_expiry < $3)`,
+          [
+            input.credentialId,
+            encrypted,
+            newExpiry,
+            input.tierName,
+            input.tierId,
+            input.lastError,
+            input.expectedRevision
+          ]
+        );
+      })
+    : query(
         `UPDATE antigravity_credentials
-            SET oauth_token_encrypted = $2,
-                token_expiry = $3,
-                revision = revision + 1,
-                tier_name = COALESCE($4, tier_name),
-                tier_id = COALESCE($5, tier_id),
-                last_error = $6,
+            SET tier_name = COALESCE($2, tier_name),
+                tier_id = COALESCE($3, tier_id),
+                last_error = $4,
                 last_used_at = now(),
                 updated_at = now()
-          WHERE id = $1
-            AND revision = $7
-            AND (token_expiry IS NULL OR token_expiry < $3)`,
-        [
-          input.credentialId,
-          encrypted,
-          newExpiry,
-          input.tierName,
-          input.tierId,
-          input.lastError,
-          input.expectedRevision
-        ]
+          WHERE id = $1`,
+        [input.credentialId, input.tierName, input.tierId, input.lastError]
       );
-      return;
-    }
 
-    await client.query(
-      `UPDATE antigravity_credentials
-          SET tier_name = COALESCE($2, tier_name),
-              tier_id = COALESCE($3, tier_id),
-              last_error = $4,
-              last_used_at = now(),
-              updated_at = now()
-        WHERE id = $1`,
-      [input.credentialId, input.tierName, input.tierId, input.lastError]
-    );
-  }).catch((error) => {
+  await writePromise.catch((error) => {
     console.warn("[agy-acp] Failed to sync Antigravity credential metadata", {
       credentialId: input.credentialId,
       error: error instanceof Error ? error.message : String(error)

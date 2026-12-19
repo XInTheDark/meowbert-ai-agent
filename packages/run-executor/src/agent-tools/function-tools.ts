@@ -60,6 +60,7 @@ import {
   SUBMIT_RESPONSE_TOOL_NAME,
   SUBMIT_REVIEW_TOOL_NAME,
   TASK_TITLE_TOOL_NAME,
+  VIEW_FILE_NATIVE_TOOL_NAME,
   VIEW_IMAGE_TOOL_NAME,
   VIEW_PDF_DEFAULT_PAGE_END,
   VIEW_PDF_DEFAULT_PAGE_START,
@@ -406,6 +407,23 @@ export const RESPONSE_FUNCTION_TOOLS: FunctionTool[] = [
         }
       },
       required: ["name", "entry_path"],
+      additionalProperties: false
+    }
+  },
+  {
+    type: "function",
+    name: VIEW_FILE_NATIVE_TOOL_NAME,
+    description: "Stage any workspace file (image, PDF, audio, video, or document) so you can inspect it directly with your native read_file tool. Returns a local staged_path to pass to read_file.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        file_path: {
+          type: "string",
+          description: "Absolute path to the file in the task or project workspace."
+        }
+      },
+      required: ["file_path"],
       additionalProperties: false
     }
   },

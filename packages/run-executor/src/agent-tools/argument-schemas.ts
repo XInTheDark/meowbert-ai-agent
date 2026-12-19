@@ -179,6 +179,10 @@ export const taskTitleArgumentsSchema = z.object({
   title: z.string().min(1).max(240)
 });
 
+export const viewFileNativeArgumentsSchema = z.object({
+  file_path: z.string().min(1)
+});
+
 export const viewImageArgumentsSchema = z.object({
   file_path: z.string().min(1),
   detail: z.enum(["default", "full"]).nullable().optional()

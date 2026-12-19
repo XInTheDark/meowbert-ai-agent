@@ -349,6 +349,7 @@ async function resolveRunConversation(input: {
     prepared.snapshot.image_detail ?? "high",
     {
       quickMode: prepared.quickMode,
+      nativeFileViewing: prepared.runtimeModelType === "agy_acp",
       sendMetadataToModel: prepared.snapshot.send_metadata_to_model,
       projectRoot: prepared.envRoot,
       onForceIncludeIssue: (issue) => forceIncludeIssues.push(issue),

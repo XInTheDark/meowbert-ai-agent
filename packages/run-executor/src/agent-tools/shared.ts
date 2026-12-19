@@ -18,6 +18,7 @@ export const SHOW_CANVAS_TOOL_NAME = "show_canvas";
 export const TASK_TITLE_TOOL_NAME = "set_task_title";
 export const VIEW_IMAGE_TOOL_NAME = "view_image";
 export const VIEW_PDF_FILE_TOOL_NAME = "view_pdf_file";
+export const VIEW_FILE_NATIVE_TOOL_NAME = "view_file_native";
 export const MEMORY_SEARCH_TOOL_NAME = "memory_search";
 export const INDEX_LOOKUP_TOOL_NAME = "index_lookup";
 export const INDEX_SAVE_TOOL_NAME = "index_save";
@@ -79,6 +80,8 @@ export interface ResponseToolAvailability {
   useClaudeWebSearch?: boolean;
   // External runtimes with native web tools (such as agy_acp) expose their own search_web/read_url_content directly.
   nativeExternalWebSearch?: boolean;
+  // External runtimes with native multimodal file viewing (such as agy_acp via read_file) replace view_image/view_pdf_file with view_file_native.
+  nativeFileViewing?: boolean;
   newMessageOrganizationEnabled?: boolean;
   allowFinalResponse?: boolean;
   allowScheduleTools?: boolean;

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AgyAcpDriver } from "./agy-acp-driver.js";
 import { ensureWorkerBridgeHost, stopWorkerBridgeHost } from "./agy-bridge-host.js";
-import { decideAcpPermission, parseAgyUsageCounts } from "./agy-acp-protocol.js";
+import { decideAcpPermission, isConfigOptionCurrentValue, parseAgyUsageCounts } from "./agy-acp-protocol.js";
 import {
   buildIsolatedSettingsJson,
   buildMcpOnlyAgentMarkdown,
@@ -249,6 +249,16 @@ describe("agy-acp protocol helpers", () => {
     })) as { permissions: { allow: string[]; deny: string[] } };
     expect(onSettings.permissions.allow).toContain("read_url(*)");
     expect(onSettings.permissions.deny).not.toContain("read_url(*)");
+  });
+
+  it("detects when a session config option already has the requested value", () => {
+    const options = [
+      { id: "model", currentValue: "gemini-3.1-pro", options: [{ value: "gemini-3.1-pro" }] },
+      { id: "thought_level", currentValue: "medium", options: [{ value: "medium" }, { value: "high" }] }
+    ];
+    expect(isConfigOptionCurrentValue(options, "model", "gemini-3.1-pro")).toBe(true);
+    expect(isConfigOptionCurrentValue(options, "thought_level", "high")).toBe(false);
+    expect(isConfigOptionCurrentValue(options, "missing", "x")).toBe(false);
   });
 });
 
