@@ -97,6 +97,35 @@ describe("tool output context notices", () => {
     expect(parsed.context).toContain("Token budget: 51,000 / 50,000 weighted tokens (0 remaining).");
     expect(parsed.context).toContain("Wrap-up required: You are approaching or have reached the budget limit.");
   });
+
+  it("omits routine context and call_number when omitRoutineToolOutputContext is enabled", () => {
+    const state = {
+      ...createState({ usedTokens: 12_000, maxContextTokens: 200_000, percent: 6 }),
+      omitRoutineToolOutputContext: true,
+      callNumbers: new Map([["call-quiet", 7]]),
+      runDeadline: { deadlineAtMs: Date.now() + 600_000, limitSeconds: 900 },
+      budgetTelemetry: { tokenBudget: 50_000, observedTokenUsage: 5_000, isWrapUpRequired: false }
+    };
+
+    const item = recordFunctionCallResult(state, "call-quiet", "exec", { output: { ok: true, logs: "hi" } })[0] as { output: string };
+    expect(JSON.parse(item.output)).toEqual({ ok: true, logs: "hi" });
+  });
+
+  it("still appends urgent wrap-up and near-deadline notices when omitRoutineToolOutputContext is enabled", () => {
+    const state = {
+      ...createState({ usedTokens: 12_000, maxContextTokens: 200_000, percent: 6 }),
+      omitRoutineToolOutputContext: true,
+      callNumbers: new Map([["call-urgent", 8]]),
+      runDeadline: { deadlineAtMs: Date.now() + 30_000, limitSeconds: 900 },
+      budgetTelemetry: { tokenBudget: 50_000, observedTokenUsage: 50_000, isWrapUpRequired: true }
+    };
+
+    const item = recordFunctionCallResult(state, "call-urgent", "exec", { output: { ok: true } })[0] as { output: string };
+    const parsed = JSON.parse(item.output);
+    expect(parsed.call_number).toBeUndefined();
+    expect(parsed.context).toContain("Time limit:");
+    expect(parsed.context).toContain("Wrap-up required:");
+  });
 });
 
 describe("tool output request shaping", () => {

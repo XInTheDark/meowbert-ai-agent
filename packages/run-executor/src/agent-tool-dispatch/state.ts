@@ -26,7 +26,26 @@ function formatTokenCount(value: number): string {
   return value.toLocaleString("en-US");
 }
 
+const WRAP_UP_NOTICE = "Wrap-up required: You are approaching or have reached the budget limit. Do not start new substantive work. Wrap up current work, verify deliverables, and deliver your response now.";
+
+function isNearRunDeadline(deadline: NonNullable<ToolDispatchState["runDeadline"]>, nowMs: number): boolean {
+  const remainingSeconds = (deadline.deadlineAtMs - nowMs) / 1000;
+  return remainingSeconds <= Math.min(120, deadline.limitSeconds * 0.2);
+}
+
 function buildContextNotice(state: ToolDispatchState): string {
+  if (state.omitRoutineToolOutputContext) {
+    const urgent: string[] = [];
+    const nowMs = Date.now();
+    if (state.runDeadline && isNearRunDeadline(state.runDeadline, nowMs)) {
+      urgent.push(describeRunDeadline(state.runDeadline, nowMs));
+    }
+    if (state.budgetTelemetry?.isWrapUpRequired) {
+      urgent.push(WRAP_UP_NOTICE);
+    }
+    return urgent.join(" ");
+  }
+
   const parts: string[] = [];
   const usage = state.contextUsage;
   if (!usage) {
@@ -55,7 +74,7 @@ function buildContextNotice(state: ToolDispatchState): string {
       parts.push(`Time budget: ${elapsedMinutes} / ${budget.timeBudgetMinutes} minutes (${remainingMinutes}m remaining).`);
     }
     if (budget.isWrapUpRequired) {
-      parts.push("Wrap-up required: You are approaching or have reached the budget limit. Do not start new substantive work. Wrap up current work, verify deliverables, and deliver your response now.");
+      parts.push(WRAP_UP_NOTICE);
     }
   }
 
@@ -81,17 +100,20 @@ export function serializeToolOutput(output: unknown, state?: ToolDispatchState, 
     return JSON.stringify(output);
   }
 
-  const callNumber = callId ? state.callNumbers?.get(callId) : undefined;
+  const callNumber = !state.omitRoutineToolOutputContext && callId ? state.callNumbers?.get(callId) : undefined;
   const numbered = callNumber === undefined ? {} : { call_number: callNumber };
   const context = buildContextNotice(state);
+  if (callNumber === undefined && !context) {
+    return JSON.stringify(output);
+  }
   if (typeof output === "object" && output !== null && !Array.isArray(output)) {
     const outputRecord = output as Record<string, unknown>;
-    if (!("context" in outputRecord)) {
-      return JSON.stringify({ ...numbered, ...outputRecord, context });
+    if (!context || !("context" in outputRecord)) {
+      return JSON.stringify({ ...numbered, ...outputRecord, ...(context ? { context } : {}) });
     }
   }
 
-  return JSON.stringify({ ...numbered, result: output, context });
+  return JSON.stringify({ ...numbered, result: output, ...(context ? { context } : {}) });
 }
 
 export function serializeTextToolOutput(output: string, state: ToolDispatchState, callId?: string): string {

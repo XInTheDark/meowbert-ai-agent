@@ -157,6 +157,9 @@ export interface ToolDispatchState {
   lastCallNumber?: number;
   // Context edits requested this turn, applied together at the turn boundary.
   pendingContextEdits?: ContextEditRequest[];
+  // Stateful external harnesses (such as agy_acp) cannot prune earlier tool outputs, so omit
+  // routine per-call context and call_number boilerplate unless a wrap-up/deadline warning fires.
+  omitRoutineToolOutputContext?: boolean;
 }
 
 export interface ToolDispatchResult {

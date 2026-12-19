@@ -673,7 +673,8 @@ function createInitialRunState(
         cycleDeadlineAtMs: runTiming.runDeadlineAtMs
       }),
       commandStep: 0,
-      finalResponseSegments: []
+      finalResponseSegments: [],
+      omitRoutineToolOutputContext: prepared.runtimeModelType === "agy_acp"
     },
     hasActualContextUsage: false,
     lastActualContextUsage: null,

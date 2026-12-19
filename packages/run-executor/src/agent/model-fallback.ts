@@ -20,6 +20,7 @@ export async function activateFallbackModel(execution: AgentExecutionContext, er
   prepared.maxContextTokens = route.maxContextTokens;
   prepared.runtimeQuickModel = route.quickModel;
   prepared.runtimeQuickModelCompatibilityModes = route.quickModelCompatibilityModes;
+  execution.state.dispatchState.omitRoutineToolOutputContext = route.modelType === "agy_acp";
   // A fork's frozen request belongs to the old model. Rebuild tools for this window.
   execution.laneSeed = null;
   await resetV2ContextWindow(execution, "model_fallback");
