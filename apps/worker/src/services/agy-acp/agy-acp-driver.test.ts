@@ -266,13 +266,11 @@ describe("agy-acp protocol helpers", () => {
     expect(isConfigOptionCurrentValue(options, "missing", "x")).toBe(false);
   });
 
-  it("directs swarm lanes to submit instead of meowbert_final_response in continuation nudges", () => {
-    const laneNudge = buildAgyContinuationNudgePrompt({ isSwarmLane: true });
-    expect(laneNudge).toContain("`submit`");
-    expect(laneNudge).toContain("do not call `meowbert_final_response`");
-
-    const normalNudge = buildAgyContinuationNudgePrompt({ isSwarmLane: false });
-    expect(normalNudge).toContain("`meowbert_final_response`");
+  it("directs each completion mode to its expected terminal tool in continuation nudges", () => {
+    expect(buildAgyContinuationNudgePrompt({ completionMode: "swarm_lane" })).toContain("`submit`");
+    expect(buildAgyContinuationNudgePrompt({ completionMode: "workflow_response" })).toContain("`submit_response`");
+    expect(buildAgyContinuationNudgePrompt({ completionMode: "workflow_review" })).toContain("`submit_review`");
+    expect(buildAgyContinuationNudgePrompt({ completionMode: "default" })).toContain("`meowbert_final_response`");
   });
 });
 
@@ -404,5 +402,40 @@ describe("AgyAcpDriver", () => {
     bridgeHost.registry.unregister("run-b");
     await secondDone;
     await driver.stop();
+  });
+
+  it("finishes a notes_only turn cleanly without nudging when ACP ends without a tool call", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile } = await createTempProfile();
+    const notesScript = path.join(profile.rootDir, "fake-notes-acp.cjs");
+    await fs.writeFile(notesScript, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      rl.on("line", (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_notes" } });
+        else if (msg.method === "session/prompt") send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        else if (msg.method === "session/close") send({ jsonrpc: "2.0", id: msg.id, result: {} });
+      });
+    `, "utf8");
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const handoff = bridgeHost.registry.register({ runId: "run-notes", taskId: "task-notes", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [notesScript],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode,
+      completionMode: "notes_only"
+    });
+    const driverDone = driver.start();
+    const turn = await session.handleModelTurn({ input: [{ role: "user", content: "Save continuity notes" }], tools: [] });
+    expect(turn.output).toEqual([]);
+    session.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-notes");
+    await driverDone;
   });
 });

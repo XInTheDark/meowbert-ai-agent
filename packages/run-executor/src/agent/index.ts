@@ -34,7 +34,7 @@ export async function runAgentJob(job: TaskExecutionJob, environment: RunEnviron
   try {
     execution = await initializeAgentExecution(job, prepared, debugLogger);
     if (await maybeHandleCompactOnlyRun(execution)) {
-      finishOutcome = { status: "completed" };
+      finishOutcome = { status: "completed", sessionRetention: "discard" };
       return;
     }
 
@@ -55,7 +55,7 @@ export async function runAgentJob(job: TaskExecutionJob, environment: RunEnviron
       : { status: "failed", message: error instanceof Error ? error.message : String(error) };
     await handleAgentRunFailure(execution ?? buildFailureContext(job, prepared), error);
   } finally {
-    environment.onRunFinished?.(finishOutcome);
+    await environment.onRunFinished?.(finishOutcome);
     if (execution?.runTiming.runTimeLimitTimer) {
       clearTimeout(execution.runTiming.runTimeLimitTimer);
     }

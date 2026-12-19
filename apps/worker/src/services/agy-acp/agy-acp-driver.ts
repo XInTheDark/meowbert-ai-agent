@@ -1,5 +1,5 @@
 import type { ModelUsageCounts } from "@meowbert/shared";
-import type { BridgeMcpToolResult, BridgeSession } from "@meowbert/run-executor/bridge/index";
+import type { BridgeCompletionMode, BridgeMcpToolResult, BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AcpJsonRpcClient } from "./acp-jsonrpc-client.js";
 import {
   buildAgyContinuationNudgePrompt,
@@ -8,6 +8,7 @@ import {
   isConfigOptionCurrentValue,
   matchConfigOptionValue,
   parseAgyUsageCounts,
+  terminalToolLabelForMode,
   type AcpPermissionRequestParams
 } from "./agy-acp-protocol.js";
 import {
@@ -31,7 +32,7 @@ export interface AgyAcpDriverOptions {
   bridgeSession: BridgeSession;
   sessionCode: string;
   webSearch?: boolean;
-  isSwarmLane?: boolean;
+  completionMode?: BridgeCompletionMode;
   agyModel?: string | null;
   agyThinkingLevel?: string | null;
   handshakeTimeoutMs?: number;
@@ -47,6 +48,7 @@ export interface AgyAcpDriverOptions {
 export interface AgyFollowUpTurnInput {
   bridgeSession: BridgeSession;
   previousInputLength: number;
+  completionMode?: BridgeCompletionMode;
   onUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
 }
 
@@ -62,6 +64,7 @@ export class AgyAcpDriver {
   private readonly options: AgyAcpDriverOptions;
   private readonly allowedTools: ReadonlySet<string>;
   private activeBridgeSession: BridgeSession;
+  private activeCompletionMode: BridgeCompletionMode;
   private activeOnUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
   private client: AcpJsonRpcClient | null = null;
   private acpSessionId: string | null = null;
@@ -86,6 +89,7 @@ export class AgyAcpDriver {
   constructor(options: AgyAcpDriverOptions) {
     this.options = options;
     this.activeBridgeSession = options.bridgeSession;
+    this.activeCompletionMode = options.completionMode ?? "default";
     this.activeOnUsage = options.onUsage;
     const allowed = new Set(getAllowedAgyBridgeToolNames());
     allowed.add("read_file");
@@ -102,6 +106,10 @@ export class AgyAcpDriver {
 
   isAlive(): boolean {
     return Boolean(!this.stopped && !this.cleanedUp && this.acpSessionId && this.client && !this.client.isClosed());
+  }
+
+  setCompletionMode(mode: BridgeCompletionMode): void {
+    this.activeCompletionMode = mode;
   }
 
   setOnIdleExit(listener: (() => void) | null): void {
@@ -122,6 +130,7 @@ export class AgyAcpDriver {
     }
     this.onIdleExit = null;
     this.activeBridgeSession = input.bridgeSession;
+    this.activeCompletionMode = input.completionMode ?? "default";
     this.activeOnUsage = input.onUsage;
     this.turnCancelled = false;
     this.inFlightMcpCalls = 0;
@@ -434,8 +443,6 @@ export class AgyAcpDriver {
 
   private async drivePromptTurns(sessionId: string, initialPrompt: string): Promise<void> {
     const maxNudges = this.options.maxEndTurnNudges ?? MAX_END_TURN_NUDGES;
-    const isSwarmLane = this.options.isSwarmLane === true;
-    const promptOptions = { webSearch: this.options.webSearch === true, isSwarmLane };
     let promptText = initialPrompt;
 
     for (let turn = 0; turn <= maxNudges; turn += 1) {
@@ -461,12 +468,19 @@ export class AgyAcpDriver {
         this.activeBridgeSession.fail("Antigravity ACP turn was cancelled.");
         return;
       }
+      if (this.activeCompletionMode === "notes_only") {
+        this.activeBridgeSession.completeWithNoTools();
+        return;
+      }
       if (turn === maxNudges) {
-        const terminalTool = isSwarmLane ? "submit" : "meowbert_final_response";
+        const terminalTool = terminalToolLabelForMode(this.activeCompletionMode);
         this.activeBridgeSession.fail(`Antigravity ACP ended (${stopReason}) without calling ${terminalTool}.`);
         return;
       }
-      promptText = buildAgyContinuationNudgePrompt(promptOptions);
+      promptText = buildAgyContinuationNudgePrompt({
+        webSearch: this.options.webSearch === true,
+        completionMode: this.activeCompletionMode
+      });
     }
   }
 

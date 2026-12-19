@@ -8,8 +8,9 @@ const mocks = vi.hoisted(() => ({
   behaviors: [] as Array<(session: unknown) => void>,
   hydrateCalls: 0,
   hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
-  driverOptions: [] as Array<{ webSearch?: boolean; isSwarmLane?: boolean }>,
-  followUpCalls: [] as Array<{ previousInputLength: number }>,
+  driverOptions: [] as Array<{ webSearch?: boolean; completionMode?: string }>,
+  followUpCalls: [] as Array<{ previousInputLength: number; completionMode?: string }>,
+  parkDelayMs: 0,
   rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
   hydratedIds: [] as string[],
   heldLeases: [] as string[],
@@ -75,20 +76,24 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
 vi.mock("../agy-acp/agy-acp-driver.js", () => ({
   AgyAcpDriver: class {
     private alive = true;
-    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean; isSwarmLane?: boolean }) {
-      mocks.driverOptions.push({ webSearch: options.webSearch, isSwarmLane: options.isSwarmLane });
+    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean; completionMode?: string }) {
+      mocks.driverOptions.push({ webSearch: options.webSearch, completionMode: options.completionMode });
     }
     getLatestContextUsage() { return null; }
     isAlive() { return this.alive; }
+    setCompletionMode() { /* noop */ }
     setOnIdleExit() { /* noop */ }
-    waitForTurnIdle() { return Promise.resolve(this.alive); }
+    async waitForTurnIdle() {
+      if (mocks.parkDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, mocks.parkDelayMs));
+      return this.alive;
+    }
     start() {
       const behavior = mocks.behaviors.shift();
       setTimeout(() => behavior?.(this.options.bridgeSession), 0);
       return Promise.resolve();
     }
-    runFollowUpTurn(input: { bridgeSession: unknown; previousInputLength: number }) {
-      mocks.followUpCalls.push({ previousInputLength: input.previousInputLength });
+    runFollowUpTurn(input: { bridgeSession: unknown; previousInputLength: number; completionMode?: string }) {
+      mocks.followUpCalls.push({ previousInputLength: input.previousInputLength, completionMode: input.completionMode });
       const behavior = mocks.behaviors.shift();
       setTimeout(() => behavior?.(input.bridgeSession), 0);
       return Promise.resolve();
@@ -110,23 +115,38 @@ const callTool: DriverBehavior = (session) => {
 
 function createGateway(
   webSearch = false,
-  overrides?: { taskId?: string; task?: Record<string, unknown> }
+  overrides?: {
+    taskId?: string;
+    task?: Record<string, unknown>;
+    job?: Record<string, unknown>;
+    runtime?: Record<string, unknown>;
+    directModels?: { create: ReturnType<typeof vi.fn> };
+  }
 ) {
   const run = {
     job: {
       runId: "run-1",
       taskId: overrides?.taskId ?? "task-1",
-      toolOptionsOverride: { webSearch, enabledSkills: [], enabledSources: [] }
+      toolOptionsOverride: { webSearch, enabledSkills: [], enabledSources: [] },
+      ...(overrides?.job ?? {})
     },
-    bootstrap: { memoryEnabled: false, runtime: { modelType: "agy_acp", model: "gemini" } },
+    bootstrap: {
+      memoryEnabled: false,
+      runtime: { modelType: "agy_acp", model: "gemini", ...(overrides?.runtime ?? {}) }
+    },
     snapshot: { platform_model_metadata: {}, messages: [], task: overrides?.task ?? {}, interactive_canvas: null }
   };
-  return createAgyAwareModelGateway({
-    job: run.job as never,
-    requireRun: () => run as never,
-    directModels: { create: vi.fn() } as never,
-    reportTurnUsageError: vi.fn(async () => undefined)
-  });
+  const directModels = overrides?.directModels ?? { create: vi.fn() };
+  return {
+    run,
+    directModels,
+    ...createAgyAwareModelGateway({
+      job: run.job as never,
+      requireRun: () => run as never,
+      directModels: directModels as never,
+      reportTurnUsageError: vi.fn(async () => undefined)
+    })
+  };
 }
 
 function followUpRequest() {
@@ -151,6 +171,7 @@ describe("createAgyAwareModelGateway", () => {
     mocks.hydrateOptions.length = 0;
     mocks.driverOptions.length = 0;
     mocks.followUpCalls.length = 0;
+    mocks.parkDelayMs = 0;
     mocks.rotation = null;
     mocks.hydratedIds.length = 0;
     mocks.heldLeases.length = 0;
@@ -187,7 +208,7 @@ describe("createAgyAwareModelGateway", () => {
     await models.create(turnRequest());
 
     expect(mocks.hydrateOptions).toEqual([{ taskId: "task-1", webSearch: true }]);
-    expect(mocks.driverOptions).toEqual([{ webSearch: true, isSwarmLane: false }]);
+    expect(mocks.driverOptions).toEqual([{ webSearch: true, completionMode: "default" }]);
   });
 
   it("replays the turn on a fresh ACP session when the current one fails", async () => {
@@ -231,7 +252,7 @@ describe("createAgyAwareModelGateway", () => {
     } as never);
 
     expect(mocks.hydrateCalls).toBe(1);
-    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1 }]);
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1, completionMode: "default" }]);
   });
 
   it("parks a session without its account lease and takes a new lease for the follow-up", async () => {
@@ -245,7 +266,7 @@ describe("createAgyAwareModelGateway", () => {
 
     await createGateway().models.create(followUpRequest());
 
-    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1 }]);
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1, completionMode: "default" }]);
     expect(mocks.heldLeases).toEqual(["a"]);
   });
 
@@ -303,20 +324,125 @@ describe("createAgyAwareModelGateway", () => {
     expect(mocks.heldLeases).toEqual(["b"]);
   });
 
-  it("refuses forked sub-requests against an active ACP session and forwards isSwarmLane for lanes", async () => {
+  it("refuses forked sub-requests against an active ACP session and detects completion modes", async () => {
     mocks.behaviors.push(callTool);
     const { models } = createGateway(false, {
       taskId: "lane-1",
       task: { workflow_type: "agent_swarm", workflow_internal_role: "lane" }
     });
     await models.create(turnRequest());
-    expect(mocks.driverOptions).toEqual([{ webSearch: false, isSwarmLane: true }]);
+    expect(mocks.driverOptions).toEqual([{ webSearch: false, completionMode: "swarm_lane" }]);
 
     await expect(models.create({
       purpose: "turn",
       headers: { "x-meridian-fork-from": "parent-session-key" },
       body: { input: [{ role: "user", content: "hello" }, { role: "user", content: "handoff" }], tools: [] }
     } as never)).rejects.toThrow(/cannot reuse an active Antigravity ACP session/i);
+
+    mocks.driverOptions.length = 0;
+    mocks.behaviors.push(callTool, callTool, callTool);
+    await createGateway(false, { taskId: "lh-1" }).models.create({
+      purpose: "turn",
+      body: { input: [{ role: "user", content: "work" }], tools: [{ type: "function", name: "submit_response" }] }
+    } as never);
+    await createGateway(false, { taskId: "lh-2" }).models.create({
+      purpose: "turn",
+      body: { input: [{ role: "user", content: "review" }], tools: [{ type: "function", name: "submit_review" }] }
+    } as never);
+    await createGateway(false, { taskId: "idle-1", job: { mode: "compact_only", contextAction: "idle" } }).models.create(turnRequest());
+    expect(mocks.driverOptions.map((opt) => opt.completionMode)).toEqual(["workflow_response", "workflow_review", "notes_only"]);
+  });
+
+  it("releases account leases and retires active sessions on exhausted retries, model fallback, and signal aborts", async () => {
+    // Exhausted retries clean up active session and lease so a later retry starts fresh cleanly.
+    mocks.rotation = { accounts: ["a"], outOfQuota: new Set() };
+    const failTransient: DriverBehavior = (session) => session.fail("transient crash");
+    mocks.behaviors.push(failTransient, failTransient, failTransient, callTool);
+    const gw = createGateway();
+    await expect(gw.models.create(turnRequest())).rejects.toThrow(/transient crash/);
+    expect(mocks.heldLeases).toEqual([]);
+    await expect(gw.models.create(turnRequest())).resolves.toBeDefined();
+    expect(mocks.heldLeases).toEqual(["a"]);
+
+    // Fallback to another agy_acp model retires the old ACP session and starts a fresh one.
+    mocks.behaviors.push(callTool);
+    gw.run.bootstrap.runtime.model = "claude-acp";
+    await gw.models.create(followUpRequest());
+    expect(mocks.hydratedIds).toHaveLength(5);
+
+    // Fallback away from agy_acp retires the active ACP session and releases its lease before calling directModels.
+    gw.directModels.create.mockResolvedValueOnce({ response: { id: "direct", output: [] }, weightedTokens: 10 });
+    gw.run.bootstrap.runtime.modelType = "openai";
+    await gw.models.create(followUpRequest());
+    expect(mocks.heldLeases).toEqual([]);
+    expect(gw.directModels.create).toHaveBeenCalledOnce();
+
+    // Timed-run abort retires the active session so the finalization turn starts fresh.
+    mocks.behaviors.push(() => { /* stay pending until abort */ }, callTool);
+    const timedGw = createGateway(false, { taskId: "timed-1" });
+    const controller = new AbortController();
+    const pendingTurn = timedGw.models.create({
+      purpose: "turn",
+      signal: controller.signal,
+      body: { input: [{ role: "user", content: "work" }], tools: [] }
+    } as never);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller.abort(new Error("RUN_TIME_LIMIT_REACHED"));
+    await expect(pendingTurn).rejects.toThrow("RUN_TIME_LIMIT_REACHED");
+    await expect(timedGw.models.create(followUpRequest())).resolves.toBeDefined();
+  });
+
+  it("detects prefix divergence (branch edit / new_context) and waits for pending parks before resuming", async () => {
+    mocks.parkDelayMs = 30;
+    mocks.behaviors.push(callTool, callTool, callTool);
+
+    // Immediate follow-up waits for in-flight park and reuses the session instead of starting cold.
+    const first = createGateway(false, { taskId: "race-1" });
+    await first.models.create(turnRequest());
+    const parking = first.onRunFinished({ status: "completed" });
+    const second = createGateway(false, { taskId: "race-1" });
+    await second.models.create(followUpRequest());
+    await parking;
+    expect(mocks.hydrateCalls).toBe(1);
+    expect(mocks.followUpCalls).toHaveLength(1);
+
+    // Mid-run prefix change (e.g. new_context with same/larger item count) retires and starts fresh.
+    await second.models.create({
+      purpose: "turn",
+      body: {
+        input: [
+          { role: "developer", content: "new window" },
+          { role: "user", content: "follow up" }
+        ],
+        tools: []
+      }
+    } as never);
+    expect(mocks.hydrateCalls).toBe(2);
+
+    // Parked session with a divergent branch prefix (same length) is dropped instead of reused.
+    mocks.parkDelayMs = 0;
+    await second.onRunFinished({ status: "completed" });
+    mocks.behaviors.push(callTool);
+    const third = createGateway(false, { taskId: "race-1" });
+    await third.models.create({
+      purpose: "turn",
+      body: {
+        input: [
+          { role: "developer", content: "edited branch" },
+          { role: "user", content: "follow up" },
+          { role: "user", content: "next" }
+        ],
+        tools: []
+      }
+    } as never);
+    expect(mocks.hydrateCalls).toBe(3);
+    expect(mocks.followUpCalls).toHaveLength(1);
+
+    // Compact-only discard with no active runtime evicts the parked session for that taskId.
+    await third.onRunFinished({ status: "completed" });
+    expect(agySessionPool.size).toBe(1);
+    await createGateway(false, { taskId: "race-1" }).onRunFinished({ status: "completed", sessionRetention: "discard" });
+    expect(agySessionPool.size).toBe(0);
   });
 
   it("discards sessions with discard retention and protects priority parked sessions from eviction", async () => {

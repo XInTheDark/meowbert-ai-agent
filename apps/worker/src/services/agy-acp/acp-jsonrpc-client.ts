@@ -74,6 +74,10 @@ export class AcpJsonRpcClient {
 
     this.child.stdout.setEncoding("utf8");
     this.child.stderr.setEncoding("utf8");
+    this.child.stdin.on("error", (error) => {
+      if ((error as NodeJS.ErrnoException).code === "EPIPE" || this.closed || this.closingGracefully) return;
+      this.handleProcessTerminated(new Error(`Antigravity ACP stdin error: ${error.message}`));
+    });
     this.child.stdout.on("data", (chunk: string) => this.handleStdoutChunk(chunk));
     this.child.stderr.on("data", (chunk: string) => {
       this.stderrTail = (this.stderrTail + chunk).slice(-MAX_STDERR_CHARS);
@@ -170,8 +174,12 @@ export class AcpJsonRpcClient {
   }
 
   private writeMessage(payload: Record<string, unknown>): void {
-    if (this.closed || this.child.stdin.destroyed) return;
-    this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+    if (this.closed || this.child.stdin.destroyed || !this.child.stdin.writable) return;
+    try {
+      this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+    } catch {
+      // Broken pipe or closed stream is handled by the process close/error listeners.
+    }
   }
 
   private handleProcessTerminated(error: Error): void {

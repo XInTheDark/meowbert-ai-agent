@@ -21,5 +21,5 @@ export interface RunEnvironment {
   settings: ExecutorSettings;
   features: RunFeatures;
   connectSkill?: typeof startMcpServer;
-  onRunFinished?: (outcome: RunFinishedOutcome) => void;
+  onRunFinished?: (outcome: RunFinishedOutcome) => Promise<void> | void;
 }

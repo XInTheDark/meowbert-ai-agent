@@ -215,4 +215,46 @@ describe("BridgeSession and BridgeModelGateway", () => {
     session.cancel();
     await expect(turnPromise).rejects.toThrow("TASK_CANCELLED");
   });
+
+  it("preserves RUN_TIME_LIMIT_REACHED on abort and supports completeWithNoTools for notes-only turns", async () => {
+    const session = new BridgeSession({ coalesceWindowMs: 0 });
+    const controller = new AbortController();
+    const abortedTurn = session.handleModelTurn({ input: [], tools: [] }, controller.signal);
+    controller.abort(new Error("RUN_TIME_LIMIT_REACHED"));
+    await expect(abortedTurn).rejects.toThrow("RUN_TIME_LIMIT_REACHED");
+
+    const notesSession = new BridgeSession({ coalesceWindowMs: 0, promptOptions: { completionMode: "notes_only" } });
+    const notesTurn = notesSession.handleModelTurn({ input: [{ role: "user", content: "Save notes" }], tools: [] });
+    const started = await notesSession.claimStart();
+    expect((started.content[0] as { type: "text"; text: string }).text).toContain("notes-only");
+    notesSession.completeWithNoTools();
+    const res = await notesTurn;
+    expect(res.output).toEqual([]);
+  });
+
+  it("preserves custom_tool_call and apply_patch_call items and outputs in initial prompts", async () => {
+    const session = new BridgeSession({
+      coalesceWindowMs: 0,
+      promptOptions: { allowStagedMediaRead: true, allowNativeFileViewing: false, completionMode: "workflow_review" }
+    });
+    const turn = session.handleModelTurn({
+      input: [
+        { type: "custom_tool_call", call_id: "c1", name: "apply_patch", input: "*** Begin Patch" },
+        { type: "custom_tool_call_output", call_id: "c1", output: "Patched ok" },
+        { type: "apply_patch_call", call_id: "c2", operation: { type: "update_file", path: "a.ts" } },
+        { type: "apply_patch_call_output", call_id: "c2", output: "Updated a.ts" }
+      ],
+      tools: []
+    });
+    const started = await session.claimStart();
+    const text = (started.content[0] as { type: "text"; text: string }).text;
+    expect(text).toContain("[Prior tool call: apply_patch] *** Begin Patch");
+    expect(text).toContain("[Prior tool output (c1)]\nPatched ok");
+    expect(text).toContain("[Prior tool call: apply_patch]");
+    expect(text).toContain("[Prior tool output (c2)]\nUpdated a.ts");
+    expect(text).toContain("`submit_review`");
+    expect(text).not.toContain("`view_file_native`");
+    session.cancel();
+    await expect(turn).rejects.toThrow("TASK_CANCELLED");
+  });
 });

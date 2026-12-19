@@ -126,3 +126,25 @@ it("accepts the installed host-browser catalog only with consent and rejects for
     expect(open).not.toHaveBeenCalled();
   } finally { await client.close(); await server.close(); }
 });
+
+it("accepts fresh-only swarm split and view_image (not view_file_native) on local agy_acp runs", async () => {
+  const run = state();
+  run.bootstrap.runtime.modelType = "agy_acp";
+  const validate = createModelToolPolicy(run, control, {}, { set: "all", router: null });
+  const tools = buildResponseTools(options, [], {
+    runShellMaxTimeoutSeconds: 180,
+    nativeExternalWebSearch: true,
+    nativeFileViewing: false,
+    swarmTools: "all",
+    swarmFreshOnly: true
+  });
+  const split = tools.find((tool) => tool.type === "function" && tool.name === "split");
+  const viewImage = tools.find((tool) => tool.type === "function" && tool.name === "view_image");
+  expect(split).toBeDefined();
+  expect(viewImage).toBeDefined();
+  await expect(validate([split!, viewImage!], "turn")).resolves.toBeUndefined();
+
+  const nativeView = buildResponseTools(options, [], { nativeFileViewing: true })
+    .find((tool) => tool.type === "function" && tool.name === "view_file_native")!;
+  await expect(validate([nativeView], "turn")).rejects.toMatchObject({ code: "invalid_request" });
+});

@@ -17,7 +17,7 @@ import { cloudRunFeatures } from "./cloud-run-features.js";
 export function createDirectRunServices(job: TaskExecutionJob): {
   control: DbRunControl;
   models: ModelGateway;
-  onRunFinished: (outcome: RunFinishedOutcome) => void;
+  onRunFinished: (outcome: RunFinishedOutcome) => Promise<void> | void;
 } {
   const control = createDbRunControl(job, createTaskDebugLogger(job.taskId));
   const reportTurnUsageError = (message: string) => emitTaskEvent(job.taskId, "error", { message });

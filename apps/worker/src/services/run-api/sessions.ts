@@ -39,7 +39,7 @@ export interface RunApiSession {
   storageWait?: boolean;
   // The Agent Swarm this run belongs to, as the control plane admitted it; swarm calls act for it.
   swarm?: RunApiSwarm | null;
-  onRunFinished?: (outcome: RunFinishedOutcome) => void;
+  onRunFinished?: (outcome: RunFinishedOutcome) => Promise<void> | void;
 }
 
 export interface RunApiSwarm {

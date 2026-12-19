@@ -12,9 +12,15 @@ import { query } from "../../lib/db.js";
 import { chargeSwarmStep } from "../agent-swarm/budget.js";
 import { loadSwarmRunContext } from "../agent-swarm/config.js";
 import { recordRotationFailure } from "../agy-acp/agy-rotation.js";
-import { agySessionPool } from "../agy-acp/agy-session-pool.js";
+import { agySessionPool, computeAgyPrefixFingerprint } from "../agy-acp/agy-session-pool.js";
 import { platformUsageRecorder } from "../tasks/platform-usage.js";
-import { parkAgyRuntime, startAgyRuntime, stopAgyRuntime, type ActiveAgyRuntime } from "./agy-acp-runtime.js";
+import {
+  parkAgyRuntime,
+  resolveAgyCompletionMode,
+  startAgyRuntime,
+  stopAgyRuntime,
+  type ActiveAgyRuntime
+} from "./agy-acp-runtime.js";
 import type { ServerRunState } from "./bootstrap.js";
 
 const GRACEFUL_USAGE_WAIT_MS = 5_000;
@@ -74,7 +80,7 @@ function attachLiveContextUsage(
 
 export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions): {
   models: ModelGateway;
-  onRunFinished: (outcome: RunFinishedOutcome) => void;
+  onRunFinished: (outcome: RunFinishedOutcome) => Promise<void>;
 } {
   let active: ActiveAgyRuntime | null = null;
   let starting: Promise<ActiveAgyRuntime> | null = null;
@@ -114,25 +120,50 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     return stopAgyRuntime(current, options.job.runId, gracefulPromptWaitMs);
   }
 
+  function isSessionUsable(runtime: ActiveAgyRuntime): boolean {
+    const status = runtime.session.getStatus();
+    return runtime.driver.isAlive() && (status === "connected" || status === "waiting_for_start");
+  }
+
   async function ensureActive(
     run: ServerRunState,
+    requestBody: Record<string, unknown>,
     currentInputLength: number,
     avoidCredentialIds: ReadonlySet<string>,
     signal: AbortSignal | undefined
   ): Promise<ActiveAgyRuntime> {
     const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
-    if (active && currentInputLength < active.lastInputLength) {
-      await retireActive({
-        status: "completed",
-        message: "Context window rolled over after prompt cache expiry; continuing in a fresh ACP session."
-      });
-    } else if (active && active.webSearch !== webSearch) {
-      await retireActive({
-        status: "completed",
-        message: "Web search setting changed; continuing in a fresh ACP session."
-      });
+    const agyConfig = resolveAgyAcpConfigForModel(run.bootstrap.runtime.model, run.snapshot.platform_model_metadata);
+    const completionMode = resolveAgyCompletionMode(run, requestBody);
+    if (active) {
+      const prefixChanged = currentInputLength < active.lastInputLength
+        || computeAgyPrefixFingerprint(requestBody, active.lastInputLength) !== active.prefixFingerprint;
+      if (!isSessionUsable(active)) {
+        await retireActive({
+          status: "failed",
+          message: "Antigravity ACP session ended; continuing in a fresh ACP session."
+        });
+      } else if (active.agyModel !== agyConfig.agyModel || active.agyThinkingLevel !== agyConfig.agyThinkingLevel) {
+        await retireActive({
+          status: "completed",
+          message: "Model changed; continuing in a fresh ACP session."
+        });
+      } else if (active.webSearch !== webSearch) {
+        await retireActive({
+          status: "completed",
+          message: "Web search setting changed; continuing in a fresh ACP session."
+        });
+      } else if (prefixChanged) {
+        await retireActive({
+          status: "completed",
+          message: "Context window changed; continuing in a fresh ACP session."
+        });
+      }
     }
-    if (active) return active;
+    if (active) {
+      active.driver.setCompletionMode?.(completionMode);
+      return active;
+    }
     if (starting) return starting;
 
     const registrationId = sessionEpoch === 0 ? options.job.runId : `${options.job.runId}:e${sessionEpoch}`;
@@ -141,7 +172,9 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       run,
       taskId: options.job.taskId,
       registrationId,
+      requestBody,
       currentInputLength,
+      completionMode,
       avoidCredentialIds,
       webSearch,
       signal,
@@ -175,12 +208,20 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     let restarts = 0;
     let quotaSwitches = 0;
     for (;;) {
-      const runtime = await ensureActive(run, currentInputLength, avoidCredentialIds, request.signal);
+      const runtime = await ensureActive(run, request.body, currentInputLength, avoidCredentialIds, request.signal);
       runtime.lastInputLength = currentInputLength;
+      runtime.prefixFingerprint = computeAgyPrefixFingerprint(request.body, currentInputLength);
       try {
         const response = await runtime.session.handleModelTurn(request.body, request.signal);
         return { runtime, response };
       } catch (error) {
+        if (request.signal?.aborted) {
+          if (active === runtime) {
+            const reason = error instanceof Error ? error.message : String(error);
+            await retireActive({ status: "cancelled", message: reason });
+          }
+          throw error;
+        }
         const failure = failedAcpSessionMessage(runtime, error, request.signal);
         if (failure === null) throw error;
         avoidCredentialIds.add(runtime.credentialId);
@@ -189,8 +230,12 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
           model: resolveAgyAcpConfigForModel(run.bootstrap.runtime.model, run.snapshot.platform_model_metadata).agyModel,
           message: failure
         });
-        // The run may have ended while the failure was recorded; a new session would outlive it.
-        if (request.signal?.aborted || active !== runtime) throw error;
+        // Wait for the old process to stop and release its lease before retrying, falling back, or throwing.
+        const stillCurrent = active === runtime;
+        if (stillCurrent) {
+          await retireActive({ status: "failed", message: failure });
+        }
+        if (request.signal?.aborted || !stillCurrent) throw error;
         if (switchedForQuota && quotaSwitches < MAX_QUOTA_SWITCHES_PER_TURN) quotaSwitches += 1;
         else if (restarts < MAX_ACP_SESSION_RESTARTS_PER_TURN) restarts += 1;
         else throw error;
@@ -199,8 +244,6 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
           attempt: restarts + quotaSwitches,
           error: failure
         });
-        // Wait for the old process to stop and give up its account, so rotation can switch at once.
-        await retireActive({ status: "failed", message: failure });
         if (request.rolloverOnSessionLoss) {
           throw new StatefulSessionLostError(failure);
         }
@@ -212,6 +255,12 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     async create(request) {
       const run = options.requireRun();
       if (run.bootstrap.runtime.modelType !== "agy_acp") {
+        if (active) {
+          await retireActive({
+            status: "completed",
+            message: "Model switched away from Antigravity ACP; closing ACP session."
+          });
+        }
         return options.directModels.create(request);
       }
       if (request.purpose === "compaction") {
@@ -255,8 +304,11 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     }
   };
 
-  function onRunFinished(outcome: RunFinishedOutcome): void {
-    void retireActive(outcome, true);
+  function onRunFinished(outcome: RunFinishedOutcome): Promise<void> {
+    if (!active && outcome.sessionRetention === "discard") {
+      agySessionPool.evict(options.job.taskId);
+    }
+    return retireActive(outcome, true);
   }
 
   return { models, onRunFinished };

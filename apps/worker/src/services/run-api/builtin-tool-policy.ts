@@ -61,8 +61,8 @@ export function builtinRunTools(state: ServerRunState, consent: DeviceToolConsen
       allowPersistentShellSessions: getPersistentRuntimeEnabled(bootstrap.runtime.environmentPayload),
       useClaudeWebSearch: bootstrap.runtime.modelType === "claude" || isBridgeTaskExecutionTarget(job.executionTarget),
       nativeExternalWebSearch: bootstrap.runtime.modelType === "agy_acp",
-      nativeFileViewing: bootstrap.runtime.modelType === "agy_acp",
-      ...(swarm ? { swarmTools: swarm.set, swarmRouter: swarm.router } : {})
+      nativeFileViewing: !local && bootstrap.runtime.modelType === "agy_acp",
+      ...(swarm ? { swarmTools: swarm.set, swarmRouter: swarm.router, swarmFreshOnly: bootstrap.runtime.modelType === "agy_acp" } : {})
     });
     tools.push(...ordinary, ...buildResponseTools(options, [], { quickModeActive: true, newMessageOrganizationEnabled: organization }),
       ...buildCodeModeToolSet(ordinary, maximum).responseTools);

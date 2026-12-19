@@ -17,10 +17,33 @@ export interface BridgeMcpToolDefinition {
   inputSchema: Record<string, unknown>;
 }
 
+export type BridgeCompletionMode =
+  | "default"
+  | "swarm_lane"
+  | "workflow_response"
+  | "workflow_review"
+  | "notes_only";
+
 export interface BridgePromptOptions {
   allowStagedMediaRead?: boolean;
+  allowNativeFileViewing?: boolean;
   allowNativeWebTools?: boolean;
-  isSwarmLane?: boolean;
+  completionMode?: BridgeCompletionMode;
+}
+
+function buildCompletionInstruction(mode: BridgeCompletionMode): string {
+  switch (mode) {
+    case "swarm_lane":
+      return "Text written only in your chat window is invisible to your parent. Finish by calling `submit` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
+    case "workflow_response":
+      return "Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish this workflow step by calling `submit_response` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
+    case "workflow_review":
+      return "Text written only in your chat window is invisible to the author and user. Finish your review by calling `submit_review` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
+    case "notes_only":
+      return "This is an internal notes-only compaction turn; nothing you write reaches the user. Use only the notes tools via `meowbert_call_tool`, then stop without calling any completion tool.";
+    default:
+      return "Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).";
+  }
 }
 
 function buildStrictProxyHeader(options?: BridgePromptOptions): string {
@@ -41,16 +64,14 @@ function buildStrictProxyHeader(options?: BridgePromptOptions): string {
       "Do not use your own built-in shell or web tools."
     );
   }
-  if (allowStagedMediaRead) {
+  if (allowStagedMediaRead && options?.allowNativeFileViewing !== false) {
     lines.push("To inspect any workspace file (image, PDF, audio, video, or document) natively, stage it via `view_file_native` inside `meowbert_exec`, then call `read_file` on the returned `staged_path` (or any staged attachment path returned by Meowbert). Never read unrelated local files.");
+  } else if (allowStagedMediaRead) {
+    lines.push("Call `read_file` on any staged attachment or media path returned by Meowbert to inspect it. Never read unrelated local files.");
   } else {
     lines.push("Do not use your own built-in file tools.");
   }
-  if (options?.isSwarmLane === true) {
-    lines.push("Text written only in your chat window is invisible to your parent. Finish by calling `submit` via `meowbert_call_tool` (do not call `meowbert_final_response`).");
-  } else {
-    lines.push("Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).");
-  }
+  lines.push(buildCompletionInstruction(options?.completionMode ?? "default"));
   return lines.join("\n");
 }
 
@@ -141,7 +162,18 @@ function formatInputItemForPrompt(item: unknown): { text: string | null; images:
     const args = typeof item.arguments === "string" ? item.arguments : "{}";
     return { text: `[Prior tool call: ${item.name}] ${args}`, images: [] };
   }
-  if (item.type === "function_call_output" && typeof item.call_id === "string") {
+  if (item.type === "custom_tool_call" && typeof item.name === "string") {
+    const input = typeof item.input === "string" ? item.input : JSON.stringify(item.input ?? "");
+    return { text: `[Prior tool call: ${item.name}] ${input}`, images: [] };
+  }
+  if (item.type === "apply_patch_call") {
+    const operation = typeof item.operation === "string" ? item.operation : JSON.stringify(item.operation ?? {});
+    return { text: `[Prior tool call: apply_patch] ${operation}`, images: [] };
+  }
+  if (
+    (item.type === "function_call_output" || item.type === "custom_tool_call_output" || item.type === "apply_patch_call_output")
+    && typeof item.call_id === "string"
+  ) {
     const output = typeof item.output === "string" ? item.output : JSON.stringify(item.output ?? "");
     return { text: `[Prior tool output (${item.call_id})]\n${output}`, images: [] };
   }

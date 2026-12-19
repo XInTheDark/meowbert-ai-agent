@@ -461,7 +461,7 @@ async function requestModelTurn(input: {
       useClaudeWebSearch: execution.prepared.runtimeModelType === "claude"
         || (isBridgeMode(execution) && execution.prepared.runtimeModelType !== "agy_acp"),
       nativeExternalWebSearch: execution.prepared.runtimeModelType === "agy_acp",
-      nativeFileViewing: execution.prepared.runtimeModelType === "agy_acp",
+      nativeFileViewing: execution.prepared.runtimeModelType === "agy_acp" && Boolean(execution.prepared.models.stageNativeFile),
       swarmTools: execution.swarm ? (execution.swarm.lane?.kind === "check" ? "check" : "all") : undefined,
       swarmRouter: execution.swarm?.router ?? null,
       swarmFreshOnly: execution.prepared.runtimeModelType === "agy_acp"

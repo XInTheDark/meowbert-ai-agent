@@ -1,6 +1,17 @@
+import { createHash } from "node:crypto";
 import type { AgyAcpDriver } from "./agy-acp-driver.js";
 
 const MAX_IDLE_SESSIONS = 32;
+
+export function computeAgyPrefixFingerprint(body: Record<string, unknown>, itemCount: number): string {
+  const inputItems = Array.isArray(body.input) ? body.input : [];
+  const prefix = inputItems.slice(0, Math.max(0, itemCount));
+  const hash = createHash("sha256");
+  hash.update(typeof body.instructions === "string" ? body.instructions : "");
+  hash.update("\0");
+  hash.update(JSON.stringify(prefix));
+  return hash.digest("hex");
+}
 
 export interface PooledAgySession {
   taskId: string;
@@ -11,6 +22,7 @@ export interface PooledAgySession {
   agyThinkingLevel: string | null;
   webSearch: boolean;
   lastInputLength: number;
+  prefixFingerprint: string;
   priority?: boolean;
 }
 
@@ -19,6 +31,7 @@ export interface PooledAgyMatchCriteria {
   agyThinkingLevel: string | null;
   webSearch: boolean;
   currentInputLength?: number;
+  requestBody?: Record<string, unknown>;
   /** The account rotation leased for the next session; a session parked on another account is dropped. */
   credentialId?: string;
 }
@@ -36,6 +49,12 @@ function matchesCriteria(entry: StoredIdleSession, criteria: PooledAgyMatchCrite
   if (typeof criteria.currentInputLength === "number" && criteria.currentInputLength < entry.lastInputLength) {
     return false;
   }
+  if (
+    criteria.requestBody
+    && computeAgyPrefixFingerprint(criteria.requestBody, entry.lastInputLength) !== entry.prefixFingerprint
+  ) {
+    return false;
+  }
   if (criteria.credentialId !== undefined && entry.credentialId !== criteria.credentialId) return false;
   return true;
 }
@@ -46,9 +65,38 @@ function matchesCriteria(entry: StoredIdleSession, criteria: PooledAgyMatchCrite
  */
 export class AgySessionPool {
   private readonly entries = new Map<string, StoredIdleSession>();
+  private readonly pendingParks = new Map<string, Promise<void>>();
 
   get size(): number {
     return this.entries.size;
+  }
+
+  /** Tracks an in-flight park operation so an immediate follow-up waits for the session to land. */
+  trackPendingPark(taskId: string, promise: Promise<void>): void {
+    const tracked = promise.catch(() => undefined).finally(() => {
+      if (this.pendingParks.get(taskId) === tracked) {
+        this.pendingParks.delete(taskId);
+      }
+    });
+    this.pendingParks.set(taskId, tracked);
+  }
+
+  async waitForPendingPark(taskId: string, signal?: AbortSignal): Promise<void> {
+    const pending = this.pendingParks.get(taskId);
+    if (!pending) return;
+    if (!signal) {
+      await pending;
+      return;
+    }
+    if (signal.aborted) return;
+    await new Promise<void>((resolve) => {
+      const onAbort = () => resolve();
+      signal.addEventListener("abort", onAbort, { once: true });
+      void pending.finally(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      });
+    });
   }
 
   has(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): boolean {
@@ -84,7 +132,8 @@ export class AgySessionPool {
       agyModel: entry.agyModel,
       agyThinkingLevel: entry.agyThinkingLevel,
       webSearch: entry.webSearch,
-      lastInputLength: entry.lastInputLength
+      lastInputLength: entry.lastInputLength,
+      prefixFingerprint: entry.prefixFingerprint
     };
   }
 
@@ -146,6 +195,7 @@ export class AgySessionPool {
       pending.push(entry.driver.stop().catch(() => undefined));
     }
     this.entries.clear();
+    this.pendingParks.clear();
     await Promise.all(pending);
   }
 }

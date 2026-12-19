@@ -5,6 +5,7 @@ import {
   BRIDGE_IDLE_TIMEOUT_MS,
   type BridgeSessionStatus
 } from "@meowbert/shared";
+import { getAbortError } from "../lib/abort-signal.js";
 import {
   buildSyntheticBridgeResponse,
   extractFollowUpPromptBundle,
@@ -48,7 +49,7 @@ export interface BridgeSessionOptions {
 
 const DEFAULT_COALESCE_WINDOW_MS = 15;
 const START_BOOTSTRAP_WAIT_MS = 30_000;
-const IMMEDIATE_FLUSH_TOOLS = new Set(["final_response", "submit", "wait", "stop_task", "send_message"]);
+const IMMEDIATE_FLUSH_TOOLS = new Set(["final_response", "submit", "submit_response", "submit_review", "wait", "stop_task", "send_message"]);
 
 function errorToolResult(text: string): BridgeMcpToolResult {
   return { isError: true, content: [{ type: "text", text }] };
@@ -162,7 +163,7 @@ export class BridgeSession {
       const onAbort = () => {
         if (this.turnWaiter) this.turnWaiter = null;
         cleanup();
-        reject(new Error("TASK_CANCELLED"));
+        reject(getAbortError(signal) ?? new Error("TASK_CANCELLED"));
       };
       if (signal?.aborted) {
         onAbort();
@@ -279,6 +280,16 @@ export class BridgeSession {
       this.queuedIncomingCalls.push({ callId, name, argumentsJson, resolve });
       this.scheduleTurnFlush(IMMEDIATE_FLUSH_TOOLS.has(name));
     });
+  }
+
+  /** Resolves the waiting model turn with no tool calls (used when a notes-only turn ends cleanly). */
+  completeWithNoTools(): void {
+    if (this.isClosed()) return;
+    if (this.turnWaiter) {
+      const waiter = this.turnWaiter;
+      this.turnWaiter = null;
+      waiter.resolve([]);
+    }
   }
 
   private resolveAllPendingCalls(result: BridgeMcpToolResult): void {
