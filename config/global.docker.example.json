@@ -129,8 +129,5 @@
     "office": {
       "enabled": true
     }
-  },
-  "memory": {
-    "indexCacheRoot": "/tmp/meowbert-memory-index-cache"
   }
 }

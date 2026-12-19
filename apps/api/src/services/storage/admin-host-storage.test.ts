@@ -8,6 +8,7 @@ vi.mock("@meowbert/shared", () => ({
   TASK_EVENT_RETENTION_LIMIT: 20,
   TASK_EVENT_RETENTION_SAFETY_INTERVAL_MS: 86400000,
   pruneTaskEvents: vi.fn(),
+  taskHistorySegmentCutoffIso: vi.fn(() => "2026-01-01T00:00:00.000Z"),
   taskHistorySegmentEligibilitySql: vi.fn(() => "FALSE")
 }));
 

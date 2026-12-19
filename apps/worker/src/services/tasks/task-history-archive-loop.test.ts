@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@meowbert/shared", () => ({
   getTaskHistoryArchiveHealth: vi.fn(),
-  TASK_HISTORY_SEGMENT_CANDIDATE_SQL: "segment candidates"
+  TASK_HISTORY_SEGMENT_CANDIDATE_SQL: "segment candidates",
+  taskHistorySegmentCutoffIso: vi.fn(() => "segment-cutoff")
 }));
 
 vi.mock("../../lib/config.js", () => ({
@@ -140,7 +141,8 @@ describe("runTaskHistoryArchivePass", () => {
     } as never));
     vi.mocked(archiveTaskHistorySegments).mockResolvedValueOnce({ status: "archived" });
     expect(await runTaskHistoryArchivePass()).toBe(1);
-    expect(archiveTaskHistorySegments).toHaveBeenCalledWith("active-task", expect.any(String));
+    expect(mockedQuery).toHaveBeenCalledWith("segment candidates", ["segment-cutoff"]);
+    expect(archiveTaskHistorySegments).toHaveBeenCalledWith("active-task", "segment-cutoff");
     expect(archiveTaskHistory).not.toHaveBeenCalled();
     expect(convertTaskHistoryArchive).not.toHaveBeenCalled();
   });

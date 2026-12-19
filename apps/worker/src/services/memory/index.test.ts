@@ -45,10 +45,14 @@ function embedText(text: string): number[] {
   ];
 }
 
+// Lets a test hold every embeddings request open, the way a slow provider does.
+const embeddingGate = vi.hoisted(() => ({ wait: Promise.resolve() }));
+
 vi.mock("@meowbert/run-executor/agent/openai-client", () => ({
   getOpenAiClient: (provider: { baseUrl: string }) => ({
     embeddings: {
       create: async ({ input }: { input: string | string[] }) => {
+        await embeddingGate.wait;
         const items = Array.isArray(input) ? input : [input];
         return {
           data: items.map((text, index) => ({
@@ -170,6 +174,37 @@ describe("workspace memory indexing", () => {
       expect(mainFile.content).toContain("# PROJECT MEMORY");
       expect(mainFile.content).toContain("Research");
     } finally {
+      fs.rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("answers a search with the indexing status while a slow first index is still being built", async () => {
+    const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "meowbert-memory-slow-index-"));
+    const memoryDir = path.join(workspaceRoot, ".memory");
+    fs.mkdirSync(memoryDir, { recursive: true });
+    fs.writeFileSync(path.join(memoryDir, "preferences.md"), "Use pnpm for package management.");
+    let releaseEmbeddings = (): void => undefined;
+    embeddingGate.wait = new Promise<void>((resolve) => {
+      releaseEmbeddings = resolve;
+    });
+
+    try {
+      const during = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5, syncWaitMs: 50 });
+      expect(during.sync_status.state).toBe("indexing");
+      expect(during.items).toEqual([]);
+
+      // A second search shares the running build instead of waiting behind it.
+      const again = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5, syncWaitMs: 50 });
+      expect(again.sync_status.state).toBe("indexing");
+
+      releaseEmbeddings();
+      const after = await searchMemoryIndex({ workspaceRoot, query: "pnpm", limit: 5 });
+      expect(after.sync_status.state).toBe("ready");
+      expect(after.items[0]?.text).toContain("pnpm");
+    } finally {
+      releaseEmbeddings();
+      embeddingGate.wait = Promise.resolve();
+      await stopWorkspaceMemoryWatchers();
       fs.rmSync(workspaceRoot, { recursive: true, force: true });
     }
   });

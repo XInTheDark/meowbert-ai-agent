@@ -1,7 +1,15 @@
 import type { TaskHistoryArchiveQueryable } from "./task-history-archive.js";
 import type { ArchivePayload, TaskArchiveSection } from "./task-history-archive-sections.js";
 
-export function taskHistorySegmentEligibilitySql(cutoff: "$1" | "$2"): string {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Segments cool in whole-day steps. With a cutoff exact to the millisecond, the messages of a long
+// task cross it a few at a time, and each archive pass writes another small chunk file for them.
+export function taskHistorySegmentCutoffIso(warmRetentionDays: number, nowMs: number): string {
+  return new Date(Math.floor((nowMs - warmRetentionDays * DAY_MS) / DAY_MS) * DAY_MS).toISOString();
+}
+
+export function taskHistorySegmentEligibilitySql(cutoff: "$1" | "$2" | "$3"): string {
   return `(
    EXISTS (SELECT 1 FROM task_context_windows w
      WHERE w.task_id = t.id AND w.closed_at < ${cutoff}::timestamptz AND (

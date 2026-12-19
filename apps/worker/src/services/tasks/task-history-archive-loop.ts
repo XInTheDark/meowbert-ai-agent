@@ -1,4 +1,4 @@
-import { getTaskHistoryArchiveHealth, TASK_HISTORY_SEGMENT_CANDIDATE_SQL } from "@meowbert/shared";
+import { getTaskHistoryArchiveHealth, TASK_HISTORY_SEGMENT_CANDIDATE_SQL, taskHistorySegmentCutoffIso } from "@meowbert/shared";
 import { config } from "../../lib/config.js";
 import { query, withConnection, withTransaction } from "../../lib/db.js";
 import { archiveTaskHistory, archiveTaskHistorySegments, convertTaskHistoryArchive, resetStaleTaskHistoryArchiving } from "./task-history.js";
@@ -96,12 +96,14 @@ async function runLockedTaskHistoryArchivePass(
     console.warn(`[task-history] Reset ${resetCount} stale archiving task(s)`);
   }
 
-  const cutoffIso = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const nowMs = Date.now();
+  const cutoffIso = new Date(nowMs - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const segmentCutoffIso = taskHistorySegmentCutoffIso(retentionDays, nowMs);
   let candidateTaskId = await claimNextArchiveCandidate(cutoffIso);
   let mode: "task" | "segments" | "conversion" = "task";
   if (!candidateTaskId) {
     mode = "segments";
-    candidateTaskId = (await query<ArchiveCandidateRow>(TASK_HISTORY_SEGMENT_CANDIDATE_SQL, [cutoffIso])).rows[0]?.id ?? null;
+    candidateTaskId = (await query<ArchiveCandidateRow>(TASK_HISTORY_SEGMENT_CANDIDATE_SQL, [segmentCutoffIso])).rows[0]?.id ?? null;
   }
   if (!candidateTaskId) {
     mode = "conversion";
@@ -124,7 +126,7 @@ async function runLockedTaskHistoryArchivePass(
 
   try {
     const result = mode === "task" ? await archiveTaskHistory(candidateTaskId)
-      : mode === "segments" ? await archiveTaskHistorySegments(candidateTaskId, cutoffIso)
+      : mode === "segments" ? await archiveTaskHistorySegments(candidateTaskId, segmentCutoffIso)
       : await convertTaskHistoryArchive(candidateTaskId);
     await completeArchiveRun(activityRunId, result);
     if (result.status === "archived") {

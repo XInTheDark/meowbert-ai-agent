@@ -10,7 +10,7 @@ import {
   type MemorySearchScope
 } from "./shared.js";
 import { assertVectorDimensionsMatch, openMemoryConnection, openMemoryTable, readMemorySyncStatus } from "./storage.js";
-import { ensureWorkspaceMemoryWatcher, syncWorkspaceMemoryNow } from "./watcher.js";
+import { ensureWorkspaceMemoryWatcher, syncWorkspaceMemoryWithin } from "./watcher.js";
 
 function escapeSqlString(value: string): string {
   return value.replace(/'/g, "''");
@@ -113,6 +113,8 @@ export async function searchMemoryIndex(input: {
   limit: number;
   scope?: MemorySearchScope | null;
   paths?: string[] | null;
+  // How long to wait for an index that has to be built first. Defaults to MEMORY_SYNC_WAIT_MS.
+  syncWaitMs?: number;
 }): Promise<MemorySearchResult> {
   ensureWorkspaceMemoryWatcher(input.workspaceRoot);
 
@@ -120,7 +122,9 @@ export async function searchMemoryIndex(input: {
   const embeddingConfig = await resolveMemoryEmbeddingConfig();
   let manifest = await readMemoryManifest(paths);
   if (manifest?.embedding_config_hash !== embeddingConfig.configHash) {
-    await syncWorkspaceMemoryNow(input.workspaceRoot);
+    // The index is missing or was built with other embedding settings. Building it re-embeds all of
+    // Memory, so a search waits only briefly and otherwise answers with the sync status and no items.
+    await syncWorkspaceMemoryWithin(input.workspaceRoot, input.syncWaitMs);
     manifest = await readMemoryManifest(paths);
   }
   const syncStatus = await readMemorySyncStatus(input.workspaceRoot);

@@ -16,7 +16,9 @@ import {
   normalizeTaskHistoryArchiveConfig
 } from "./task-history-archive.js";
 
-const DEFAULT_MEMORY_INDEX_CACHE_ROOT = "/tmp/meowbert-memory-index-cache";
+// The Memory index is rebuilt by re-embedding every Memory file, so it lives beside the task root on
+// the runtime volume, where it outlives a container. A path under /tmp would be lost on each deploy.
+const DEFAULT_MEMORY_INDEX_CACHE_DIR_NAME = "memory-index-cache";
 const DEFAULT_TASK_SCRATCH_DIR_NAME = "task-scratch";
 const taskScratchConfigSchema = z.object({
   root: z.string().min(1).optional(),
@@ -242,7 +244,9 @@ function normalizeRuntimePaths(parsed: ParsedAppConfig, baseDir: string): AppCon
     openai: parsed.openai,
     memory: {
       ...parsed.memory,
-      indexCacheRoot: resolvePathFromRoot(baseDir, parsed.memory?.indexCacheRoot ?? DEFAULT_MEMORY_INDEX_CACHE_ROOT)
+      indexCacheRoot: parsed.memory?.indexCacheRoot
+        ? resolvePathFromRoot(baseDir, parsed.memory.indexCacheRoot)
+        : path.resolve(tasksRoot, "..", DEFAULT_MEMORY_INDEX_CACHE_DIR_NAME)
     },
     runtime,
     ...(parsed.skills ? {

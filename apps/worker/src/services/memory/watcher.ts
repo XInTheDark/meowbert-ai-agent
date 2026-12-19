@@ -39,6 +39,7 @@ interface WorkspaceMemoryWatcherEntry {
   watcher: FSWatcher | null;
   initPromise: Promise<void> | null;
   syncPromise: Promise<void>;
+  boundedSync: Promise<void> | null;
   debounceTimer: NodeJS.Timeout | null;
   lastOptimizeAtMs: number;
   stopped: boolean;
@@ -332,6 +333,7 @@ function createWatcherEntry(resolvedWorkspaceRoot: string): WorkspaceMemoryWatch
     watcher: null,
     initPromise: null,
     syncPromise: Promise.resolve(),
+    boundedSync: null,
     debounceTimer: null,
     lastOptimizeAtMs: 0,
     stopped: false
@@ -370,6 +372,39 @@ export async function syncWorkspaceMemoryNow(workspaceRoot: string): Promise<voi
   const entry = getOrCreateWatcherEntry(workspaceRoot);
   await initializeWatcherEntry(entry);
   await queueWorkspaceSync(entry);
+}
+
+// Longest a caller that needs an answer now waits for a sync. A small Memory syncs well inside it.
+// A first index or a re-embed of a large Memory can take many minutes, and keeps running in the
+// background after the wait ends.
+export const MEMORY_SYNC_WAIT_MS = 5_000;
+
+// Starts a sync and waits for it only up to `waitMs`. Returns whether it finished in that time.
+// Calls made while a sync is still running share it instead of queueing another one behind it.
+export async function syncWorkspaceMemoryWithin(workspaceRoot: string, waitMs: number = MEMORY_SYNC_WAIT_MS): Promise<boolean> {
+  const entry = getOrCreateWatcherEntry(workspaceRoot);
+  if (!entry.boundedSync) {
+    const sync = syncWorkspaceMemoryNow(workspaceRoot).finally(() => {
+      if (entry.boundedSync === sync) {
+        entry.boundedSync = null;
+      }
+    });
+    // A failed sync is recorded in the status file, which is what callers report.
+    sync.catch(() => undefined);
+    entry.boundedSync = sync;
+  }
+
+  let timer: NodeJS.Timeout | null = null;
+  const timedOut = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), waitMs);
+  });
+  try {
+    return await Promise.race([entry.boundedSync.then(() => true, () => true), timedOut]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 // One-off sync for bulk jobs such as a full re-index. It shares a live watcher's queue when one

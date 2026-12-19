@@ -5,6 +5,7 @@ import {
   TASK_EVENT_RETENTION_LIMIT,
   TASK_EVENT_RETENTION_SAFETY_INTERVAL_MS,
   pruneTaskEvents,
+  taskHistorySegmentCutoffIso,
   taskHistorySegmentEligibilitySql
 } from "@meowbert/shared";
 import { query, withConnection } from "../../lib/db.js";
@@ -143,9 +144,8 @@ async function loadPostgresStorage(): Promise<AdminHostStorageOverview["postgres
 async function loadTaskHistoryStateCounts(
   warmRetentionDays: number
 ): Promise<TaskHistoryStateCountsRow> {
-  const cutoffIso = new Date(
-    Date.now() - warmRetentionDays * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const nowMs = Date.now();
+  const cutoffIso = new Date(nowMs - warmRetentionDays * 24 * 60 * 60 * 1000).toISOString();
   const result = await query<TaskHistoryStateCountsRow>(
     `SELECT COUNT(*) FILTER (WHERE t.task_history_state = 'warm')::text AS warm_count,
             COUNT(*) FILTER (WHERE t.task_history_state = 'archiving')::text AS archiving_count,
@@ -160,11 +160,11 @@ async function loadTaskHistoryStateCounts(
                   AND t.task_history_last_active_at < $2::timestamptz
                   AND NOT EXISTS (SELECT 1 FROM task_subagent_mail mail WHERE mail.recipient_task_id = t.id AND mail.delivered_at IS NULL)
                   AND NOT EXISTS (SELECT 1 FROM task_subagent_waits wait WHERE wait.task_id = t.id))
-                  OR ${taskHistorySegmentEligibilitySql("$2")})
+                  OR ${taskHistorySegmentEligibilitySql("$3")})
             )::text AS eligible_count
        FROM tasks t
        LEFT JOIN task_schedules ts ON ts.task_id = t.id`,
-    [warmRetentionDays, cutoffIso]
+    [warmRetentionDays, cutoffIso, taskHistorySegmentCutoffIso(warmRetentionDays, nowMs)]
   );
   return result.rows[0] ?? {
     warm_count: "0",

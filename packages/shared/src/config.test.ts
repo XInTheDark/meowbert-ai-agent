@@ -152,7 +152,7 @@ describe("loadConfig runtime path normalization", () => {
     expect(loaded.runtime.workspacesRoot).toBe(path.resolve(temp.root, "runtime/workspaces"));
     expect(loaded.runtime.environmentsRoot).toBe(path.resolve(temp.root, "runtime/environments"));
     expect(loaded.runtime.tasksRoot).toBe(path.resolve(temp.root, "runtime/tasks"));
-    expect(loaded.memory?.indexCacheRoot).toBe("/tmp/meowbert-memory-index-cache");
+    expect(loaded.memory?.indexCacheRoot).toBe(path.resolve(temp.root, "runtime/memory-index-cache"));
     expect(loaded.runtime.sandbox.image).toBe("meowbert-sandbox-runtime:local");
     expect(loaded.localExecution.enabled).toBe(false);
   });
