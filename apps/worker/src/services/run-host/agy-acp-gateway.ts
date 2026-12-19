@@ -6,7 +6,7 @@ import {
 } from "@meowbert/shared";
 import type { BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { resolveRunToolOptions } from "@meowbert/run-executor/agent/runtime";
-import type { ModelGateway } from "@meowbert/run-executor/agent/ports/model-gateway";
+import { StatefulSessionLostError, type ModelGateway } from "@meowbert/run-executor/agent/ports/model-gateway";
 import type { RunFinishedOutcome } from "@meowbert/run-executor/agent/ports/run-environment";
 import { query } from "../../lib/db.js";
 import { chargeSwarmStep } from "../agent-swarm/budget.js";
@@ -193,6 +193,9 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         });
         // Wait for the old process to stop and give up its account, so rotation can switch at once.
         await retireActive({ status: "failed", message: failure });
+        if (request.rolloverOnSessionLoss) {
+          throw new StatefulSessionLostError(failure);
+        }
       }
     }
   }

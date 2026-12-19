@@ -4,6 +4,15 @@ import type { Response } from "openai/resources/responses/responses";
 // from the run's route, so an executor never chooses what it is billed for.
 export type ModelCallPurpose = "turn" | "compaction" | "title" | "web_search";
 
+export class StatefulSessionLostError extends Error {
+  readonly code = "stateful_session_lost" as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "StatefulSessionLostError";
+  }
+}
+
 export interface ModelGatewayRequest {
   purpose: ModelCallPurpose;
   // A Responses API request body without `model`.
@@ -16,6 +25,9 @@ export interface ModelGatewayRequest {
   onEvent?: (event: unknown) => void;
   // Which try of the executor's own retry loop this is, for request logs.
   attempt?: number;
+  // When true, a stateful provider whose session died mid-run should throw StatefulSessionLostError
+  // instead of replaying the full uncached history, so the executor can roll over the window first.
+  rolloverOnSessionLoss?: boolean;
 }
 
 export interface ModelGatewayResult {

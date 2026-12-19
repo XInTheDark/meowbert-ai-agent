@@ -24,8 +24,10 @@ import { isIdleCompactionRun } from "./idle-compaction.js";
 import { publishMidRunMessages } from "./mid-run-messages.js";
 import {
   clearExpiredCacheWindow,
+  clearLostSessionWindow,
   isNotesOnlyTurn,
-  shouldCompactExpiredCache
+  shouldCompactExpiredCache,
+  shouldCompactLostSession
 } from "./expired-cache-compaction.js";
 import { buildAgentTurnRequest, type AgentTurnRequest } from "./turn-request.js";
 import { isBridgeRun, isCodeModeRun } from "./run-code-mode.js";
@@ -310,13 +312,15 @@ function logLaneForkPrefix(execution: AgentExecutionContext, promptPrefixHash: s
 // Everything the turn's request sends except its conversation and retry handling.
 function buildParentTurnRequest(
   execution: AgentExecutionContext,
-  turnRequest: Pick<AgentTurnRequest, "promptCacheKey" | "sessionAffinityKey" | "promptPrefixItems" | "responseTools"> & { toolChoice: ModelToolChoice }
+  turnRequest: Pick<AgentTurnRequest, "promptCacheKey" | "sessionAffinityKey" | "promptPrefixItems" | "responseTools"> & { toolChoice: ModelToolChoice },
+  allowSessionLossRollover: boolean
 ): ParentTurnRequest {
   return {
     models: execution.prepared.models,
     chatGptCodex: execution.prepared.chatGptCodex,
     modelType: execution.prepared.runtimeModelType,
     compatibilityModes: execution.prepared.runtimeCompatibilityModes,
+    ...(allowSessionLossRollover && shouldCompactLostSession(execution) ? { rolloverOnSessionLoss: true } : {}),
     requestTimeoutMs: execution.prepared.snapshot.model_request_timeout_ms,
     abortSignal: execution.runTiming.timedRunFinalizing
       ? (execution.prepared.cancellationMonitor.modelAbortSignal ?? execution.prepared.cancellationMonitor.signal)
@@ -401,6 +405,7 @@ async function requestModelTurn(input: {
   availability: AgentStepAvailability;
   allowComputerLocalShell: boolean;
   allowComputerVisualTools: boolean;
+  allowSessionLossRollover?: boolean;
 }): Promise<ModelTurnResult> {
   const { execution, step, availability } = input;
   await persistRuntimeNotices(execution);
@@ -475,7 +480,7 @@ async function requestModelTurn(input: {
   prepareV2ContextWindowUsage(execution, turnRequest.promptPrefixItems);
   logLaneForkPrefix(execution, turnRequest.promptPrefixHash);
   const requestItemCount = execution.state.dispatchState.conversationItems.length;
-  const parentRequest = buildParentTurnRequest(execution, turnRequest);
+  const parentRequest = buildParentTurnRequest(execution, turnRequest, input.allowSessionLossRollover === true);
 
   await execution.prepared.control.emitEvent("thinking_start", { step });
   // Taken before retries, so a retried request is timed from its first attempt, never later.
@@ -514,9 +519,19 @@ async function requestModelTurnWithContextRecovery(input: {
   allowComputerVisualTools: boolean;
 }): Promise<ModelTurnResult> {
   try {
-    return await requestModelTurn(input);
+    return await requestModelTurn({ ...input, allowSessionLossRollover: true });
   } catch (error) {
-    if (resolveModelErrorAction(error) !== "compact_context") {
+    const action = resolveModelErrorAction(error);
+    if (action === "rollover_lost_session") {
+      const message = error instanceof Error ? error.message : String(error);
+      await input.execution.prepared.control.emitEvent("thinking_end", {
+        step: input.step,
+        recovery: "session_lost_rollover"
+      });
+      await clearLostSessionWindow(input.execution, message);
+      return requestModelTurn({ ...input, allowSessionLossRollover: false });
+    }
+    if (action !== "compact_context") {
       throw error;
     }
 
@@ -531,7 +546,7 @@ async function requestModelTurnWithContextRecovery(input: {
       error: message
     });
     await resetV2ContextWindow(input.execution, "provider_overflow");
-    return requestModelTurn(input);
+    return requestModelTurn({ ...input, allowSessionLossRollover: false });
   }
 }
 

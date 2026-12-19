@@ -7,7 +7,9 @@ vi.mock("./context-window.js", () => ({ resetV2ContextWindow: vi.fn(async () => 
 const { resetV2ContextWindow } = await import("./context-window.js");
 const {
   clearExpiredCacheWindow,
-  shouldCompactExpiredCache
+  clearLostSessionWindow,
+  shouldCompactExpiredCache,
+  shouldCompactLostSession
 } = await import("./expired-cache-compaction.js");
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -104,5 +106,15 @@ describe("expired cache compaction", () => {
     const hooked = execution({ hasLiveSession: () => true });
     expect(shouldCompactExpiredCache(lost, START_MS + 60_000)).toBe(true);
     expect(shouldCompactExpiredCache(hooked, START_MS + 60_000)).toBe(false);
+  });
+
+  it("requests a mid-run rollover on lost session only in full mode when above minTokens", async () => {
+    expect(shouldCompactLostSession(execution())).toBe(true);
+    expect(shouldCompactLostSession(execution({ mode: "standard" }))).toBe(false);
+    expect(shouldCompactLostSession(execution({ tokens: 10 }))).toBe(false);
+
+    const run = execution();
+    await clearLostSessionWindow(run, "Antigravity quota exhausted.");
+    expect(resetV2ContextWindow).toHaveBeenCalledWith(run, "session_lost");
   });
 });

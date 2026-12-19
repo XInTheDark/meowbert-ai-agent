@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StatefulSessionLostError } from "@meowbert/run-executor/agent/ports/model-gateway";
 import type { BridgeSession } from "@meowbert/run-executor/bridge/index";
 
 type DriverBehavior = (session: BridgeSession) => void;
@@ -275,5 +276,27 @@ describe("createAgyAwareModelGateway", () => {
 
     expect(staged).toEqual({ stagedPath: "/tmp/media/audio.mp3", mimeType: "audio/mpeg", sizeBytes: 1234 });
     expect(mocks.stagedLocalFiles).toEqual([{ sessionCode: "run-1", sourcePath: "/workspace/audio.mp3" }]);
+  });
+
+  it("throws StatefulSessionLostError instead of replaying in place when rolloverOnSessionLoss is set", async () => {
+    mocks.rotation = { accounts: ["a", "b"], outOfQuota: new Set() };
+    mocks.behaviors.push(failSession, callTool);
+    const { models } = createGateway();
+
+    await expect(models.create({
+      purpose: "turn",
+      rolloverOnSessionLoss: true,
+      body: { input: [{ role: "user", content: "hello" }], tools: [] }
+    } as never)).rejects.toBeInstanceOf(StatefulSessionLostError);
+    // Account "a" was retired and cooled down before throwing, without starting "b" on the old huge input.
+    expect(mocks.hydratedIds).toEqual(["a"]);
+    expect(mocks.releasedLeases).toEqual(["a"]);
+    expect(mocks.heldLeases).toEqual([]);
+
+    // The executor's retry after rolling over the window starts cleanly on account "b".
+    const retried = await models.create(turnRequest());
+    expect(retried.response).toBeDefined();
+    expect(mocks.hydratedIds).toEqual(["a", "b"]);
+    expect(mocks.heldLeases).toEqual(["b"]);
   });
 });

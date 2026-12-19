@@ -6,6 +6,7 @@ import { isIdleCompactionRun } from "./idle-compaction.js";
 import { appendRuntimeNotice } from "./runtime-notices.js";
 
 const RESUME_NOTICE = "[System: The context window was cleared after a long pause let its prompt cache expire. Carry on from your notes; read the history for anything they do not cover.]";
+const LOST_SESSION_RESUME_NOTICE = "[System: The upstream session restarted mid-run without its prompt cache, so the context window was cleared. Continue from your notes, retained tool outcomes, and history.]";
 
 // A turn that may only read and write notes: idle compaction's.
 export function isNotesOnlyTurn(execution: AgentExecutionContext): boolean {
@@ -51,6 +52,19 @@ export function shouldCompactExpiredCache(execution: AgentExecutionContext, nowM
   return tokens >= settings.minTokens;
 }
 
+export function shouldCompactLostSession(execution: AgentExecutionContext): boolean {
+  const { snapshot } = execution.prepared;
+  if (snapshot.idle_compaction_mode !== "full") return false;
+  if (isNotesOnlyTurn(execution)) return false;
+  const settings = resolveIdleCompactionForModel(execution.prepared.runtimeModel, snapshot.platform_model_metadata);
+  if (!settings.enabled) return false;
+  const tokens = Math.max(
+    measuredCacheTokens(execution),
+    estimateContextItemsTokens(execution.state.dispatchState.conversationItems)
+  );
+  return tokens >= settings.minTokens;
+}
+
 // The new window keeps the user's recent messages and any tool results the agent has not read yet;
 // the rest stays in the notes and the history.
 export async function clearExpiredCacheWindow(execution: AgentExecutionContext): Promise<void> {
@@ -59,5 +73,15 @@ export async function clearExpiredCacheWindow(execution: AgentExecutionContext):
   await execution.prepared.control.emitEvent("log", {
     message: "Context window cleared after its prompt cache expired.",
     trigger: "cache_expired"
+  });
+}
+
+export async function clearLostSessionWindow(execution: AgentExecutionContext, errorMessage: string): Promise<void> {
+  await resetV2ContextWindow(execution, "session_lost");
+  appendRuntimeNotice(execution, { role: "user", content: LOST_SESSION_RESUME_NOTICE });
+  await execution.prepared.control.emitEvent("log", {
+    message: "Context window cleared after the upstream session restarted mid-run.",
+    trigger: "session_lost",
+    error: errorMessage
   });
 }

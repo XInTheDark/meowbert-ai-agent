@@ -103,6 +103,7 @@ export type CreateModelResponseInput = {
   requestAttempt?: number;
   requestSessionId?: string;
   acceptCutOffResponse?: boolean;
+  rolloverOnSessionLoss?: boolean;
 };
 
 // Proxies that resume upstream sessions (e.g. Meridian) key conversations on this header;
@@ -175,7 +176,8 @@ export async function createModelResponse(input: CreateModelResponseInput): Prom
     timeoutMs: resolveRequestTimeoutMs(input.requestTimeoutMs),
     signal: input.abortSignal,
     sessionId: input.requestSessionId,
-    attempt: input.requestAttempt ?? 1
+    attempt: input.requestAttempt ?? 1,
+    ...(input.rolloverOnSessionLoss ? { rolloverOnSessionLoss: true } : {})
   });
   const response = result.response;
   if (response.error) {

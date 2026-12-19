@@ -50,9 +50,16 @@ export function isContextWindowExceededError(error: unknown): boolean {
   return CONTEXT_WINDOW_ERROR_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-export type ModelErrorAction = "compact_context";
+export type ModelErrorAction = "compact_context" | "rollover_lost_session";
+
+export function isStatefulSessionLostError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "stateful_session_lost");
+}
 
 export function resolveModelErrorAction(error: unknown): ModelErrorAction | null {
+  if (isStatefulSessionLostError(error)) {
+    return "rollover_lost_session";
+  }
   if (isContextWindowExceededError(error)) {
     return "compact_context";
   }
