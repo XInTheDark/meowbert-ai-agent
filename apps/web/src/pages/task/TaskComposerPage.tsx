@@ -22,6 +22,7 @@ import { canSelectTaskModel } from "../../task/taskModelSelection";
 import { resolveWorkflowForAgentChange } from "../../task/agentSwarmPresetWorkflow";
 import { useSubscriptionUsageWarning } from "../../subscription/usageLimits";
 import { TaskExecutionSelector } from "../../task/TaskExecutionSelector";
+import { canAttachHostFolderForTarget, useAttachHostFolderAction } from "../../task/useHostFolderAttachment";
 import { TaskAdvancedOptions } from "../../task/TaskAdvancedOptions";
 import { deriveComposerModes } from "./composer/composerModes";
 import { resolveComposerAgentId } from "./composer/resolveComposerAgentId";
@@ -33,7 +34,7 @@ import { useSubmitComposerTask } from "./composer/useSubmitComposerTask";
 import { useSyncDraftAttachments, useTaskComposerDraft } from "./composer/useTaskComposerDraft";
 
 export function TaskComposerPage() {
-  const { api, token, user, activeWorkspaceId, activeEnvironmentId, environments, workspaceSettings, refreshTasks, workspaces } = useWorkspaceApp();
+  const { api, token, user, activeWorkspaceId, activeEnvironmentId, environments, workspaceSettings, refreshTasks, workspaces, setFlash } = useWorkspaceApp();
   const { capabilities } = useAppRuntime();
   const navigate = useNavigate();
   const pickers = useComposerPickers();
@@ -96,6 +97,15 @@ export function TaskComposerPage() {
     isDesktop: capabilities.isDesktop,
     draft,
     modes
+  });
+  const onAttachHostFolder = useAttachHostFolderAction({
+    enabled: canAttachHostFolderForTarget({
+      isDesktop: capabilities.isDesktop,
+      currentDeviceId: executionTargets.currentDeviceId,
+      executionTarget: currentDraft.executionTarget
+    }),
+    onAttach: appendAttachments,
+    onError: (text) => setFlash({ tone: "error", text })
   });
   const suggestedActions = useProjectSuggestedActions(api, activeWorkspaceId, activeEnvironmentId);
   useSyncDraftAttachments(activeEnvironmentId, attachments, updateDraft);
@@ -202,6 +212,7 @@ export function TaskComposerPage() {
             onRemoveAttachment={removeAttachment}
             onToggleAttachmentForceInclude={toggleAttachmentForceInclude}
             onAttachFiles={uploadFiles}
+            onAttachHostFolder={onAttachHostFolder}
             onOpenEnvironmentFiles={() => pickers.setIsEnvironmentFilePickerOpen(true)}
             onOpenCanvases={fileFeatures.canvases ? () => pickers.setIsCanvasPickerOpen(true) : undefined}
             isUploading={isUploading}

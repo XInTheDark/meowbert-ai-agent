@@ -64,4 +64,27 @@ describe("buildComposerTaskRequest", () => {
 
     expect(() => buildComposerTaskRequest(input)).toThrow("Local tasks support standard and Agent Swarm runs");
   });
+
+  it("requires matching local execution device for host_folder attachments", () => {
+    const hostAttachment: TaskAttachment = {
+      id: "host-1",
+      kind: "host_folder",
+      label: "my-repo",
+      content: "/Users/jerry/Code/my-repo",
+      deviceId: DEVICE_ID,
+      grantId: "11111111-1111-4111-8111-111111111111"
+    };
+
+    const okBody = buildComposerTaskRequest(buildInput(
+      { executionTarget: { kind: "local", deviceId: DEVICE_ID, mode: "sandbox" } },
+      { attachments: [hostAttachment] }
+    ));
+    expect(okBody.attachments).toEqual([hostAttachment]);
+    expect(okBody.message).toContain("- host folder: /Users/jerry/Code/my-repo");
+
+    expect(() => buildComposerTaskRequest(buildInput(
+      { executionTarget: { kind: "cloud" } },
+      { attachments: [hostAttachment] }
+    ))).toThrow("Host folder attachments require local execution");
+  });
 });

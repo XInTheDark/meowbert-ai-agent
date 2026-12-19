@@ -1,4 +1,4 @@
-import { LoaderCircle, Pin, X } from "lucide-react";
+import { FolderSymlink, LoaderCircle, Pin, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { TaskAttachment } from "../../lib/types";
 import { isGoogleWorkspaceReferenceFileName } from "../../sources/googleWorkspaceAttachments";
@@ -54,8 +54,9 @@ export function ChatInputAttachmentRow({
                   setCiteMenu({ x: event.clientX, y: event.clientY, attachment: att });
                 } : undefined}
               >
-                <span className="attachment-chip-label" title={att.label}>{att.label}</span>
-                {onToggleAttachmentForceInclude && !isGoogleWorkspaceReferenceFileName(att.label) ? (
+                {att.kind === "host_folder" ? <FolderSymlink size={13} aria-hidden="true" /> : null}
+                <span className="attachment-chip-label" title={att.kind === "host_folder" ? att.content : att.label}>{att.label}</span>
+                {onToggleAttachmentForceInclude && att.kind !== "host_folder" && !isGoogleWorkspaceReferenceFileName(att.label) ? (
                   <button
                     type="button"
                     className={`attachment-force-include-btn${att.forceInclude === true ? " active" : ""}`}

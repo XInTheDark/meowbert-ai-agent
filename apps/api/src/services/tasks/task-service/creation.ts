@@ -5,6 +5,7 @@ import type { ChosenModelRoute, TaskWorkflowType, TaskExecutionJob, TaskSource, 
 import { query, withTransaction } from "../../../lib/db.js";
 import { setTaskBranchSelection } from "./branching.js";
 import { ensureDispatchedRun, enqueueRun } from "./runs.js";
+import { upsertTaskHostFolderAttachmentsInTx } from "../../host-folders/store.js";
 import {
   buildUserMessageContent,
   normalizeTaskMessageToolOptions,
@@ -201,6 +202,14 @@ async function insertUserMessage(
       createdAtIso
     ]
   );
+
+  await upsertTaskHostFolderAttachmentsInTx(client, {
+    workspaceId: input.workspaceId,
+    environmentId: input.environmentId,
+    taskId,
+    userId: input.initiatorUserId ?? null,
+    attachments: input.attachments
+  });
 
   return insertedUser.rows[0];
 }

@@ -15,6 +15,7 @@ import type {
   DesktopNavigationState,
   DesktopNotificationInput,
   DesktopPickedFile,
+  DesktopPickedHostFolder,
   DesktopRevealPathInput,
   DesktopComputerStatus,
   DesktopServerProfilesState,
@@ -76,6 +77,7 @@ contextBridge.exposeInMainWorld("meowbertDesktop", {
   showNotification: (input: DesktopNotificationInput): Promise<void> =>
     ipcRenderer.invoke("desktop:show-notification", input),
   pickFiles: (): Promise<DesktopPickedFile[]> => ipcRenderer.invoke("desktop:pick-files"),
+  pickHostFolder: (): Promise<DesktopPickedHostFolder | null> => ipcRenderer.invoke("desktop:pick-host-folder"),
   saveUrlToFile: (input: DesktopDownloadInput): Promise<DesktopDownloadResult> =>
     ipcRenderer.invoke("desktop:save-url-to-file", input),
   revealPath: (input: DesktopRevealPathInput): Promise<{ ok: boolean; error?: string }> =>

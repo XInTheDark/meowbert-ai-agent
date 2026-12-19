@@ -266,6 +266,7 @@ function buildRunSystemPrompt(input: {
       taskFilesystemReadOnly: input.prepared.snapshot.task.read_only,
       taskInputDir: input.taskInputDir,
       liveSyncFiles: input.prepared.liveSyncFiles,
+      hostFolders: input.prepared.hostFolders,
       recurringStateFilePath: input.recurringStateFilePath,
       recurringSchedule: input.scheduleInfo
         ? {

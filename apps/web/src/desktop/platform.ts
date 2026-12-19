@@ -9,6 +9,7 @@ import type {
   DesktopLocalExecutionSettings,
   DesktopLocalExecutionStatus,
   DesktopPickedFile,
+  DesktopPickedHostFolder,
   DesktopTabCommand,
   DesktopTabsState
 } from "@meowbert/shared";
@@ -19,7 +20,7 @@ import {
 } from "./desktopShortcuts";
 import { apiBaseUrl as runtimeApiBaseUrl, defaultApiBaseUrl } from "../lib/runtime";
 
-export type { DesktopActiveContext, DesktopLocalExecutionSettings, DesktopLocalExecutionStatus, DesktopPickedFile };
+export type { DesktopActiveContext, DesktopLocalExecutionSettings, DesktopLocalExecutionStatus, DesktopPickedFile, DesktopPickedHostFolder };
 
 const AUTH_TOKEN_STORAGE_KEY = "meowbert_token";
 const SERVER_PROFILES_STORAGE_KEY = "meowbert_server_profiles_v1";
@@ -127,6 +128,7 @@ interface DesktopBridge {
   performComputerAction: (input: { toolName: ComputerToolName; args: Record<string, unknown>; taskId?: string | null; requestId?: string | null }) => Promise<DesktopComputerExecutorResult>;
   showNotification: (input: PlatformNotificationInput) => Promise<void>;
   pickFiles: () => Promise<DesktopPickedFile[]>;
+  pickHostFolder?: () => Promise<DesktopPickedHostFolder | null>;
   saveUrlToFile: (input: PlatformDownloadInput) => Promise<PlatformDownloadResult>;
   revealPath: (input: RevealPathInput) => Promise<{ ok: boolean; error?: string }>;
   openExternal: (url: string) => Promise<void>;
@@ -174,6 +176,7 @@ export interface PlatformAdapter {
   performComputerAction: (input: { toolName: ComputerToolName; args: Record<string, unknown>; taskId?: string | null; requestId?: string | null }) => Promise<DesktopComputerExecutorResult>;
   showNotification: (input: PlatformNotificationInput) => Promise<void>;
   pickFiles: () => Promise<File[]>;
+  pickHostFolder: () => Promise<DesktopPickedHostFolder | null>;
   saveUrlToFile: (input: PlatformDownloadInput) => Promise<PlatformDownloadResult>;
   revealPath: (input: RevealPathInput) => Promise<{ ok: boolean; error?: string }>;
   openExternal: (url: string) => Promise<void>;
@@ -474,6 +477,9 @@ function createWebPlatform(): PlatformAdapter {
     async pickFiles(): Promise<File[]> {
       return [];
     },
+    async pickHostFolder(): Promise<DesktopPickedHostFolder | null> {
+      return null;
+    },
     async saveUrlToFile(): Promise<PlatformDownloadResult> {
       return {
         canceled: true,
@@ -565,6 +571,12 @@ function createDesktopPlatform(bridge: DesktopBridge): PlatformAdapter {
     async pickFiles(): Promise<File[]> {
       const items = await bridge.pickFiles();
       return items.map(dataBase64ToFile);
+    },
+    async pickHostFolder(): Promise<DesktopPickedHostFolder | null> {
+      if (!bridge.pickHostFolder) {
+        throw new Error("Update Meowbert Desktop to attach host folders.");
+      }
+      return bridge.pickHostFolder();
     },
     saveUrlToFile: bridge.saveUrlToFile,
     revealPath: bridge.revealPath,

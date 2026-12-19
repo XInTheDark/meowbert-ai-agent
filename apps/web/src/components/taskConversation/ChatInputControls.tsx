@@ -20,6 +20,7 @@ interface ChatInputControlsProps {
   fileInputRef: RefObject<HTMLInputElement | null>;
   popoverPlacement?: ChatToolsPopoverPlacement;
   onAttachFiles: (files: FileList | File[] | null) => void;
+  onAttachHostFolder?: () => void | Promise<void>;
   onOpenCreateTextFile: () => void;
   openProjectFiles?: () => void;
   onOpenCanvases?: () => void;
@@ -94,6 +95,7 @@ export function ChatInputControls(props: ChatInputControlsProps) {
           popoverPlacement={props.popoverPlacement}
           onUploadFiles={(files) => props.onAttachFiles(files)}
           onUploadFolder={(files) => props.onAttachFiles(files)}
+          onAttachHostFolder={props.onAttachHostFolder}
           onCreateTextFile={props.onOpenCreateTextFile}
           onOpenProjectFiles={props.openProjectFiles}
           onOpenCanvases={props.onOpenCanvases}

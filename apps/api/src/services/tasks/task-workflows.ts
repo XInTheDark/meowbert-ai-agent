@@ -7,6 +7,7 @@ import {
   type TaskWorkflowType
 } from "@meowbert/shared";
 import { query, withTransaction } from "../../lib/db.js";
+import { upsertTaskHostFolderAttachmentsInTx } from "../host-folders/store.js";
 import {
   buildUserMessageContent,
   normalizeTaskMessageToolOptions,
@@ -264,6 +265,14 @@ export async function insertTaskWithInitialUserMessage(
       createdAt
     ]
   );
+
+  await upsertTaskHostFolderAttachmentsInTx(client, {
+    workspaceId: input.workspaceId,
+    environmentId: input.environmentId,
+    taskId: input.taskId,
+    userId: input.initiatorUserId,
+    attachments: input.attachments
+  });
 
   return {
     userMessageId: insertedUser.rows[0].id,

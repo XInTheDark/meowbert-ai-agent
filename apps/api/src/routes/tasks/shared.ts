@@ -4,6 +4,7 @@ import {
   AGENT_SWARM_MAX_TOKEN_BUDGET,
   AGENT_SWARM_SPAWN_EFFORT_MAX,
   AGENT_SWARM_SPAWN_EFFORT_MIN,
+  isAbsoluteHostFolderPath,
   isSkillEnabledByConfig,
   MAX_STOP_CHECK_TIMEOUT_SECONDS,
   MAX_WAKE_INTERVAL_SECONDS,
@@ -102,18 +103,23 @@ function isRelativeAttachmentPath(value: string): boolean {
 export const taskAttachmentSchema = z
   .object({
     id: z.string().min(1).max(240).optional(),
-    kind: z.enum(["note", "file", "directory", "canvas"]),
+    kind: z.enum(["note", "file", "directory", "canvas", "host_folder"]),
     label: z.string().min(1).max(500),
     content: z.string().min(1),
     relativePath: z.string().min(1).optional(),
     sizeBytes: z.number().finite().nullable().optional(),
-    forceInclude: z.boolean().optional()
+    forceInclude: z.boolean().optional(),
+    deviceId: z.string().uuid().optional(),
+    grantId: z.string().uuid().optional()
   })
   .strict()
   .refine((attachment) => {
+    if (attachment.kind === "host_folder") {
+      return Boolean(attachment.deviceId && attachment.grantId && isAbsoluteHostFolderPath(attachment.content) && attachment.relativePath === undefined);
+    }
     const paths = [attachment.relativePath, attachment.kind === "file" || attachment.kind === "directory" ? attachment.content : undefined];
     return paths.every((value) => value === undefined || isRelativeAttachmentPath(value));
-  }, { message: "Attachment paths must stay inside the task or project." });
+  }, { message: "Attachment paths must stay inside the task or project, or provide a valid host folder grant." });
 
 export const taskAttachmentsSchema = z.array(taskAttachmentSchema).max(50).optional();
 

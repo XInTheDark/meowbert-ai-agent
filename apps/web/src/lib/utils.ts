@@ -402,6 +402,9 @@ export function joinTaskMessage(prompt: string, attachments: TaskAttachment[]): 
 
   const attachmentLines = attachments.map((item) => {
     const forceInclude = item.forceInclude === true ? " [force include]" : "";
+    if (item.kind === "host_folder") {
+      return `- host folder: ${item.content}`;
+    }
     if (item.kind !== "note") {
       const fileSize = typeof item.sizeBytes === "number" ? ` (${item.sizeBytes} bytes)` : "";
       return `- ${item.kind}: ${item.relativePath ?? item.content}${fileSize}${forceInclude}`;

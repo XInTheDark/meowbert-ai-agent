@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "../../lib/db.js";
 import { listTaskMessageLineageIds } from "./task-message-lineage.js";
+import { upsertTaskHostFolderAttachmentsInTx } from "../host-folders/store.js";
 import {
   buildUserMessageContent,
   enqueueRun,
@@ -529,6 +530,13 @@ async function prepareThreadTask(client: PoolClient, plan: ThreadTaskPlan): Prom
   const history = await cloneThreadHistory(client, plan, sourceMessages, createdAtBase);
   const userMessageCreatedAt = new Date(createdAtBase + history.clonedCount + 1).toISOString();
   const messageId = await insertThreadUserMessage(client, plan, history.parentMessageId, userMessageCreatedAt);
+  await upsertTaskHostFolderAttachmentsInTx(client, {
+    workspaceId: parentTask.workspace_id,
+    environmentId: parentTask.environment_id,
+    taskId: plan.taskId,
+    userId: request.userId,
+    attachments: request.attachments
+  });
 
   await setTaskBranchSelection({
     taskId: plan.taskId,

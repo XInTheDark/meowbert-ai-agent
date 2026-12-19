@@ -27,6 +27,7 @@ import {
   resolvePlatformAgentPresetMode,
   type PlatformAgentPreset,
   type PlatformUsageBilling,
+  type RunHostFolder,
   type TaskExecutionJob
 } from "@meowbert/shared";
 import { findStorageBackendById } from "@meowbert/shared/storage-backends";
@@ -721,17 +722,82 @@ async function refreshStartupGitHubAccess(
   };
 }
 
-async function loadRunTooling(snapshot: TaskSnapshot, runActorUserId: string | null, fileHost: WorkspaceFileHost) {
-  if (!workspaceFileFeatures(fileHost).serverFiles) return { googleWorkspaceReferences: [], hasGoogleWorkspaceFolders: false,
-    sandboxResources: await resolveUserSandboxContainerResources(runActorUserId),
-    liveSyncFiles: (await listTaskLiveSyncFilesForWorker({ taskId: snapshot.task.id, workspaceId: snapshot.task.workspace_id,
-      environmentId: snapshot.task.environment_id, taskRootPath: snapshot.task.task_root_path }))
-      .filter((file) => file.provider === "google-drive" && file.linkKind === "folder") };
+async function loadRunHostFolders(
+  snapshot: TaskSnapshot,
+  executionTarget: TaskExecutionJob["executionTarget"]
+): Promise<RunHostFolder[]> {
+  const result = await query<{
+    id: string;
+    task_id: string | null;
+    device_id: string;
+    device_name: string | null;
+    grant_id: string;
+    name: string;
+    host_path: string;
+  }>(
+    `SELECT h.id, h.task_id, h.device_id, d.name AS device_name, h.grant_id, h.name, h.host_path
+       FROM host_folder_links h
+       LEFT JOIN devices d ON d.id = h.device_id
+      WHERE h.workspace_id = $1
+        AND h.environment_id = $2
+        AND (h.task_id IS NULL OR h.task_id = $3)
+      ORDER BY (h.task_id IS NOT NULL) ASC, h.name ASC, h.id ASC`,
+    [snapshot.task.workspace_id, snapshot.task.environment_id, snapshot.task.id]
+  );
+
+  const targetDeviceId = executionTarget?.kind === "local" ? executionTarget.deviceId : null;
+  const seen = new Set<string>();
+  const folders: RunHostFolder[] = [];
+
+  for (const row of result.rows) {
+    const dedupeKey = `${row.device_id}:${row.host_path}`;
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+    seen.add(dedupeKey);
+    const sameDevice = targetDeviceId !== null && row.device_id === targetDeviceId;
+    folders.push({
+      id: row.id,
+      scope: row.task_id ? "task" : "context",
+      deviceId: row.device_id,
+      deviceName: row.device_name,
+      grantId: row.grant_id,
+      name: row.name,
+      hostPath: row.host_path,
+      ...(sameDevice ? {} : { status: "skipped_other_device" as const })
+    });
+  }
+
+  return folders;
+}
+
+async function loadRunTooling(
+  snapshot: TaskSnapshot,
+  runActorUserId: string | null,
+  fileHost: WorkspaceFileHost,
+  executionTarget: TaskExecutionJob["executionTarget"]
+) {
+  const hostFoldersPromise = loadRunHostFolders(snapshot, executionTarget);
+  if (!workspaceFileFeatures(fileHost).serverFiles) {
+    const [sandboxResources, liveSyncFiles, hostFolders] = await Promise.all([
+      resolveUserSandboxContainerResources(runActorUserId),
+      listTaskLiveSyncFilesForWorker({ taskId: snapshot.task.id, workspaceId: snapshot.task.workspace_id,
+        environmentId: snapshot.task.environment_id, taskRootPath: snapshot.task.task_root_path }),
+      hostFoldersPromise
+    ]);
+    return {
+      googleWorkspaceReferences: [],
+      hasGoogleWorkspaceFolders: false,
+      sandboxResources,
+      liveSyncFiles: liveSyncFiles.filter((file) => file.provider === "google-drive" && file.linkKind === "folder"),
+      hostFolders
+    };
+  }
   const project = {
     workspaceId: snapshot.task.workspace_id,
     environmentId: snapshot.task.environment_id
   };
-  const [googleWorkspaceReferences, hasGoogleWorkspaceFolders, sandboxResources, liveSyncFiles] = await Promise.all([
+  const [googleWorkspaceReferences, hasGoogleWorkspaceFolders, sandboxResources, liveSyncFiles, hostFolders] = await Promise.all([
     listProjectGoogleWorkspaceReferences(project),
     hasTaskGoogleWorkspaceFolders({ ...project, taskId: snapshot.task.id }),
     resolveUserSandboxContainerResources(runActorUserId),
@@ -740,9 +806,10 @@ async function loadRunTooling(snapshot: TaskSnapshot, runActorUserId: string | n
       workspaceId: snapshot.task.workspace_id,
       environmentId: snapshot.task.environment_id,
       taskRootPath: snapshot.task.task_root_path
-    })
+    }),
+    hostFoldersPromise
   ]);
-  return { googleWorkspaceReferences, hasGoogleWorkspaceFolders, sandboxResources, liveSyncFiles };
+  return { googleWorkspaceReferences, hasGoogleWorkspaceFolders, sandboxResources, liveSyncFiles, hostFolders };
 }
 
 // Admits the run on the control plane: marks it starting, resolves its identity, roots, model
@@ -766,7 +833,7 @@ export async function loadServerRunState(
   const roots = await loadRunRoots(snapshot, debugLogger);
   const taskDir = resolveTaskDir(roots.envRoot, snapshot.task.task_root_path);
   if (roots.fileHost.kind === "server") await registerTaskWorkspace(job.taskId, taskDir);
-  const tooling = await loadRunTooling(snapshot, runActorUserId, roots.fileHost);
+  const tooling = await loadRunTooling(snapshot, runActorUserId, roots.fileHost, job.executionTarget);
   const runStartedAt = await debugLogger.stage({
     stage: "startup.run_record",
     startMessage: "Marking run as started.",
@@ -836,6 +903,7 @@ export async function loadServerRunState(
       runStartedAt: runStartedAt.toISOString(),
       roots,
       liveSyncFiles: tooling.liveSyncFiles,
+      hostFolders: tooling.hostFolders,
       // A run on someone's own computer sees these files under other paths, which the search cannot map.
       driveStorageSearch: roots.fileHost.kind === "device" || job.executionTarget?.kind === "local"
         ? false

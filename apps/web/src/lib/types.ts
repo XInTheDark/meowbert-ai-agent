@@ -9,6 +9,7 @@ import type { WorkspaceIconKey } from "@meowbert/shared/workspace-icons";
 import { ApiClient } from "./api";
 import type {
   EnvironmentCleanupSuggestion,
+  HostFolderLink,
   ProjectCanvasIntent,
   ProjectCanvasSummary,
   TaskAssistantMessageDisplayPreferences,
@@ -24,6 +25,7 @@ import type {
 
 export type {
   EnvironmentCleanupSuggestion,
+  HostFolderLink,
   ProjectCanvasIntent,
   ProjectCanvasSummary,
   TaskAssistantMessageDisplayPreferences,
@@ -483,12 +485,14 @@ export interface ShellSessionInfo {
 
 export interface TaskAttachment {
   id: string;
-  kind: "note" | "file" | "directory" | "canvas";
+  kind: "note" | "file" | "directory" | "canvas" | "host_folder";
   label: string;
   content: string;
   relativePath?: string;
   sizeBytes?: number | null;
   forceInclude?: boolean;
+  deviceId?: string;
+  grantId?: string;
 }
 
 export interface TaskToolOptions {
@@ -550,6 +554,7 @@ export interface EnvironmentFileEntry {
   modifiedAt: string | null;
   note?: string | null;
   liveSync?: EnvironmentFileLiveSyncSummary | null;
+  hostFolder?: HostFolderLink | null;
 }
 
 export type ProjectFileEntry = EnvironmentFileEntry;

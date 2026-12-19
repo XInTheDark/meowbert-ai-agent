@@ -9,6 +9,7 @@ import type {
   DesktopLocalExecutionSettings,
   DesktopLocalExecutionStatus,
   DesktopPickedFile,
+  DesktopPickedHostFolder,
   DesktopShortcutPreferences,
   DesktopTabCommand,
   DesktopTabsState
@@ -20,6 +21,7 @@ export type {
   DesktopLocalExecutionSettings,
   DesktopLocalExecutionStatus,
   DesktopPickedFile,
+  DesktopPickedHostFolder,
   DesktopShortcutPreferences,
   DesktopTabCommand,
   DesktopTabsState

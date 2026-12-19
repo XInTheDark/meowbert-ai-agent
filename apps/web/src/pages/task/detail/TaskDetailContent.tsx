@@ -40,6 +40,7 @@ import type { TaskDetailLoadedController } from "./useTaskDetailLoadedController
 import { useCanvasPanelWidth } from "./useCanvasPanelWidth";
 import { projectCanvasView } from "./useTaskCanvas";
 import { useTaskBridgeControl } from "./useTaskBridgeControl";
+import { useTaskHostFolderAttachment } from "../../../task/useHostFolderAttachment";
 import { extendTimedRun } from "../../../task/taskParameters";
 
 type ModelProps = { model: TaskDetailLoadedController };
@@ -255,6 +256,11 @@ function TaskConversationMain({ model }: ModelProps) {
     },
     onError: model.context.setError
   });
+  const onAttachHostFolder = useTaskHostFolderAttachment({
+    executionTarget: task?.execution_target,
+    onAttach: model.composer.appendAttachments,
+    onError: model.context.setError
+  });
   if (!task) return null;
   const conversation = model.controllers.conversation;
   const events = model.controllers.events;
@@ -318,6 +324,7 @@ function TaskConversationMain({ model }: ModelProps) {
         onRemoveAttachment={model.composer.removeAttachment}
         onToggleAttachmentForceInclude={model.composer.toggleAttachmentForceInclude}
         onAttachFiles={model.composer.uploadFiles}
+        onAttachHostFolder={onAttachHostFolder}
         onOpenProjectFiles={() => model.view.setIsProjectFilePickerOpen(true)}
         onOpenCanvases={() => model.view.setIsCanvasPickerOpen(true)}
         isUploading={model.composer.isUploading}

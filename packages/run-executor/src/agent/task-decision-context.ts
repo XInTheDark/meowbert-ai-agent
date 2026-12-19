@@ -21,7 +21,7 @@ const DECISION_CONTEXT_MAX_IMAGE_BYTES = Math.min(VIEW_IMAGE_MAX_BYTES, 4 * 1024
 const IMAGE_MIME_SNIFF_BYTES = 8192;
 
 interface TaskMessageAttachment {
-  kind: "note" | "file" | "directory";
+  kind: "note" | "file" | "directory" | "host_folder";
   label: string;
   content: string;
   relativePath?: string;
@@ -75,7 +75,7 @@ function parseTaskMessageAttachments(content: Record<string, unknown>): TaskMess
       sizeBytes?: unknown;
     };
     if (
-      (candidate.kind !== "note" && candidate.kind !== "file" && candidate.kind !== "directory")
+      (candidate.kind !== "note" && candidate.kind !== "file" && candidate.kind !== "directory" && candidate.kind !== "host_folder")
       || typeof candidate.label !== "string"
       || typeof candidate.content !== "string"
     ) {
@@ -231,7 +231,7 @@ async function buildAttachmentSections(input: TaskDecisionContextInput): Promise
 
       const filePath = resolveAttachmentAbsolutePath(attachment, taskInputDir);
       const location = attachment.relativePath ?? attachment.content;
-      if (attachment.kind === "directory" || !filePath) {
+      if (attachment.kind === "directory" || attachment.kind === "host_folder" || !filePath) {
         textParts.push(`### Attachment metadata: ${attachment.label}\nKind: ${attachment.kind}\nPath/content: ${location}`);
         continue;
       }

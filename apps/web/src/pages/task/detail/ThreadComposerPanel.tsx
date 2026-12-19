@@ -5,6 +5,7 @@ import { SelectedTextQuoteCard } from "../../../components/taskConversation/Sele
 import type { SelectedTextQuote } from "../../../components/taskConversation/selectedTextQuoteUtils";
 import { SourceFilePickerModal } from "../../../components/modals/SourceFilePickerModal";
 import { useFileUpload } from "../../../hooks/useFileUpload";
+import { useTaskHostFolderAttachment } from "../../../task/useHostFolderAttachment";
 import type { TaskToolOptions } from "../../../lib/types";
 import type { WorkspaceSourceSummary } from "../../../sources/sourceTypes";
 import { useSubscriptionUsageWarning } from "../../../subscription/usageLimits";
@@ -99,6 +100,12 @@ export function ThreadComposerPanel(props: ThreadComposerPanelProps) {
     }
   });
 
+  const onAttachHostFolder = useTaskHostFolderAttachment({
+    executionTarget: target.executionTargetOverride ?? props.parentExecutionTarget,
+    onAttach: appendAttachments,
+    onError: setError
+  });
+
   useEffect(() => {
     setToolOptions(props.initialToolOptions);
     setSelectedAgentId(props.selectedAgentId);
@@ -155,6 +162,7 @@ export function ThreadComposerPanel(props: ThreadComposerPanelProps) {
           onRemoveAttachment={removeAttachment}
           onToggleAttachmentForceInclude={toggleAttachmentForceInclude}
           onAttachFiles={uploadFiles}
+          onAttachHostFolder={onAttachHostFolder}
           isUploading={isUploading}
           pendingUploads={pendingUploads}
           toolOptions={toolOptions}

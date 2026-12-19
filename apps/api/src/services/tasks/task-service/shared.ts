@@ -17,12 +17,14 @@ export interface TaskMessageAgentSelection {
 
 export interface TaskMessageAttachment {
   id?: string;
-  kind: "note" | "file" | "directory" | "canvas";
+  kind: "note" | "file" | "directory" | "canvas" | "host_folder";
   label: string;
   content: string;
   relativePath?: string;
   sizeBytes?: number | null;
   forceInclude?: boolean;
+  deviceId?: string;
+  grantId?: string;
 }
 
 export interface TaskPrefaceMessage {
@@ -111,7 +113,7 @@ export function normalizeTaskMessageAttachments(
   for (const attachment of input) {
     if (
       !attachment
-      || (attachment.kind !== "note" && attachment.kind !== "file" && attachment.kind !== "directory" && attachment.kind !== "canvas")
+      || (attachment.kind !== "note" && attachment.kind !== "file" && attachment.kind !== "directory" && attachment.kind !== "canvas" && attachment.kind !== "host_folder")
       || typeof attachment.label !== "string"
       || attachment.label.trim().length === 0
       || typeof attachment.content !== "string"
@@ -139,6 +141,12 @@ export function normalizeTaskMessageAttachments(
     }
     if (attachment.forceInclude === true) {
       next.forceInclude = true;
+    }
+    if (typeof attachment.deviceId === "string" && attachment.deviceId.trim().length > 0) {
+      next.deviceId = attachment.deviceId.trim();
+    }
+    if (typeof attachment.grantId === "string" && attachment.grantId.trim().length > 0) {
+      next.grantId = attachment.grantId.trim();
     }
 
     normalized.push(next);

@@ -93,6 +93,13 @@ export function buildComposerTaskRequest(input: ComposerTaskRequestInput): Recor
   }
 
   const taskAttachments = withCanvasAttachment(input.attachments, input.canvas);
+  const mismatchedHostFolder = taskAttachments.find((attachment) => (
+    attachment.kind === "host_folder"
+    && (executionTarget.kind !== "local" || attachment.deviceId !== executionTarget.deviceId)
+  ));
+  if (mismatchedHostFolder) {
+    throw new Error("Host folder attachments require local execution on the device where they were picked.");
+  }
   const workflowPayload = buildWorkflowPayload(draft.workflow);
   return {
     taskId: input.pendingTaskId,

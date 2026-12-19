@@ -4,6 +4,7 @@ import { InlineProgressBar } from "../../../components/InlineProgressBar";
 import type { SelectedTextQuote } from "../../../components/taskConversation/selectedTextQuoteUtils";
 import { SourceFilePickerModal } from "../../../components/modals/SourceFilePickerModal";
 import { useFileUpload } from "../../../hooks/useFileUpload";
+import { useTaskHostFolderAttachment } from "../../../task/useHostFolderAttachment";
 import { useRunningSince } from "../../../hooks/useRunningSince";
 import type { TaskAssistantMessageDisplayPreferences, TaskToolOptions } from "../../../lib/types";
 import type { WorkspaceSourceSummary } from "../../../sources/sourceTypes";
@@ -187,6 +188,11 @@ export function ThreadConversationPanel(props: ThreadConversationPanelProps) {
     });
   }
 
+  const onAttachHostFolder = useTaskHostFolderAttachment({
+    executionTarget: taskDetail?.task.execution_target,
+    onAttach: appendAttachments
+  });
+
   return (
     <>
       <ThreadSidebarHeader
@@ -251,6 +257,7 @@ export function ThreadConversationPanel(props: ThreadConversationPanelProps) {
               onRemoveAttachment={removeAttachment}
               onToggleAttachmentForceInclude={toggleAttachmentForceInclude}
               onAttachFiles={uploadFiles}
+              onAttachHostFolder={onAttachHostFolder}
               isUploading={isUploading}
               pendingUploads={pendingUploads}
               toolOptions={toolOptions}

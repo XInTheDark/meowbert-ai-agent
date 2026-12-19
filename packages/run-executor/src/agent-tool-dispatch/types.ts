@@ -1,7 +1,7 @@
 import type { ConversationOrganizationState } from "../agent/conversation-organization.js";
 import type { PlatformAgentPreset } from "@meowbert/shared";
 import type { SubagentRuntime } from "../subagents/types.js";
-import type { PlatformModelCompatibilityMode, PlatformModelType, TaskExecutionJob, TaskSource } from "@meowbert/shared";
+import type { PlatformModelCompatibilityMode, PlatformModelType, RunHostFolder, TaskExecutionJob, TaskSource } from "@meowbert/shared";
 import type { MachineHandle as DockerSandboxHandle } from "@meowbert/shared/docker-sandbox";
 import type { FunctionTool, ResponseInputItem } from "openai/resources/responses/responses";
 import type { TaskMessageToolOptions } from "../agent/types.js";
@@ -52,6 +52,7 @@ export interface ToolDispatchContext {
   workspaceRoot: string;
   workspaceRootIsStorageUnit?: boolean;
   liveSyncFiles: TaskLiveSyncFileSummary[];
+  hostFolders?: RunHostFolder[];
   // The workspace's own files are stored on Google Drive, so its folders can be searched there.
   driveStorageSearch?: boolean;
   sandbox: DockerSandboxHandle;

@@ -30,12 +30,14 @@ import type {
   DesktopNotificationInput,
   DesktopTabsState,
   DesktopPickedFile,
+  DesktopPickedHostFolder,
   DesktopRevealPathInput,
   DesktopServerProfilesState,
   DesktopShortcutPreferences
 } from "../shared";
 import {
   getDefaultDesktopShortcutPreferences,
+  grantHostFolder,
   readBootstrapData,
   saveActiveContext,
   saveAuthToken,
@@ -660,6 +662,17 @@ async function pickLocalExecutionStorageRoot(): Promise<string | null> {
   return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
 }
 
+async function pickHostFolder(): Promise<DesktopPickedHostFolder | null> {
+  const ownerWindow = BrowserWindow.getFocusedWindow() ?? mainWindow ?? quickAgentWindow ?? undefined;
+  const result = ownerWindow
+    ? await dialog.showOpenDialog(ownerWindow, { properties: ["openDirectory"] })
+    : await dialog.showOpenDialog({ properties: ["openDirectory"] });
+  if (result.canceled || !result.filePaths[0]) {
+    return null;
+  }
+  return grantHostFolder(result.filePaths[0]);
+}
+
 async function cancelTask(taskId: string): Promise<{ ok: boolean; error?: string }> {
   const normalizedTaskId = taskId.trim();
   if (!normalizedTaskId) {
@@ -978,6 +991,7 @@ function registerIpcHandlers(): void {
     showDesktopNotification(input);
   });
   ipcMain.handle("desktop:pick-files", () => pickFiles());
+  ipcMain.handle("desktop:pick-host-folder", () => pickHostFolder());
   ipcMain.handle("desktop:save-url-to-file", (_event, input: DesktopDownloadInput) => saveUrlToFile(input));
   ipcMain.handle("desktop:reveal-path", (_event, input: DesktopRevealPathInput) => revealPath(input));
   ipcMain.handle("desktop:open-external", (_event, targetUrl: string) => safeOpenExternal(targetUrl));

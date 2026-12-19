@@ -2,6 +2,7 @@ import path from "node:path";
 import {
   WORKSPACE_MEMORY_DIRNAME,
   WORKSPACE_MEMORY_MAIN_FILENAME,
+  type RunHostFolder,
   type TaskSource
 } from "@meowbert/shared";
 import { buildMemorySection } from "./memory-prompt.js";
@@ -37,6 +38,7 @@ export interface SystemPromptRuntimeOptions {
     remoteWebUrl: string | null;
     lastSyncError: string | null;
   }>;
+  hostFolders?: RunHostFolder[];
   memoryEnabled?: boolean;
   thoughtPersistenceEnabled?: boolean;
   memoryMainFilePath?: string | null;
@@ -348,6 +350,46 @@ function buildLiveSyncSection(options: SystemPromptRuntimeOptions): string {
   ].join("\n");
 }
 
+function buildHostFoldersSection(options: SystemPromptRuntimeOptions): string {
+  const folders = options.hostFolders ?? [];
+  if (folders.length === 0) {
+    return "";
+  }
+
+  const mounted = folders.filter((folder) => folder.status === "mounted");
+  const skipped = folders.filter((folder) => folder.status === "skipped_other_device");
+  if (mounted.length === 0 && skipped.length === 0) {
+    return "";
+  }
+
+  const lines: string[] = ["## Attached Host Folders", ""];
+  if (mounted.length > 0) {
+    const access = options.taskFilesystemReadOnly ? "read-only" : "read-write";
+    lines.push(
+      `The user attached live folders from their computer (${access}). Changes to writable folders directly modify their files on disk.`,
+      ""
+    );
+    for (const folder of mounted) {
+      const displayPath = folder.mountedPath ?? folder.hostPath;
+      const scope = folder.scope === "context" ? "project context" : "task";
+      lines.push(`- \`${displayPath}\` — ${folder.name} (${scope})`);
+    }
+  }
+
+  if (skipped.length > 0) {
+    if (mounted.length > 0) {
+      lines.push("");
+    }
+    lines.push("Host folders linked on another device (not accessible from this run):");
+    for (const folder of skipped) {
+      const owner = folder.deviceName ? ` on ${folder.deviceName}` : "";
+      lines.push(`- "${folder.name}"${owner}`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
 interface SystemPromptPaths {
   envRoot: string;
   workspaceRoot: string;
@@ -573,6 +615,7 @@ export function buildSystemPrompt(
         })
       : []),
     buildLiveSyncSection(options),
+    buildHostFoldersSection(options),
     buildCanvasSection(options),
     "## Tool Usage Notes",
     "",

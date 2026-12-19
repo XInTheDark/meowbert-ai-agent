@@ -90,6 +90,7 @@ interface TaskDetailConversationPaneProps {
   onRemoveAttachment: (id: string) => void;
   onToggleAttachmentForceInclude?: (id: string) => void;
   onAttachFiles: (files: FileList | File[] | null) => void;
+  onAttachHostFolder?: () => void | Promise<void>;
   onOpenEnvironmentFiles?: () => void;
   onOpenProjectFiles?: () => void;
   onOpenCanvases?: () => void;
@@ -337,6 +338,7 @@ export function TaskDetailConversationPane(props: TaskDetailConversationPaneProp
                 onRemoveAttachment={props.onRemoveAttachment}
                 onToggleAttachmentForceInclude={props.onToggleAttachmentForceInclude}
                 onAttachFiles={props.onAttachFiles}
+                onAttachHostFolder={props.onAttachHostFolder}
                 onOpenEnvironmentFiles={props.onOpenEnvironmentFiles}
                 onOpenProjectFiles={props.onOpenProjectFiles}
                 onOpenCanvases={props.onOpenCanvases}

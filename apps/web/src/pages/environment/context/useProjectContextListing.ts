@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { buildHostFolderEntryPath } from "@meowbert/shared/host-folders";
 import type { ApiClient } from "../../../lib/api";
-import type { ProjectFileEntry, ProjectFileListResponse } from "../../../lib/types";
+import type { HostFolderLink, ProjectFileEntry, ProjectFileListResponse } from "../../../lib/types";
 import { buildProjectContextPath } from "../../../lib/utils";
 import { stripContextPrefix } from "./contextPaths";
 
@@ -9,6 +10,18 @@ interface UseProjectContextListingOptions {
   projectId: string | null;
   setError: (error: string | null) => void;
   onLoadStart: () => void;
+}
+
+function hostFolderToEntry(link: HostFolderLink): ProjectFileEntry {
+  return {
+    name: link.name,
+    relativePath: buildHostFolderEntryPath(link.id),
+    kind: "directory",
+    sizeBytes: null,
+    createdAt: link.createdAt,
+    modifiedAt: null,
+    hostFolder: link
+  };
 }
 
 // Lists a folder inside the project's context. A context folder that doesn't exist yet is shown empty.
@@ -38,19 +51,36 @@ export function useProjectContextListing(options: UseProjectContextListingOption
     setLoadError(null);
     setError(null);
     onLoadStart();
+    const hostFoldersPromise = nextPath === ""
+      ? api.get<{ items?: unknown[] }>(`/api/projects/${projectId}/host-folders`)
+          .then((response) => (Array.isArray(response?.items)
+            ? response.items.filter((item): item is HostFolderLink => (
+                Boolean(item)
+                && typeof item === "object"
+                && typeof (item as Partial<HostFolderLink>).id === "string"
+                && typeof (item as Partial<HostFolderLink>).hostPath === "string"
+                && typeof (item as Partial<HostFolderLink>).deviceId === "string"
+              ))
+            : []))
+          .catch(() => [] as HostFolderLink[])
+      : Promise.resolve([] as HostFolderLink[]);
     try {
-      const response = await api.get<ProjectFileListResponse>(
-        `/api/projects/${projectId}/files?path=${encodeURIComponent(buildProjectContextPath(nextPath))}`
-      );
+      const [response, hostFolders] = await Promise.all([
+        api.get<ProjectFileListResponse>(
+          `/api/projects/${projectId}/files?path=${encodeURIComponent(buildProjectContextPath(nextPath))}`
+        ),
+        hostFoldersPromise
+      ]);
       setCwd(stripContextPrefix(response.cwd));
       setParentPath(response.parentPath ? stripContextPrefix(response.parentPath) : null);
-      setEntries(response.items);
+      setEntries([...hostFolders.map(hostFolderToEntry), ...response.items]);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message === "Directory not found") {
+        const hostFolders = await hostFoldersPromise;
         setCwd(nextPath);
         setParentPath(nextPath ? nextPath.split("/").slice(0, -1).join("/") || "" : null);
-        setEntries([]);
+        setEntries(hostFolders.map(hostFolderToEntry));
         return;
       }
       setLoadError(message);

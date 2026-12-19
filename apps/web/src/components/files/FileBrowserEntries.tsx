@@ -100,7 +100,7 @@ export function FileBrowserEntries(props: FileBrowserEntriesProps) {
               <ExplorerRow
                 key={entry.relativePath}
                 className={`file-row file-list-row ${props.selectedPaths.has(entry.relativePath) ? "selected" : ""}`}
-                title={entry.relativePath}
+                title={entry.hostFolder ? entry.hostFolder.hostPath : entry.relativePath}
                 onClick={(event) => props.onEntryClick(entry, index, event)}
                 onDoubleClick={() => props.onEntryDoubleClick(entry)}
                 onContextMenu={(event) => props.onContextMenu(event, entry, index)}
@@ -126,10 +126,15 @@ export function FileBrowserEntries(props: FileBrowserEntriesProps) {
                         Live
                       </span>
                     ) : null}
+                    {entry.hostFolder ? (
+                      <span className="badge muted" title={entry.hostFolder.hostPath}>
+                        Host
+                      </span>
+                    ) : null}
                   </span>
                 </ExplorerCell>
                 <ExplorerCell className="muted-text file-entry-meta">{entry.sizeBytes !== null ? formatBytes(entry.sizeBytes) : "--"}</ExplorerCell>
-                <ExplorerCell className="muted-text file-entry-meta">{entry.kind}</ExplorerCell>
+                <ExplorerCell className="muted-text file-entry-meta">{entry.hostFolder ? "host folder" : entry.kind}</ExplorerCell>
                 <ExplorerCell className="muted-text file-entry-meta" title={entry.createdAt ?? undefined}>
                   {entry.createdAt ? formatDateTime(entry.createdAt) : "--"}
                 </ExplorerCell>

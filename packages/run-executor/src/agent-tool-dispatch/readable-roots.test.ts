@@ -15,6 +15,20 @@ describe("resolveToolReadableRoots", () => {
       ] });
     expect(roots).toEqual(["/task", "/scratch", "/project", "/workspace", "/owned/mount"]);
   });
+  it("adds mounted host folders and excludes skipped or non-absolute entries", () => {
+    const roots = resolveToolReadableRoots({
+      taskDir: "/task",
+      taskScratchDir: "/scratch",
+      envRoot: "/project",
+      workspaceRoot: "/workspace",
+      hostFolders: [
+        { id: "1", scope: "context", deviceId: "d1", deviceName: "Mac", grantId: "g1", name: "repo", hostPath: "/Users/jerry/repo", status: "mounted", mountedPath: "/Users/jerry/repo" },
+        { id: "2", scope: "context", deviceId: "d2", deviceName: "Other", grantId: "g2", name: "other", hostPath: "/Users/other/repo", status: "skipped_other_device" },
+        { id: "3", scope: "task", deviceId: "d1", deviceName: "Mac", grantId: "g3", name: "rel", hostPath: "relative/path", status: "mounted" }
+      ]
+    });
+    expect(roots).toEqual(["/task", "/scratch", "/project", "/workspace", "/Users/jerry/repo"]);
+  });
   it("reads workspace task-run files outside the current project but rejects other workspaces", async () => {
     const storage = await fs.mkdtemp(path.join(os.tmpdir(), "viewer-roots-"));
     try {

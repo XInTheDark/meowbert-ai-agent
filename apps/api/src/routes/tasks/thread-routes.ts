@@ -1,4 +1,5 @@
 import { localTaskMutationError, validateProjectExecutionTarget } from "../../services/devices/execution-targets.js";
+import { validateTaskHostFolderAttachments } from "../../services/host-folders/store.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { getPromptEntitlementStatus, recordPromptUsageIfRequired } from "../../services/billing/entitlements.js";
 import { requireVisiblePlatformAgentSelectionForUser } from "../../services/platform/platform-agents.js";
@@ -46,6 +47,13 @@ async function handleCreateTaskThread(request: FastifyRequest, reply: FastifyRep
         tools: body.tools
       });
   if (localError) return reply.status(400).send({ error: localError });
+  const hostFolderError = await validateTaskHostFolderAttachments({
+    userId: request.user.id,
+    executionTarget: body.executionTarget ?? null,
+    taskIdForTargetLookup: body.executionTarget ? undefined : params.taskId,
+    attachments: body.attachments
+  });
+  if (hostFolderError) return reply.status(400).send({ error: hostFolderError });
   await ensureTaskHistoryWarm(params.taskId, { executionOnly: false });
   const entitlement = await getPromptEntitlementStatus(request.user.id);
 

@@ -110,6 +110,7 @@ export * from "./antigravity-rotation.js";
 export * from "./antigravity-account-choice.js";
 export * from "./packvcs-settings.js";
 export * from "./desktop-contract.js";
+export * from "./host-folders.js";
 export * from "./project-api-types.js";
 export * from "./source-entries.js";
 export * from "./task-api-types.js";

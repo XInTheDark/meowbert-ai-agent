@@ -22,6 +22,7 @@ export interface LocalExecutionConfig { deviceWorkspaces?: Array<{ id: string; f
 export interface DesktopLocalExecutorOptions extends DeviceApiOptions {
   liveDriveEnabled?: boolean; liveFolders?: LiveFolderManager;
   onLiveFolderConsent?: (folder: LocalLiveFolder) => Promise<boolean>;
+  getHostFolderGrants?: () => Promise<Record<string, string>>;
   maxConcurrentRuns: number; deviceId: string; executorVersion: string; storageBackendId: string; storageRoot: string;
   scratchRoot: string; resourcesRoot: string; downloadConsent: boolean;
   workspaceRoots?: Record<string, string>;

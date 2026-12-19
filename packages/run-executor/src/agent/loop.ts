@@ -638,6 +638,7 @@ function buildDispatchContext(execution: AgentExecutionContext, turn: ModelTurnR
     publishMidRunMessages: () => publishMidRunMessages(execution),
     deliverPlainText: canMessageUserMidRun(execution) && !isSwarmLane(execution),
     liveSyncFiles: execution.prepared.liveSyncFiles,
+    hostFolders: execution.prepared.hostFolders,
     driveStorageSearch: execution.prepared.driveStorageSearch,
     sandbox: execution.prepared.sandbox,
     shellEnvOverrides: execution.prepared.shellEnvOverrides,

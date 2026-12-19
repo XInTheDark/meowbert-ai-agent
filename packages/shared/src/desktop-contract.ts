@@ -5,10 +5,13 @@ export interface DesktopActiveContext {
   environmentId: string | null;
 }
 
+export type { DesktopPickedHostFolder } from "./host-folders.js";
+
 export interface DesktopLocalExecutionSettings {
   liveDriveEnabled?: boolean;
   liveDriveConsents?: Record<string, boolean>;
   workspaceRoots?: Record<string, string>;
+  hostFolderGrants?: Record<string, string>;
   defaultMode?: "sandbox" | "host";
   hostConsent?: boolean;
   hostShellEnabled?: boolean;

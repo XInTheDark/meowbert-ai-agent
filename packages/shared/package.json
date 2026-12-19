@@ -200,6 +200,10 @@
     "./memory-write-lock": {
       "types": "./dist/memory-write-lock.d.ts",
       "default": "./dist/memory-write-lock.js"
+    },
+    "./host-folders": {
+      "types": "./dist/host-folders.d.ts",
+      "default": "./dist/host-folders.js"
     }
   },
   "scripts": {

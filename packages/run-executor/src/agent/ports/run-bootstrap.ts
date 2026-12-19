@@ -1,4 +1,4 @@
-import type { PlatformModelCompatibilityMode, PlatformModelType } from "@meowbert/shared";
+import type { PlatformModelCompatibilityMode, PlatformModelType, RunHostFolder } from "@meowbert/shared";
 import type { TaskSnapshot } from "../types.js";
 import type { TaskLiveSyncFileSummary } from "../live-sync-types.js";
 import type { RunToolCallStart } from "./run-control.js";
@@ -15,6 +15,8 @@ export interface RunBootstrap {
   runStartedAt: string;
   roots: RunRoots;
   liveSyncFiles: TaskLiveSyncFileSummary[];
+  // Host folders attached to the project's Context or this task. Older control planes omit it.
+  hostFolders?: RunHostFolder[];
   // The workspace's own files are stored on Google Drive and can be searched there. Older
   // control planes omit it.
   driveStorageSearch?: boolean;

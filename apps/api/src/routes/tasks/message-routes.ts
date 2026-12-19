@@ -1,4 +1,8 @@
 import { localTaskMutationError } from "../../services/devices/execution-targets.js";
+import {
+  upsertTaskHostFolderAttachments,
+  validateTaskHostFolderAttachments
+} from "../../services/host-folders/store.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { query } from "../../lib/db.js";
 import { getPromptEntitlementStatus, recordPromptUsageIfRequired } from "../../services/billing/entitlements.js";
@@ -74,6 +78,12 @@ async function handlePostTaskMessage(request: FastifyRequest, reply: FastifyRepl
   const access = await assertTaskMember(params.taskId, request.user.id);
   const localError = await localTaskMutationError(params.taskId, request.user.id, { tools: body.tools });
   if (localError) return reply.status(400).send({ error: localError });
+  const hostFolderError = await validateTaskHostFolderAttachments({
+    userId: request.user.id,
+    taskIdForTargetLookup: params.taskId,
+    attachments: body.attachments
+  });
+  if (hostFolderError) return reply.status(400).send({ error: hostFolderError });
   await ensureTaskHistoryWarm(params.taskId);
   const entitlement = await getPromptEntitlementStatus(request.user.id);
 
@@ -113,6 +123,13 @@ async function handlePostTaskMessage(request: FastifyRequest, reply: FastifyRepl
     connectorContextId
   });
   if (queued) {
+    await upsertTaskHostFolderAttachments({
+      workspaceId: access.workspaceId,
+      environmentId: access.environmentId,
+      taskId: params.taskId,
+      userId: request.user.id,
+      attachments: body.attachments
+    });
     if (body.interactiveCanvasId) {
       await touchProjectCanvasTask({ canvasId: body.interactiveCanvasId, taskId: params.taskId });
     }
@@ -292,6 +309,12 @@ async function handleEditTaskMessage(request: FastifyRequest, reply: FastifyRepl
   const access = await assertTaskMember(params.taskId, request.user.id);
   const localError = await localTaskMutationError(params.taskId, request.user.id, { tools: body.tools });
   if (localError) return reply.status(400).send({ error: localError });
+  const hostFolderError = await validateTaskHostFolderAttachments({
+    userId: request.user.id,
+    taskIdForTargetLookup: params.taskId,
+    attachments: body.attachments
+  });
+  if (hostFolderError) return reply.status(400).send({ error: hostFolderError });
   await ensureTaskHistoryWarm(params.taskId);
   const entitlement = await getPromptEntitlementStatus(request.user.id);
 
@@ -324,6 +347,13 @@ async function handleEditTaskMessage(request: FastifyRequest, reply: FastifyRepl
     throw new Error("Only user messages can be edited");
   }
   const [message] = await readTaskPayloads(params.taskId, "messages", messageRes.rows);
+  await upsertTaskHostFolderAttachments({
+    workspaceId: access.workspaceId,
+    environmentId: access.environmentId,
+    taskId: params.taskId,
+    userId: request.user.id,
+    attachments: body.attachments
+  });
 
   const run = await replaceTaskMessageAndEnqueue({
     taskId: params.taskId,

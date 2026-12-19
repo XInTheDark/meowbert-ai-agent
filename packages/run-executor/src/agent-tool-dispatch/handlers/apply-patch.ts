@@ -173,14 +173,18 @@ export async function handleApplyPatch(
     ? path.resolve(ctx.envRoot, swarmSharedRootPath(ctx.swarm.run.rootTaskPath))
     : null;
   if (sharedRoot) await ensureSharedRootForPatch(sharedRoot, ctx.taskDir, invocation.operations);
+  const mountedHostFolderPaths = (ctx.hostFolders ?? [])
+    .filter((folder) => folder.status === "mounted" && path.isAbsolute(folder.hostPath))
+    .map((folder) => folder.hostPath);
   const writableRoots = ctx.swarm?.run.lane
-    ? [ctx.taskDir, ctx.taskScratchDir, ...(sharedRoot ? [sharedRoot] : [])]
+    ? [ctx.taskDir, ctx.taskScratchDir, ...(sharedRoot ? [sharedRoot] : []), ...(!ctx.readOnly ? mountedHostFolderPaths : [])]
     : resolveApplyPatchWritableRoots({
       taskDir: ctx.taskDir,
       taskScratchDir: ctx.taskScratchDir,
       envRoot: ctx.envRoot,
       workspaceRoot: ctx.workspaceRoot,
       workspaceRootIsStorageUnit: ctx.workspaceRootIsStorageUnit,
+      hostFolderPaths: mountedHostFolderPaths,
       readOnly: ctx.readOnly
     });
 

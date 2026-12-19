@@ -11,6 +11,7 @@ import { publishMemorySynthesisEvent } from "../../workspaces/memory-synthesis-e
 import { applySelectedSwarmPresetInTx, resolveSelectedSwarmPreset } from "../../agent-swarm/preset-selection.js";
 import type { ProjectCanvasIntent } from "../../canvases/project-canvases.js";
 import { applyFollowUpTaskSettingsInTx } from "./follow-up-settings.js";
+import { upsertTaskHostFolderAttachmentsInTx } from "../../host-folders/store.js";
 import {
   buildUserMessageContent,
   type TaskMessageAttachment,
@@ -90,6 +91,13 @@ export async function appendTaskUserMessageAndEnqueue(input: {
       ]
     );
     const messageId = insertedMessage.rows[0].id;
+    await upsertTaskHostFolderAttachmentsInTx(client, {
+      workspaceId: input.workspaceId,
+      environmentId: input.environmentId,
+      taskId: input.taskId,
+      userId: input.userId ?? null,
+      attachments: input.attachments
+    });
     await touchTaskHistoryActivity(client, input.taskId, insertedMessage.rows[0].created_at);
 
     if (selectedSwarmPreset) {

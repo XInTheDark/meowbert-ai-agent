@@ -2,6 +2,7 @@ import { configureLocalRunPlatform } from "./local-run-platform";
 import { localRunEnvironment } from "./local-run-environment";
 import { randomUUID } from "node:crypto";
 import { prepareRunLiveFolders } from "../live-folders/run-folders";
+import { prepareRunHostFolders } from "./host-folders";
 import fs from "node:fs/promises";
 import { localRunRelocationNote } from "./local-run-paths";
 import { verifyDeviceWorkspace, resolveDevicePath } from "../workspace-files/roots";
@@ -115,6 +116,8 @@ export function startLocalRun(options: DesktopLocalExecutorOptions, api: DeviceA
       } catch { throw new StorageNotReadyError("Waiting for storage: Docker Desktop cannot access the selected mount."); }
       storageStage = "live Drive folders";
       const liveSyncFiles = await prepareRunLiveFolders({ options, bootstrap, runId: notice.run_id, token: claim.token, consumer: folderConsumer, host, signal: abort.signal });
+      storageStage = "attached host folders";
+      const hostFolders = await prepareRunHostFolders({ options, bootstrap, host });
       storageStage = "task folder";
       const workspaceRelocationNote = await localRunRelocationNote(path.resolve(envRoot, bootstrap.snapshot.task.task_root_path), { workspaceRoot, envRoot });
       configureLocalRunPlatform({ platform, options, taskId: notice.payload_json.taskId, signal: abort.signal,
@@ -126,7 +129,7 @@ export function startLocalRun(options: DesktopLocalExecutorOptions, api: DeviceA
       await runAgentJob(notice.payload_json, localRunEnvironment({ options, taskId: notice.payload_json.taskId, host,
         image, skillsRootDir, settings, installId, signal: abort.signal, platform, client, remote, workspaceRelocationNote,
         bridgeSession: bridgeSession ?? undefined,
-        bootstrap: { ...bootstrap, liveSyncFiles, roots: { ...bootstrap.roots, workspaceRoot, envRoot } },
+        bootstrap: { ...bootstrap, liveSyncFiles, hostFolders, roots: { ...bootstrap.roots, workspaceRoot, envRoot } },
         onMachine: (value) => { machine = value; } }));
     } catch (error) {
       const storageUnavailable = !executing && ["ENOENT", "EIO", "ESTALE", "ENOTCONN", "ETIMEDOUT", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "");

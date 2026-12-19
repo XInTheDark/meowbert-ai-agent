@@ -10,6 +10,7 @@ export function resolveApplyPatchWritableRoots(input: {
   envRoot: string;
   workspaceRoot: string;
   workspaceRootIsStorageUnit?: boolean;
+  hostFolderPaths?: string[];
   readOnly: boolean;
 }): string[] {
   if (!input.readOnly) {
@@ -17,7 +18,8 @@ export function resolveApplyPatchWritableRoots(input: {
       input.taskDir,
       input.taskScratchDir,
       input.envRoot,
-      resolveWorkspaceSandboxRoot(input.workspaceRoot, input.workspaceRootIsStorageUnit)
+      resolveWorkspaceSandboxRoot(input.workspaceRoot, input.workspaceRootIsStorageUnit),
+      ...(input.hostFolderPaths ?? [])
     ];
   }
 

@@ -9,12 +9,12 @@ import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import { buildProjectContextPath, getProjectContextNotes, getProjectJsonPayload } from "../../lib/utils";
 import { useAttachableSources } from "../../sources/useAttachableSources";
 import type { WorkspaceSourceSummary } from "../../sources/sourceTypes";
-import { stripContextPrefix } from "./context/contextPaths";
 import { ProjectContextDialogs } from "./context/ProjectContextDialogs";
 import { ProjectContextMenu } from "./context/ProjectContextMenu";
 import { ProjectContextPreviewPane } from "./context/ProjectContextPreviewPane";
 import { ProjectContextToolbar } from "./context/ProjectContextToolbar";
 import { useProjectContextActions } from "./context/useProjectContextActions";
+import { useProjectContextHostFolders } from "./context/useProjectContextHostFolders";
 import { useProjectContextListing } from "./context/useProjectContextListing";
 import { ProjectUnavailable } from "./ProjectUnavailable";
 
@@ -39,17 +39,27 @@ export function ProjectContextPage() {
   const resetSelectionRef = useRef<() => void>(() => undefined);
   const handleLoadStart = useCallback(() => resetSelectionRef.current(), []);
   const listing = useProjectContextListing({ api, projectId: activeProjectId, setError, onLoadStart: handleLoadStart });
+  const hostFolders = useProjectContextHostFolders({
+    api,
+    projectId: activeProjectId,
+    entries: listing.entries,
+    loadEntries: listing.loadEntries
+  });
   const selection = useFileSelection({
     entries: listing.entries,
-    onOpenDirectory: (relativePath) => void listing.loadEntries(stripContextPrefix(relativePath)),
+    onOpenDirectory: hostFolders.openDirectory,
     onContextMenuOpening: () => undefined
   });
   resetSelectionRef.current = selection.resetSelection;
   const preview = useFilePreview({ api, scope, selectedEntry: selection.selectedEntry, setError });
   const downloads = useFileDownloads({ scope, cwd: buildProjectContextPath(listing.cwd), setError });
   const actions = useProjectContextActions({ projectId: activeProjectId, projectPayload, listing, resetSelection: selection.resetSelection, setError });
+  hostFolders.setRevealHandler(actions.revealHostFolder);
   const { isDragOver, dropZoneHandlers } = useFileDropZone((files) => void actions.uploadFiles(files));
   const selectedEntry = selection.selectedEntry;
+  const contextMenuEntry = selection.contextMenu?.path
+    ? listing.entries.find((entry) => entry.relativePath === selection.contextMenu?.path) ?? null
+    : null;
   const noteTargetEntry = noteTargetPath ? listing.entries.find((entry) => entry.relativePath === noteTargetPath) ?? null : null;
 
   useEffect(() => {
@@ -77,6 +87,7 @@ export function ProjectContextPage() {
           onViewModeChange={selection.setViewMode}
           onRemoveSelected={() => void actions.deletePaths(selection.selectedRelativePaths)}
           onUploadFiles={(files) => void actions.uploadFiles(files)}
+          onAttachHostFolder={hostFolders.canAttachHostFolder ? () => void actions.attachHostFolder() : undefined}
           onCreateTextFile={() => setIsCreateTextFileOpen(true)}
           onAttachFromSource={setSelectedSource}
         />
@@ -109,8 +120,11 @@ export function ProjectContextPage() {
             filePreview={preview.preview}
             isLoadingPreview={preview.isLoading}
             isDownloading={downloads.isDownloading}
-            previewDownloadUrl={selectedEntry ? scope.downloadUrl(selectedEntry.relativePath) : null}
+            previewDownloadUrl={selectedEntry && !selectedEntry.hostFolder ? scope.downloadUrl(selectedEntry.relativePath) : null}
             previewToken={token}
+            canRevealHostFolder={hostFolders.canRevealHostFolder(selectedEntry?.hostFolder)}
+            onRevealHostFolder={selectedEntry?.hostFolder ? () => void actions.revealHostFolder(selectedEntry.hostFolder!) : undefined}
+            onUnlinkHostFolder={selectedEntry?.hostFolder ? () => void actions.deletePaths([selectedEntry.relativePath]) : undefined}
             onDownload={(relativePath) => void downloads.download([relativePath])}
             onEditNote={() => setNoteTargetPath(selectedEntry?.relativePath ?? null)}
             onClose={selection.resetSelection}
@@ -124,6 +138,9 @@ export function ProjectContextPage() {
         selectedRelativePaths={selection.selectedRelativePaths}
         selectedPathSet={selection.selectedPaths}
         hasNoteForPath={!!(selection.contextMenu?.path && contextNotes[selection.contextMenu.path])}
+        isHostFolder={Boolean(contextMenuEntry?.hostFolder)}
+        canRevealHostFolder={hostFolders.canRevealHostFolder(contextMenuEntry?.hostFolder)}
+        onRevealHostFolder={contextMenuEntry?.hostFolder ? () => void actions.revealHostFolder(contextMenuEntry.hostFolder!) : undefined}
         isDownloading={downloads.isDownloading}
         onDownload={(paths) => void downloads.download(paths)}
         onEditNote={() => setNoteTargetPath(selection.contextMenu?.path ?? null)}

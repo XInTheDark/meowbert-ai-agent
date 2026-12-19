@@ -1,6 +1,9 @@
 import path from "node:path";
+import type { RunHostFolder } from "@meowbert/shared";
+
 interface ToolReadableRootsInput {
   liveSyncFiles?: Array<{ provider: string; linkKind: string; taskRelativePath: string }>;
+  hostFolders?: RunHostFolder[];
   taskDir: string;
   taskScratchDir: string;
   envRoot: string;
@@ -18,6 +21,7 @@ export function resolveToolReadableRoots(ctx: ToolReadableRootsInput): string[] 
     ctx.taskScratchDir,
     ctx.envRoot,
     ctx.workspaceRoot,
-    ...(ctx.liveSyncFiles ?? []).filter((file) => file.provider === "google-drive" && file.linkKind === "folder" && path.isAbsolute(file.taskRelativePath)).map((file) => file.taskRelativePath)
+    ...(ctx.liveSyncFiles ?? []).filter((file) => file.provider === "google-drive" && file.linkKind === "folder" && path.isAbsolute(file.taskRelativePath)).map((file) => file.taskRelativePath),
+    ...(ctx.hostFolders ?? []).filter((folder) => folder.status === "mounted" && path.isAbsolute(folder.hostPath)).map((folder) => folder.hostPath)
   ];
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ root: "" }));
 vi.mock("electron", () => ({ app: { getPath: () => state.root }, safeStorage: { isEncryptionAvailable: () => false } }));
-import { readBootstrapData, saveAuthToken, saveLocalExecutionSettings, saveServerProfilesState, saveActiveContext, grantLiveDriveConsent } from "./state";
+import { readBootstrapData, saveAuthToken, saveLocalExecutionSettings, saveServerProfilesState, saveActiveContext, grantLiveDriveConsent, grantHostFolder, readHostFolderGrants } from "./state";
 state.root = await fs.mkdtemp(path.join(os.tmpdir(), "meowbert-state-"));
 afterAll(() => fs.rm(state.root, { recursive: true, force: true }));
 it("isolates storage and download consent per server while retaining concurrent settings writes", async () => {
@@ -33,4 +33,20 @@ it("retains native Drive consent through stale preferences and clears it when li
   await saveLocalExecutionSettings({ ...saved, liveDriveEnabled: false });
   expect((await readBootstrapData()).localExecutionSettings.liveDriveConsents).toEqual({});
   expect(await grantLiveDriveConsent(settings.serverBaseUrl!, settings.deviceId, connectionId)).toBe(false);
+});
+
+it("persists deduplicated host folder grants across settings saves", async () => {
+  const folder = path.join(state.root, "picked-folder");
+  await fs.mkdir(folder, { recursive: true });
+  const canonical = await fs.realpath(folder);
+  const first = await grantHostFolder(folder);
+  const second = await grantHostFolder(folder);
+  expect(second.grantId).toBe(first.grantId);
+  expect(first.hostPath).toBe(canonical);
+  expect(first.name).toBe("picked-folder");
+
+  const current = (await readBootstrapData()).localExecutionSettings;
+  await saveLocalExecutionSettings({ ...current, maxConcurrentRuns: 5, hostFolderGrants: {} });
+  const grants = await readHostFolderGrants(current.serverBaseUrl!, current.deviceId);
+  expect(grants[first.grantId]).toBe(canonical);
 });

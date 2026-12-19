@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, FileText, FolderOpen, Link2, Loader2, Palette, Paperclip, Upload } from "lucide-react";
+import { ChevronDown, FileText, FolderOpen, FolderSymlink, Link2, Loader2, Palette, Paperclip, Upload } from "lucide-react";
 import { MenuSheet } from "../mobile/MenuSheet";
 import {
   useChatToolsDropdownPlacement,
@@ -20,6 +20,7 @@ interface AttachFilesMenuProps {
   isBusy?: boolean;
   onUploadFiles?: (files: File[]) => void | Promise<void>;
   onUploadFolder?: (files: File[]) => void | Promise<void>;
+  onAttachHostFolder?: () => void | Promise<void>;
   onCreateTextFile?: () => void;
   onOpenProjectFiles?: () => void;
   onOpenCanvases?: () => void;
@@ -70,13 +71,14 @@ export function AttachFilesMenu(props: AttachFilesMenuProps) {
 
   const canUploadFiles = typeof props.onUploadFiles === "function";
   const canUploadFolder = typeof props.onUploadFolder === "function";
+  const canAttachHostFolder = typeof props.onAttachHostFolder === "function";
   const canCreateTextFile = typeof props.onCreateTextFile === "function";
   const canOpenProject = typeof props.onOpenProjectFiles === "function";
   const canOpenCanvases = typeof props.onOpenCanvases === "function";
   const sourceActions = props.sourceActions ?? [];
   const hasActions = useMemo(
-    () => canUploadFiles || canUploadFolder || canCreateTextFile || canOpenProject || canOpenCanvases || sourceActions.length > 0,
-    [canCreateTextFile, canOpenCanvases, canOpenProject, canUploadFiles, canUploadFolder, sourceActions.length]
+    () => canUploadFiles || canUploadFolder || canAttachHostFolder || canCreateTextFile || canOpenProject || canOpenCanvases || sourceActions.length > 0,
+    [canAttachHostFolder, canCreateTextFile, canOpenCanvases, canOpenProject, canUploadFiles, canUploadFolder, sourceActions.length]
   );
 
   const triggerLabel = props.buttonLabel ?? "Attach files";
@@ -173,6 +175,22 @@ export function AttachFilesMenu(props: AttachFilesMenuProps) {
                   <span className="chat-tools-item-label">
                     <FolderOpen size={14} />
                     Upload folder
+                  </span>
+                </button>
+              ) : null}
+              {canAttachHostFolder ? (
+                <button
+                  type="button"
+                  className="chat-tools-item"
+                  onClick={() => {
+                    closeMenu();
+                    runAsyncAction(props.onAttachHostFolder);
+                  }}
+                  role="menuitem"
+                >
+                  <span className="chat-tools-item-label">
+                    <FolderSymlink size={14} />
+                    Host folder
                   </span>
                 </button>
               ) : null}

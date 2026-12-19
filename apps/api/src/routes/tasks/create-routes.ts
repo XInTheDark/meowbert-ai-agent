@@ -10,6 +10,7 @@ import {
 import { query } from "../../lib/db.js";
 import { config } from "../../lib/config.js";
 import { loadLocalProjectStorage, localTaskFeatureError } from "../../services/devices/execution-targets.js";
+import { validateTaskHostFolderAttachments } from "../../services/host-folders/store.js";
 import { createLongHorizonWorkflowTask } from "../../services/tasks/task-workflows.js";
 import { createAgentSwarmTask } from "../../services/agent-swarm/creation.js";
 import { resolveAgentSwarmSettings } from "../../services/agent-swarm/settings.js";
@@ -164,6 +165,41 @@ function isUsableSwarmLeader(presets: PlatformAgentPreset[], settings: AgentSwar
   return Boolean(leader && resolvePlatformAgentPresetMode(leader) !== "agent_swarm");
 }
 
+async function validateLocalCreateTaskRequest(input: {
+  envId: string;
+  userId: string;
+  body: ReturnType<typeof createTaskBodySchema.parse>;
+  swarmSettings: AgentSwarmSettings | null;
+}): Promise<string | null> {
+  const { body } = input;
+  if (body.executionTarget?.kind === "local") {
+    if (!config.localExecution.enabled || config.runApi === undefined) {
+      return "Local execution is disabled on this server.";
+    }
+    const featureError = localTaskFeatureError({
+      workflow: input.swarmSettings ? { type: "agent_swarm" } : body.workflow,
+      schedule: body.schedule,
+      tools: body.tools,
+      bridge: body.executionTarget.bridge === true
+    });
+    if (featureError) return featureError;
+    const device = await query<{ id: string }>(
+      `SELECT id FROM devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND ((platform = 'darwin' AND architecture = 'arm64') OR (platform = 'win32' AND architecture IN ('x64', 'arm64'))) AND ($3 <> 'host' OR consent_json->>'hostMode' = 'true')`,
+      [body.executionTarget.deviceId, input.userId, body.executionTarget.mode]
+    );
+    if ((device.rowCount ?? 0) === 0) {
+      return "The selected local device is unavailable.";
+    }
+    try { await loadLocalProjectStorage(input.envId); }
+    catch (error) { return error instanceof Error ? error.message : String(error); }
+  }
+  return validateTaskHostFolderAttachments({
+    userId: input.userId,
+    executionTarget: body.executionTarget ?? { kind: "cloud" },
+    attachments: body.attachments
+  });
+}
+
 async function handleCreateTask(request: FastifyRequest, reply: FastifyReply) {
   const params = environmentParams.parse(request.params);
   const body = createTaskBodySchema.parse(request.body);
@@ -204,26 +240,14 @@ async function handleCreateTask(request: FastifyRequest, reply: FastifyReply) {
   if (swarmSettings && !isUsableSwarmLeader(visibleAgentContext.presets, swarmSettings)) {
     return reply.status(400).send({ error: "This Agent Swarm's leader agent is not available to you." });
   }
-  if (body.executionTarget?.kind === "local") {
-    if (!config.localExecution.enabled || config.runApi === undefined) {
-      return reply.status(400).send({ error: "Local execution is disabled on this server." });
-    }
-    const featureError = localTaskFeatureError({
-      workflow: swarmSettings ? { type: "agent_swarm" } : body.workflow,
-      schedule: body.schedule,
-      tools: body.tools,
-      bridge: body.executionTarget.bridge === true
-    });
-    if (featureError) return reply.status(400).send({ error: featureError });
-    const device = await query<{ id: string }>(
-      `SELECT id FROM devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND ((platform = 'darwin' AND architecture = 'arm64') OR (platform = 'win32' AND architecture IN ('x64', 'arm64'))) AND ($3 <> 'host' OR consent_json->>'hostMode' = 'true')`,
-      [body.executionTarget.deviceId, request.user.id, body.executionTarget.mode]
-    );
-    if ((device.rowCount ?? 0) === 0) {
-      return reply.status(400).send({ error: "The selected local device is unavailable." });
-    }
-    try { await loadLocalProjectStorage(params.envId); }
-    catch (error) { return reply.status(400).send({ error: error instanceof Error ? error.message : String(error) }); }
+  const localValidationError = await validateLocalCreateTaskRequest({
+    envId: params.envId,
+    userId: request.user.id,
+    body,
+    swarmSettings
+  });
+  if (localValidationError) {
+    return reply.status(400).send({ error: localValidationError });
   }
   if (fileHost.kind === "server" && body.executionTarget?.kind === "local") await ensureEnvironmentStorageRoot(environment);
   const defaultTimezone = validateIanaTimezone(body.clientTimezone);

@@ -14,6 +14,7 @@ interface ProjectContextToolbarProps {
   onViewModeChange: (mode: "list" | "grid") => void;
   onRemoveSelected: () => void;
   onUploadFiles: (files: File[]) => void;
+  onAttachHostFolder?: () => void | Promise<void>;
   onCreateTextFile: () => void;
   onAttachFromSource: (source: WorkspaceSourceSummary) => void;
 }
@@ -62,6 +63,7 @@ export function ProjectContextToolbar(props: ProjectContextToolbarProps) {
           isBusy={props.isUploading}
           onUploadFiles={props.onUploadFiles}
           onUploadFolder={props.onUploadFiles}
+          onAttachHostFolder={props.onAttachHostFolder}
           onCreateTextFile={props.onCreateTextFile}
           sourceActions={props.sources.map((source) => ({
             id: source.id,

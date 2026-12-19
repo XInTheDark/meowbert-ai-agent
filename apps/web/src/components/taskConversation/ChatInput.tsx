@@ -32,6 +32,7 @@ interface ChatInputProps {
   onRemoveAttachment: (id: string) => void;
   onToggleAttachmentForceInclude?: (id: string) => void;
   onAttachFiles: AttachFiles;
+  onAttachHostFolder?: () => void | Promise<void>;
   onOpenEnvironmentFiles?: () => void;
   onOpenProjectFiles?: () => void;
   onOpenCanvases?: () => void;
@@ -167,6 +168,7 @@ export function ChatInput({
   onRemoveAttachment,
   onToggleAttachmentForceInclude,
   onAttachFiles,
+  onAttachHostFolder,
   onOpenEnvironmentFiles,
   onOpenProjectFiles,
   onOpenCanvases,
@@ -409,6 +411,7 @@ export function ChatInput({
         fileInputRef={fileInputRef}
         popoverPlacement={popoverPlacement}
         onAttachFiles={onAttachFiles}
+        onAttachHostFolder={onAttachHostFolder}
         onOpenCreateTextFile={() => setIsCreateTextFileOpen(true)}
         openProjectFiles={openProjectFiles}
         onOpenCanvases={onOpenCanvases}

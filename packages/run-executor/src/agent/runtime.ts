@@ -9,6 +9,7 @@ import {
   WORKSPACE_DEFAULT_TOOLSET_CANVAS_SKILL_ID as CANVAS_SKILL_ID,
   type PlatformModelCompatibilityMode,
   type PlatformModelType,
+  type RunHostFolder,
   type TaskExecutionJob
 } from "@meowbert/shared";
 import type { MachineHandle as DockerSandboxHandle } from "@meowbert/shared/docker-sandbox";
@@ -76,6 +77,7 @@ export interface PreparedAgentRunContext {
   taskDir: string;
   taskScratchDir: string;
   liveSyncFiles: TaskLiveSyncFileSummary[];
+  hostFolders: RunHostFolder[];
   driveStorageSearch: boolean;
   runStartedAt: Date;
   baseEnvironmentJsonPayload: Record<string, unknown>;
@@ -547,6 +549,7 @@ function assemblePreparedContext(
     taskDir: state.taskDir,
     taskScratchDir: state.taskScratchDir,
     liveSyncFiles: bootstrap.liveSyncFiles,
+    hostFolders: bootstrap.hostFolders ?? [],
     driveStorageSearch: bootstrap.driveStorageSearch === true,
     runStartedAt: new Date(bootstrap.runStartedAt),
     baseEnvironmentJsonPayload: runtime.baseEnvironmentJsonPayload,

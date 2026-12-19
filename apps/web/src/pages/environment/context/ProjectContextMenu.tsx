@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Download, Loader2, NotebookPen, RefreshCw, Trash2 } from "lucide-react";
+import { Download, FolderOpen, Loader2, NotebookPen, RefreshCw, Trash2, Unlink } from "lucide-react";
 import { FileContextMenu } from "../../../components/files/FileContextMenu";
 
 interface ProjectContextMenuProps {
@@ -7,7 +7,10 @@ interface ProjectContextMenuProps {
   selectedRelativePaths: string[];
   selectedPathSet: Set<string>;
   hasNoteForPath: boolean;
+  isHostFolder?: boolean;
+  canRevealHostFolder?: boolean;
   isDownloading?: boolean;
+  onRevealHostFolder?: () => void;
   onDownload: (paths: string[]) => void;
   onEditNote: () => void;
   onDelete: (paths: string[]) => void;
@@ -63,6 +66,29 @@ export function ProjectContextMenu(props: ProjectContextMenuProps) {
   return (
     <FileContextMenu x={props.contextMenu.x} y={props.contextMenu.y} onClose={props.onClose}>
       {targetPath ? (
+        props.isHostFolder && !isMultiSelection ? (
+          <>
+            {props.canRevealHostFolder && props.onRevealHostFolder ? (
+              <MenuButton
+                icon={<FolderOpen size={16} />}
+                label="Reveal folder"
+                onClick={() => {
+                  props.onRevealHostFolder?.();
+                  props.onClose();
+                }}
+              />
+            ) : null}
+            <MenuButton
+              icon={<Unlink size={16} />}
+              label="Unlink"
+              onClick={() => {
+                props.onDelete([targetPath]);
+                props.onClose();
+              }}
+              danger
+            />
+          </>
+        ) : (
         <>
           {isMultiSelection ? (
             <MenuButton
@@ -102,6 +128,7 @@ export function ProjectContextMenu(props: ProjectContextMenuProps) {
             danger
           />
         </>
+        )
       ) : (
         <MenuButton
           icon={<RefreshCw size={16} />}

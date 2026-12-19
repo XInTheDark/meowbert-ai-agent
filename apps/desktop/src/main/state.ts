@@ -7,6 +7,7 @@ import type {
   DesktopActiveContext,
   DesktopBootstrapData,
   DesktopLocalExecutionSettings,
+  DesktopPickedHostFolder,
   DesktopServerProfilesState,
   DesktopShortcutPreferences
 } from "../shared";
@@ -154,6 +155,7 @@ function sanitizeLocalExecutionSettings(input: unknown): DesktopLocalExecutionSe
     : {};
   return {
     workspaceRoots: Object.fromEntries(Object.entries(candidate.workspaceRoots ?? {}).filter(([id, root]) => /^[a-f0-9-]{36}$/i.test(id) && typeof root === "string" && path.isAbsolute(root))),
+    hostFolderGrants: Object.fromEntries(Object.entries(candidate.hostFolderGrants ?? {}).filter(([id, root]) => /^[0-9a-f-]{36}$/i.test(id) && typeof root === "string" && path.isAbsolute(root))),
     liveDriveEnabled: candidate.liveDriveEnabled === true,
     liveDriveConsents: Object.fromEntries(Object.entries(candidate.liveDriveConsents ?? {}).filter(([id, allowed]) => /^[a-f0-9]{64}$/.test(id) && allowed === true)),
     defaultMode: candidate.defaultMode === "host" ? "host" : "sandbox",
@@ -218,6 +220,7 @@ export async function saveLocalExecutionSettings(input: DesktopLocalExecutionSet
     if (!key || input.serverBaseUrl !== key) throw new Error("The selected server changed. Reload Local Execution settings.");
     const previous = state.localExecutionSettingsByServer?.[key];
     const settings = sanitizeLocalExecutionSettings({ ...input, deviceId: previous?.deviceId ?? input.deviceId,
+      hostFolderGrants: previous?.hostFolderGrants ?? {},
       liveDriveConsents: input.liveDriveEnabled ? previous?.liveDriveConsents ?? {} : {} });
     state.localExecutionSettingsByServer ??= {};
     state.localExecutionSettingsByServer[key] = settings;
@@ -233,6 +236,42 @@ export async function grantLiveDriveConsent(serverBaseUrl: string, deviceId: str
     settings.liveDriveConsents = { ...settings.liveDriveConsents, [connectionId]: true };
     return true;
   });
+}
+
+export async function grantHostFolder(folderPath: string): Promise<DesktopPickedHostFolder> {
+  const canonical = await fs.realpath(folderPath);
+  const stats = await fs.stat(canonical);
+  if (!stats.isDirectory()) {
+    throw new Error("The selected path is not a folder.");
+  }
+  return updateState((state) => {
+    const key = activeServerKey(state);
+    const settings = sanitizeLocalExecutionSettings(state.localExecutionSettingsByServer?.[key]);
+    settings.serverBaseUrl = key || null;
+    const grants = { ...(settings.hostFolderGrants ?? {}) };
+    const existing = Object.entries(grants).find(([, grantedPath]) => grantedPath === canonical);
+    const grantId = existing ? existing[0] : randomUUID();
+    grants[grantId] = canonical;
+    settings.hostFolderGrants = grants;
+    state.localExecutionSettingsByServer ??= {};
+    state.localExecutionSettingsByServer[key] = settings;
+    return {
+      deviceId: settings.deviceId,
+      grantId,
+      name: path.basename(canonical) || canonical,
+      hostPath: canonical
+    };
+  });
+}
+
+export async function readHostFolderGrants(serverBaseUrl: string, deviceId: string): Promise<Record<string, string>> {
+  await pendingStateWrite;
+  const state = await readPersistedState();
+  const settings = sanitizeLocalExecutionSettings(state.localExecutionSettingsByServer?.[serverBaseUrl]);
+  if (settings.deviceId !== deviceId) {
+    return {};
+  }
+  return { ...(settings.hostFolderGrants ?? {}) };
 }
 export async function saveAuthToken(token: string | null): Promise<void> {
   await updateState((state) => { state.authToken = encodeToken(token); });

@@ -5,6 +5,8 @@ import { getSandboxNetworkEnabled, type SandboxConfig } from "@meowbert/shared";
 import { buildTaskSandboxMounts } from "@meowbert/run-executor/agent/task-write-scope";
 import { desktopDockerHost } from "../sandbox-image/manager";
 import { verifySandboxLiveFolders } from "../live-folders/sandbox-probe";
+import { isDockerMountSharingError, verifySandboxHostFolders } from "./host-folders";
+import { StorageNotReadyError } from "../storage/storage-not-ready";
 import type { MachineHost, MachineProvider, MachineSpec } from "@meowbert/run-executor/agent/ports/machine-host";
 
 export interface DesktopSandboxMachineOptions {
@@ -17,6 +19,7 @@ export interface DesktopSandboxMachineOptions {
   scratchRoot: string;
   skillsRootDir: string | null;
   liveFolderPaths?: string[];
+  hostFolderPaths?: string[];
   resources?: SandboxConfig["resources"];
 }
 
@@ -57,34 +60,48 @@ export function createDesktopSandboxMachineProvider(options: DesktopSandboxMachi
         readOnly: spec.readOnly,
         skillsRootDir: process.platform === "win32" ? null : options.skillsRootDir
       });
-      const sandbox = await manager.createPersistentSandbox({
-        workingDir: spec.taskDir,
-        networkEnabled: spec.networkEnabled,
-        mounts: [...mounts, ...(options.liveFolderPaths ?? []).map((folder) => ({ path: folder, readOnly: spec.readOnly }))],
-        env: spec.env,
-        runAsRoot: spec.runAsRoot,
-        resources: {
-          memoryMb: Math.min(spec.resources.memoryMb ?? 2048, options.resources?.memoryMb ?? 2048),
-          cpus: Math.min(spec.resources.cpus ?? 2, options.resources?.cpus ?? 2),
-          pids: Math.min(spec.resources.pids ?? 256, options.resources?.pids ?? 256)
-        },
-        signal: spec.signal,
-        labels: {
-          purpose: "task-run",
-          deviceId: options.deviceId,
-          workspaceId: spec.workspaceId,
-          environmentId: spec.environmentId,
-          taskId: spec.taskId,
-          runId: spec.runId
-        },
-        onLifecycleEvent: async (event) => spec.log(event.message, {
-          stage: `desktop.${event.stage}`,
-          phase: event.phase,
-          ...(event.payload ?? {})
-        })
-      });
+      const hostFolderPaths = options.hostFolderPaths ?? [];
+      let sandbox: Awaited<ReturnType<DockerSandboxManager["createPersistentSandbox"]>>;
+      try {
+        sandbox = await manager.createPersistentSandbox({
+          workingDir: spec.taskDir,
+          networkEnabled: spec.networkEnabled,
+          mounts: [
+            ...mounts,
+            ...(options.liveFolderPaths ?? []).map((folder) => ({ path: folder, readOnly: spec.readOnly })),
+            ...hostFolderPaths.map((folder) => ({ path: folder, readOnly: spec.readOnly }))
+          ],
+          env: spec.env,
+          runAsRoot: spec.runAsRoot,
+          resources: {
+            memoryMb: Math.min(spec.resources.memoryMb ?? 2048, options.resources?.memoryMb ?? 2048),
+            cpus: Math.min(spec.resources.cpus ?? 2, options.resources?.cpus ?? 2),
+            pids: Math.min(spec.resources.pids ?? 256, options.resources?.pids ?? 256)
+          },
+          signal: spec.signal,
+          labels: {
+            purpose: "task-run",
+            deviceId: options.deviceId,
+            workspaceId: spec.workspaceId,
+            environmentId: spec.environmentId,
+            taskId: spec.taskId,
+            runId: spec.runId
+          },
+          onLifecycleEvent: async (event) => spec.log(event.message, {
+            stage: `desktop.${event.stage}`,
+            phase: event.phase,
+            ...(event.payload ?? {})
+          })
+        });
+      } catch (error) {
+        if (hostFolderPaths.length > 0 && isDockerMountSharingError(error)) {
+          throw new StorageNotReadyError("Waiting for storage: Docker Desktop cannot mount an attached host folder. Share that folder in Docker Desktop File Sharing settings and retry Local Execution.");
+        }
+        throw error;
+      }
       try {
         await verifySandboxLiveFolders({ sandbox, paths: options.liveFolderPaths ?? [], taskDir: spec.taskDir, readOnly: spec.readOnly });
+        await verifySandboxHostFolders({ sandbox, paths: hostFolderPaths, taskDir: spec.taskDir, readOnly: spec.readOnly });
         await spec.prepareSandbox?.(sandbox);
       } catch (error) {
         await sandbox.stop();

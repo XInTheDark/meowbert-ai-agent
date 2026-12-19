@@ -127,12 +127,22 @@ function normalizeTaskAttachment(value: unknown): TaskAttachment | null {
     relativePath?: unknown;
     sizeBytes?: unknown;
     forceInclude?: unknown;
+    deviceId?: unknown;
+    grantId?: unknown;
   };
 
   if (
-    (candidate.kind !== "note" && candidate.kind !== "file" && candidate.kind !== "directory" && candidate.kind !== "canvas")
+    (candidate.kind !== "note" && candidate.kind !== "file" && candidate.kind !== "directory" && candidate.kind !== "canvas" && candidate.kind !== "host_folder")
     || typeof candidate.label !== "string"
     || typeof candidate.content !== "string"
+  ) {
+    return null;
+  }
+
+  if (
+    candidate.kind === "host_folder"
+    && (typeof candidate.deviceId !== "string" || candidate.deviceId.trim().length === 0
+      || typeof candidate.grantId !== "string" || candidate.grantId.trim().length === 0)
   ) {
     return null;
   }
@@ -155,8 +165,16 @@ function normalizeTaskAttachment(value: unknown): TaskAttachment | null {
     normalized.sizeBytes = sizeBytes;
   }
 
-  if (candidate.forceInclude === true) {
+  if (candidate.forceInclude === true && candidate.kind !== "host_folder") {
     normalized.forceInclude = true;
+  }
+
+  if (typeof candidate.deviceId === "string" && candidate.deviceId.trim().length > 0) {
+    normalized.deviceId = candidate.deviceId.trim();
+  }
+
+  if (typeof candidate.grantId === "string" && candidate.grantId.trim().length > 0) {
+    normalized.grantId = candidate.grantId.trim();
   }
 
   return normalized;

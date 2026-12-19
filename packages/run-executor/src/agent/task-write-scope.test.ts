@@ -156,6 +156,29 @@ describe("task write scope", () => {
     })).toEqual([taskDir, taskScratchDir, envRoot, resolveWorkspaceStorageUnitRoot(workspaceRoot)]);
   });
 
+  it("includes mounted host folders for writable tasks and excludes them for read-only tasks", () => {
+    const { envRoot, workspaceRoot } = createWorkspaceLayout("meowbert-host-write-roots-");
+    const taskDir = path.join(envRoot, ".meowbert", "task-runs", "task-1");
+
+    expect(resolveApplyPatchWritableRoots({
+      taskDir,
+      taskScratchDir,
+      envRoot,
+      workspaceRoot,
+      hostFolderPaths: ["/Users/jerry/Code/app"],
+      readOnly: false
+    })).toContain("/Users/jerry/Code/app");
+
+    expect(resolveApplyPatchWritableRoots({
+      taskDir,
+      taskScratchDir,
+      envRoot,
+      workspaceRoot,
+      hostFolderPaths: ["/Users/jerry/Code/app"],
+      readOnly: true
+    })).toEqual([taskScratchDir]);
+  });
+
   it("detects when an external environment root needs its own readable mount", async () => {
     const { workspaceRoot } = createWorkspaceLayout("meowbert-readable-mounts-");
     const envRoot = createTempDir("meowbert-external-env-");

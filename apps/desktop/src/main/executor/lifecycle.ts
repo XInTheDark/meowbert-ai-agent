@@ -4,7 +4,7 @@ import { cleanupLiveFolderMounts } from "../live-folders/native-mount";
 import { confirmLiveFolderConsent } from "../live-folders/consent";
 import path from "node:path";
 import { app, dialog } from "electron";
-import { readBootstrapData, saveLocalExecutionSettings, listLocalExecutionDeviceIds } from "../state";
+import { readBootstrapData, readHostFolderGrants, saveLocalExecutionSettings, listLocalExecutionDeviceIds } from "../state";
 import type { DesktopLocalExecutionStatus } from "../../shared";
 import { stopDesktopContainers } from "../sandbox-image/resources";
 import { cleanupHostProcesses } from "./host-processes";
@@ -61,6 +61,7 @@ export function startConfiguredLocalExecutor(): Promise<DesktopLocalExecutionSta
       liveFolders: settings.liveDriveEnabled && process.platform === "darwin" ? new LiveFolderManager(liveFoldersRoot,
         path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), "dist"), "live-folder-runtime", "rclone-" + process.arch)) : undefined,
       onLiveFolderConsent: (folder) => confirmLiveFolderConsent(settings.serverBaseUrl!, settings.deviceId, folder),
+      getHostFolderGrants: () => readHostFolderGrants(settings.serverBaseUrl!, settings.deviceId),
       hostConsent: settings.hostConsent, hostShellEnabled: settings.hostShellEnabled,
       computerUseEnabled: settings.computerUseEnabled, hostBrowserEnabled: settings.hostBrowserEnabled,
       bridgeRegistry, ensureBridgeServerStarted,
