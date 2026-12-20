@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import {
+  antigravityCacheLifetimeQuerySchema,
   antigravityLoginCancelInputSchema,
   antigravityLoginCompleteInputSchema,
   antigravityLoginStartInputSchema,
@@ -7,6 +8,7 @@ import {
 } from "@meowbert/shared";
 import { z } from "zod";
 import { assertSuperAdmin } from "../services/admin/admin-settings.js";
+import { getAntigravityCacheLifetimeReport } from "../services/admin/antigravity-cache-lifetime.js";
 import {
   listAdminAntigravityCredentials,
   removeAdminAntigravityCredential,
@@ -33,6 +35,11 @@ export function registerAdminAntigravityRoutes(fastify: Parameters<FastifyPlugin
       getAntigravityRotationSettings()
     ]);
     return { credentials, rotation };
+  });
+
+  fastify.get("/api/admin/antigravity/cache-lifetime", { preHandler: fastify.authenticate }, async (request) => {
+    await assertSuperAdmin(request.user.id);
+    return await getAntigravityCacheLifetimeReport(antigravityCacheLifetimeQuerySchema.parse(request.query));
   });
 
   fastify.put("/api/admin/antigravity/rotation", { preHandler: fastify.authenticate }, async (request) => {

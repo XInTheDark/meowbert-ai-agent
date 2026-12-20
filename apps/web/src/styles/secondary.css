@@ -258,6 +258,39 @@
   background: var(--danger);
 }
 
+.agy-cache {
+  display: grid;
+  gap: .6rem;
+}
+
+.agy-cache-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .75rem;
+}
+
+.agy-cache-header h3,
+.agy-cache > p {
+  margin: 0;
+}
+
+.agy-cache-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.agy-cache-filters select {
+  width: auto;
+}
+
+.agy-cache-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
 .agy-quota-raw {
   margin: .35rem 0 0;
   font-size: var(--fs-xs);

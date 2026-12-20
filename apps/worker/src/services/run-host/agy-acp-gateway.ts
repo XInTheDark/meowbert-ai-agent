@@ -11,6 +11,8 @@ import type { RunFinishedOutcome } from "@meowbert/run-executor/agent/ports/run-
 import { query } from "../../lib/db.js";
 import { chargeSwarmStep } from "../agent-swarm/budget.js";
 import { loadSwarmRunContext } from "../agent-swarm/config.js";
+import type { AgyRequestSampleBatch } from "../agy-acp/agy-prompt-usage-reporter.js";
+import { insertAgyRequestSamples } from "../agy-acp/agy-request-samples.js";
 import { recordRotationFailure } from "../agy-acp/agy-rotation.js";
 import { agySessionPool, computeAgyPrefixFingerprint } from "../agy-acp/agy-session-pool.js";
 import { platformUsageRecorder } from "../tasks/platform-usage.js";
@@ -61,6 +63,18 @@ async function recordAgyUsage(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await reportTurnUsageError(`Failed to record Antigravity token usage: ${message}`);
+  }
+}
+
+// The samples only feed the admin cache lifetime monitor, so a failed insert never affects the run.
+async function recordAgyRequestSamples(run: ServerRunState, batch: AgyRequestSampleBatch): Promise<void> {
+  try {
+    await insertAgyRequestSamples(run.bootstrap.runtime.model, batch);
+  } catch (error) {
+    console.warn("[agy-acp] Failed to store Antigravity request samples", {
+      runId: run.job.runId,
+      error: error instanceof Error ? error.message : String(error)
+    });
   }
 }
 
@@ -178,7 +192,8 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       avoidCredentialIds,
       webSearch,
       signal,
-      onUsage: (counts: ModelUsageCounts) => recordAgyUsage(run, counts, options.reportTurnUsageError)
+      onUsage: (counts: ModelUsageCounts) => recordAgyUsage(run, counts, options.reportTurnUsageError),
+      onRequestSamples: (batch) => recordAgyRequestSamples(run, batch)
     }).then((runtime) => {
       active = runtime;
       return runtime;
@@ -276,7 +291,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       const { runtime, response } = await runTurnWithSessionRestarts(run, request, currentInputLength);
       attachLiveContextUsage(response, runtime.driver.getLatestContextUsage());
       // Return 0 so loop/harness budgets don't double-charge live context occupancy;
-      // actual turn cost is charged directly in onUsage when ACP returns result.usage.
+      // actual cost is charged directly in onUsage, request by request as agy records them.
       return { response, weightedTokens: 0 };
     },
     isQuotaExceeded: () => options.directModels.isQuotaExceeded?.() ?? Promise.resolve(false),

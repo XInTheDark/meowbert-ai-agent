@@ -177,6 +177,10 @@
       "types": "./dist/antigravity-account-choice.d.ts",
       "default": "./dist/antigravity-account-choice.js"
     },
+    "./antigravity-cache-lifetime": {
+      "types": "./dist/antigravity-cache-lifetime.d.ts",
+      "default": "./dist/antigravity-cache-lifetime.js"
+    },
     "./antigravity-usage-probe": {
       "types": "./dist/antigravity-usage-probe.d.ts",
       "default": "./dist/antigravity-usage-probe.js"

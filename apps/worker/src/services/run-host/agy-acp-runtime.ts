@@ -3,6 +3,7 @@ import { isIdleCompactionRun } from "@meowbert/run-executor/agent/idle-compactio
 import { BridgeSession, type BridgeCompletionMode } from "@meowbert/run-executor/bridge/index";
 import type { AgyAccountLease } from "../agy-acp/agy-account-leases.js";
 import { AgyAcpDriver } from "../agy-acp/agy-acp-driver.js";
+import type { AgyRequestSampleBatch } from "../agy-acp/agy-prompt-usage-reporter.js";
 import { ensureWorkerBridgeHost, type WorkerBridgeHost } from "../agy-acp/agy-bridge-host.js";
 import { hydrateAgyProfileById, hydrateSelectedAgyProfile } from "../agy-acp/agy-profile-dir.js";
 import { acquireRotationCredential } from "../agy-acp/agy-rotation.js";
@@ -64,6 +65,7 @@ export interface StartAgyRuntimeInput {
   webSearch: boolean;
   signal?: AbortSignal;
   onUsage: (counts: ModelUsageCounts) => Promise<void>;
+  onRequestSamples: (batch: AgyRequestSampleBatch) => Promise<void>;
 }
 
 interface RuntimeParts {
@@ -87,7 +89,8 @@ function resumePooledRuntime(parts: RuntimeParts, pooled: PooledAgySession): Act
     bridgeSession: session,
     previousInputLength: pooled.lastInputLength,
     completionMode: input.completionMode,
-    onUsage: input.onUsage
+    onUsage: input.onUsage,
+    onRequestSamples: input.onRequestSamples
   });
   return {
     registrationId: input.registrationId,
@@ -122,7 +125,8 @@ async function startFreshRuntime(parts: RuntimeParts, criteria: PooledAgyMatchCr
     agyModel: criteria.agyModel,
     agyThinkingLevel: criteria.agyThinkingLevel,
     keepAliveOnComplete: true,
-    onUsage: input.onUsage
+    onUsage: input.onUsage,
+    onRequestSamples: input.onRequestSamples
   });
   void driver.start();
   return {

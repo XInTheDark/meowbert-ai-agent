@@ -1,0 +1,98 @@
+import type { ModelUsageCounts } from "@meowbert/shared";
+import { describe, expect, it } from "vitest";
+import type { AgyRequestUsageSource } from "./agy-conversation-store.js";
+import { AgyPromptUsageReporter, type AgyRequestSampleBatch } from "./agy-prompt-usage-reporter.js";
+import type { AgyRequestUsage } from "./agy-step-usage.js";
+
+function request(stepIndex: number, startedAtMs: number, finishedAtMs: number, uncached: number, cached: number, output: number): AgyRequestUsage {
+  return {
+    stepIndex,
+    counts: { inputTokens: uncached + cached, cachedInputTokens: cached, cacheWriteInputTokens: 0, outputTokens: output, reasoningTokens: 0 },
+    uncachedInputTokens: uncached,
+    startedAtMs,
+    finishedAtMs
+  };
+}
+
+function total(inputTokens: number, cachedInputTokens: number, outputTokens: number): ModelUsageCounts {
+  return { inputTokens, cachedInputTokens, cacheWriteInputTokens: 0, outputTokens, reasoningTokens: 0 };
+}
+
+function createHarness() {
+  const pending: AgyRequestUsage[] = [];
+  const source: AgyRequestUsageSource = { readNewRequests: async () => pending.splice(0) };
+  const metered: ModelUsageCounts[] = [];
+  const batches: AgyRequestSampleBatch[] = [];
+  const reporter = new AgyPromptUsageReporter("cred-1");
+  reporter.attachSource(source);
+  reporter.setSink({
+    onUsage: (counts) => { metered.push({ ...counts }); },
+    onRequestSamples: (batch) => { batches.push(batch); }
+  });
+  const meteredInput = () => metered.reduce((sum, counts) => sum + counts.inputTokens, 0);
+  return { pending, metered, batches, reporter, meteredInput };
+}
+
+describe("AgyPromptUsageReporter", () => {
+  it("meters each request while the prompt runs and adds nothing when they match the prompt total", async () => {
+    const { pending, metered, batches, reporter } = createHarness();
+    pending.push(request(1, 1_000, 6_000, 9460, 0, 267));
+    reporter.noteRequestFinished();
+    await reporter.finishPrompt(null);
+    expect(metered).toHaveLength(1);
+
+    pending.push(request(3, 8_000, 12_000, 2591, 7234, 104), request(5, 72_000, 75_000, 2250, 7776, 172));
+    await reporter.finishPrompt(total(9825 + 10026, 15010, 276));
+
+    expect(metered.map((counts) => counts.inputTokens)).toEqual([9460, 9825, 10026]);
+    expect(batches.map((batch) => batch.totalsMatch)).toEqual([null, true]);
+    expect(batches[0]!.samples[0]).toMatchObject({ idleSeconds: null, uncachedInputTokens: 9460 });
+    expect(batches[1]!.samples.map((sample) => sample.idleSeconds)).toEqual([2, 60]);
+    expect(batches[1]!.credentialId).toBe("cred-1");
+  });
+
+  it("meters the part of a prompt total that the store did not cover exactly once", async () => {
+    const { pending, metered, batches, reporter, meteredInput } = createHarness();
+    pending.push(request(1, 1_000, 2_000, 4000, 0, 100));
+    await reporter.finishPrompt(total(10_000, 3000, 250));
+
+    expect(meteredInput()).toBe(10_000);
+    expect(metered[1]).toEqual(total(6000, 3000, 150));
+    expect(batches[0]!.totalsMatch).toBe(false);
+  });
+
+  it("meters the whole total when the store yields nothing", async () => {
+    const { metered, batches, reporter } = createHarness();
+    await reporter.finishPrompt(total(186 + 60, 60, 28));
+    expect(metered).toEqual([total(246, 60, 28)]);
+    expect(batches).toEqual([]);
+  });
+
+  it("stops reading requests for the session once they exceed a prompt total", async () => {
+    const { pending, batches, reporter, meteredInput } = createHarness();
+    pending.push(request(1, 1_000, 2_000, 5000, 0, 100));
+    await reporter.finishPrompt(total(4000, 0, 100));
+    expect(batches[0]!.totalsMatch).toBe(false);
+    const meteredBefore = meteredInput();
+
+    pending.push(request(3, 3_000, 4_000, 5000, 0, 100));
+    await reporter.finishPrompt(total(4000, 0, 100));
+    expect(meteredInput() - meteredBefore).toBe(4000);
+    expect(batches).toHaveLength(1);
+  });
+
+  it("keeps what a killed prompt used, and does not charge it again if its result still arrives", async () => {
+    const { pending, batches, reporter, meteredInput } = createHarness();
+    pending.push(request(1, 1_000, 2_000, 4000, 0, 100));
+    reporter.noteRequestFinished();
+    pending.push(request(3, 3_000, 4_000, 1000, 4000, 50));
+    await reporter.close();
+
+    expect(meteredInput()).toBe(9000);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.totalsMatch).toBeNull();
+
+    await reporter.finishPrompt(total(9000, 4000, 150));
+    expect(meteredInput()).toBe(9000);
+  });
+});

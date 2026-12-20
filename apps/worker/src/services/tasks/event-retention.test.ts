@@ -117,6 +117,9 @@ describe("startEventRetentionCleanupLoop", () => {
       if (sql.includes("DELETE FROM email_inbound_debug_events")) {
         return { rowCount: 0, rows: [] } as never;
       }
+      if (sql.includes("DELETE FROM antigravity_request_samples")) {
+        return { rowCount: 0, rows: [] } as never;
+      }
       if (sql.includes("FROM platform_settings")) {
         return { rowCount: 1, rows: [{ debug_mode: false }] } as never;
       }

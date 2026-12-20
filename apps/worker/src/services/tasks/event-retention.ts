@@ -4,6 +4,7 @@ import {
   pruneTaskEvents
 } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
+import { pruneExpiredAgyRequestSamples } from "../agy-acp/agy-request-samples.js";
 
 export const EMAIL_DEBUG_EVENT_RETENTION_DAYS = 14;
 export { TASK_EVENT_RETENTION_LIMIT } from "@meowbert/shared";
@@ -63,15 +64,20 @@ export function startEventRetentionCleanupLoop(): { stop: () => Promise<void> } 
     let nextDelayMs = TASK_EVENT_RETENTION_SAFETY_INTERVAL_MS;
     pendingRun = Promise.all([
       runTaskEventRetentionCleanupOnce(),
-      runEmailDebugEventRetentionCleanupOnce()
+      runEmailDebugEventRetentionCleanupOnce(),
+      pruneExpiredAgyRequestSamples()
     ])
-      .then(([taskDeleted, emailDeleted]) => {
+      .then(([taskDeleted, emailDeleted, agySamplesDeleted]) => {
         if (taskDeleted > 0) {
           nextDelayMs = TASK_EVENT_RETENTION_BACKLOG_INTERVAL_MS;
           console.log(`[event-retention] Pruned ${taskDeleted} excess task event(s)`);
         }
         if (emailDeleted > 0) {
           console.log(`[event-retention] Deleted ${emailDeleted} expired email debug event(s)`);
+        }
+        if (agySamplesDeleted > 0) {
+          nextDelayMs = TASK_EVENT_RETENTION_BACKLOG_INTERVAL_MS;
+          console.log(`[event-retention] Deleted ${agySamplesDeleted} expired Antigravity request sample(s)`);
         }
       })
       .catch((error) => {

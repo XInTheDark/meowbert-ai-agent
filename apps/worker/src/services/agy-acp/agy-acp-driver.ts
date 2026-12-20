@@ -1,6 +1,8 @@
 import type { ModelUsageCounts } from "@meowbert/shared";
 import type { BridgeCompletionMode, BridgeMcpToolResult, BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AcpJsonRpcClient } from "./acp-jsonrpc-client.js";
+import { createAgyConversationUsageSource, resolveAgyConversationDbPath } from "./agy-conversation-store.js";
+import { AgyPromptUsageReporter, type AgyRequestSampleBatch } from "./agy-prompt-usage-reporter.js";
 import {
   buildAgyContinuationNudgePrompt,
   decideAcpPermission,
@@ -41,7 +43,9 @@ export interface AgyAcpDriverOptions {
   maxEndTurnNudges?: number;
   /** Keep the ACP subprocess open after a clean run so follow-ups can reuse the same session. */
   keepAliveOnComplete?: boolean;
+  /** Called for each model request agy records, and for whatever a prompt total holds beyond those. */
   onUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
+  onRequestSamples?: (batch: AgyRequestSampleBatch) => Promise<void> | void;
   onLog?: (message: string, meta?: Record<string, unknown>) => void;
 }
 
@@ -50,6 +54,7 @@ export interface AgyFollowUpTurnInput {
   previousInputLength: number;
   completionMode?: BridgeCompletionMode;
   onUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
+  onRequestSamples?: (batch: AgyRequestSampleBatch) => Promise<void> | void;
 }
 
 function extractTextFromBridgeResult(result: BridgeMcpToolResult): string {
@@ -65,7 +70,7 @@ export class AgyAcpDriver {
   private readonly allowedTools: ReadonlySet<string>;
   private activeBridgeSession: BridgeSession;
   private activeCompletionMode: BridgeCompletionMode;
-  private activeOnUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
+  private readonly usageReporter: AgyPromptUsageReporter;
   private client: AcpJsonRpcClient | null = null;
   private acpSessionId: string | null = null;
   private tierName: string | null = null;
@@ -90,7 +95,8 @@ export class AgyAcpDriver {
     this.options = options;
     this.activeBridgeSession = options.bridgeSession;
     this.activeCompletionMode = options.completionMode ?? "default";
-    this.activeOnUsage = options.onUsage;
+    this.usageReporter = new AgyPromptUsageReporter(options.profile.credentialId);
+    this.usageReporter.setSink({ onUsage: options.onUsage, onRequestSamples: options.onRequestSamples });
     const allowed = new Set(getAllowedAgyBridgeToolNames());
     allowed.add("read_file");
     if (options.webSearch === true) {
@@ -131,7 +137,7 @@ export class AgyAcpDriver {
     this.onIdleExit = null;
     this.activeBridgeSession = input.bridgeSession;
     this.activeCompletionMode = input.completionMode ?? "default";
-    this.activeOnUsage = input.onUsage;
+    this.usageReporter.setSink({ onUsage: input.onUsage, onRequestSamples: input.onRequestSamples });
     this.turnCancelled = false;
     this.inFlightMcpCalls = 0;
     this.runPromise = this.executeTurn(this.acpSessionId, input.previousInputLength);
@@ -176,6 +182,8 @@ export class AgyAcpDriver {
     if (this.client) {
       await this.client.closeGracefully(this.acpSessionId).catch(() => undefined);
     }
+    // The profile cleanup below removes agy's conversation store, so the last requests are read first.
+    await this.usageReporter.close();
     await this.options.profile.cleanupAndSync({
       tierName: this.tierName,
       tierId: this.tierId,
@@ -291,6 +299,8 @@ export class AgyAcpDriver {
         if (notification.method === "session/update") {
           this.noteTurnActivity();
           const update = (notification.params as { update?: Record<string, unknown> } | undefined)?.update;
+          // agy sends usage_update after every model request, well before the prompt returns.
+          if (update?.sessionUpdate === "usage_update") this.usageReporter.noteRequestFinished();
           if (update?.sessionUpdate === "usage_update" && typeof update.used === "number" && Number.isFinite(update.used)) {
             const size = typeof update.size === "number" && Number.isFinite(update.size) ? update.size : 0;
             this.latestContextUsage = { used: Math.max(0, Math.floor(update.used)), size: Math.max(0, Math.floor(size)) };
@@ -330,6 +340,8 @@ export class AgyAcpDriver {
     const sessionId = typeof newSession.sessionId === "string" ? newSession.sessionId : null;
     if (!sessionId) throw new Error("Antigravity ACP session/new did not return a sessionId.");
     this.acpSessionId = sessionId;
+    const conversationDbPath = resolveAgyConversationDbPath(this.options.profile.homeDir, sessionId);
+    this.usageReporter.attachSource(conversationDbPath ? createAgyConversationUsageSource(conversationDbPath) : null);
 
     const tier = extractAgyTierMeta(newSession);
     this.tierName = tier.tierName;
@@ -457,10 +469,7 @@ export class AgyAcpDriver {
       });
       this.clearTimers();
 
-      const usage = parseAgyUsageCounts(result?.usage);
-      if (usage) {
-        await this.activeOnUsage?.(usage);
-      }
+      await this.usageReporter.finishPrompt(parseAgyUsageCounts(result?.usage));
 
       if (this.stopped || this.isBridgeTerminal()) return;
       const stopReason = typeof result?.stopReason === "string" ? result.stopReason : "unknown";

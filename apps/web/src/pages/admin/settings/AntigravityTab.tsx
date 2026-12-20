@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ExternalLink, Plus, X } from "lucide-react";
 import { useAdminAntigravity } from "./useAdminAntigravity";
 import { AntigravityAccountList } from "./AntigravityAccountList";
+import { AntigravityCacheLifetime } from "./AntigravityCacheLifetime";
 import { AntigravityRotationSettings } from "./AntigravityRotationSettings";
 
 function AntigravityLoginPanel(props: {
@@ -125,6 +126,7 @@ export function AntigravityTab() {
           </button>
         </div>
       ) : null}
+      {state.credentials.length > 0 ? <AntigravityCacheLifetime credentials={state.credentials} /> : null}
     </section>
   );
 }

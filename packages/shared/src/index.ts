@@ -108,6 +108,7 @@ export * from "./idle-compaction-settings.js";
 export * from "./antigravity.js";
 export * from "./antigravity-rotation.js";
 export * from "./antigravity-account-choice.js";
+export * from "./antigravity-cache-lifetime.js";
 export * from "./packvcs-settings.js";
 export * from "./desktop-contract.js";
 export * from "./host-folders.js";

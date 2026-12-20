@@ -24,7 +24,9 @@ beforeEach(async () => {
   vi.resetAllMocks();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
-  api.get.mockResolvedValue({ credentials, rotation });
+  api.get.mockImplementation(async (path: string) => path.includes("/cache-lifetime")
+    ? { days: 7, models: [], unmatchedRequests: 0 }
+    : { credentials, rotation });
   api.put.mockImplementation(async (_path: string, body: { accounts: Array<{ id: string }> }) => ({
     rotation, credentials: body.accounts.map(({ id }) => credentials.find((entry) => entry.id === id))
   }));
