@@ -244,6 +244,8 @@ jobs:
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.csc_identity_auto_discovery }}
+          CSC_FOR_PULL_REQUEST: "true"
+          PUBLISH_FOR_PULL_REQUEST: "true"
           TARGET_GH_TOKEN: ${{ secrets.DESKTOP_RELEASES_GH_TOKEN }}
           FALLBACK_GH_TOKEN: ${{ github.token }}
         run: |
