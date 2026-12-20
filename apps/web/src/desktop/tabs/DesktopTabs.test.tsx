@@ -10,6 +10,16 @@ import { DesktopTabHost } from "./DesktopTabHost";
 import { DesktopTabStrip } from "./DesktopTabStrip";
 import { DesktopTabsProvider } from "./DesktopTabsProvider";
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function clearLocalStorage(): void {
+  try {
+    window.localStorage?.clear?.();
+  } catch {
+    // Node without --localstorage-file exposes a throwing localStorage getter.
+  }
+}
+
 const runningEffects = new Set<string>();
 const effectStarts = new Map<string, number>();
 
@@ -56,6 +66,7 @@ describe("desktop tabs", () => {
   const reportTabsState = vi.fn();
 
   beforeEach(() => {
+    clearLocalStorage();
     runningEffects.clear();
     effectStarts.clear();
     reportTabsState.mockClear();
@@ -83,6 +94,7 @@ describe("desktop tabs", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    clearLocalStorage();
   });
 
   const page = (name: string) => container.querySelector<HTMLElement>(`[data-page="${name}"]`);
