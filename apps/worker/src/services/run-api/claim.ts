@@ -86,6 +86,7 @@ export async function claimRunForApi(input: {
     lastEventSeq: 0,
     modelRequestInFlight: false,
     finishedAt: null,
+    jobMode: job.mode,
     swarm,
     onRunFinished
   });

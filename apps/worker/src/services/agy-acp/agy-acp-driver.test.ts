@@ -645,4 +645,63 @@ describe("AgyAcpDriver", () => {
     bridgeHost.registry.unregister("run-budget");
     await driverDone;
   });
+
+  it("awaits in-flight failure cleanup when stop() is called concurrently", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile } = await createTempProfile();
+    const noToolScript = path.join(profile.rootDir, "fake-concurrent-cleanup.cjs");
+    await fs.writeFile(noToolScript, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      rl.on("line", (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_cleanup" } });
+        else if (msg.method === "session/prompt") send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        else if (msg.method === "session/close") send({ jsonrpc: "2.0", id: msg.id, result: {} });
+      });
+    `, "utf8");
+
+    let releaseCleanup!: () => void;
+    let cleanupStarted!: () => void;
+    const cleanupStartedPromise = new Promise<void>((resolve) => { cleanupStarted = resolve; });
+    let cleanupFinished = false;
+    profile.cleanupAndSync = vi.fn(async () => {
+      cleanupStarted();
+      await new Promise<void>((resolve) => { releaseCleanup = resolve; });
+      cleanupFinished = true;
+      await fs.rm(profile.rootDir, { recursive: true, force: true }).catch(() => undefined);
+    });
+
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const handoff = bridgeHost.registry.register({ runId: "run-cleanup", taskId: "task-cleanup", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [noToolScript],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode,
+      keepAliveOnComplete: true,
+      maxEndTurnNudges: 0
+    });
+
+    const driverDone = driver.start();
+    await expect(session.handleModelTurn({ input: [{ role: "user", content: "Hello" }], tools: [] }))
+      .rejects.toThrow(/without calling meowbert_final_response/i);
+    await cleanupStartedPromise;
+
+    let stopResolved = false;
+    const stopPromise = driver.stop().then(() => { stopResolved = true; });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(stopResolved).toBe(false);
+    expect(cleanupFinished).toBe(false);
+
+    releaseCleanup();
+    await Promise.all([stopPromise, driverDone]);
+    expect(stopResolved).toBe(true);
+    expect(cleanupFinished).toBe(true);
+    bridgeHost.registry.unregister("run-cleanup");
+  });
 });

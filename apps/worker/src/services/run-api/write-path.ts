@@ -32,7 +32,11 @@ async function assertExtendsBranch(stores: RunApiStores, session: RunApiSession,
 }
 
 function defaultSessionRetention(session: RunApiSession): RunFinishedOutcome["sessionRetention"] {
-  if (session.swarm?.context.lane?.kind === "check" || session.swarm?.job.mode === "compact_only") {
+  if (
+    session.jobMode === "compact_only"
+    || session.swarm?.context.lane?.kind === "check"
+    || session.swarm?.job.mode === "compact_only"
+  ) {
     return "discard";
   }
   return undefined;
@@ -78,10 +82,11 @@ async function applyWrite(stores: RunApiStores, session: RunApiSession, method: 
     if (!await stores.leases.releaseForStorage({ runId: session.runId, epoch: session.epoch })) {
       throw new RunApiFailure("lease_lost", "This storage-wait claim has ended.");
     }
-    session.finishedAt = Date.now();
+    const shouldNotify = session.finishedAt === null;
+    session.finishedAt ??= Date.now();
     session.storageWait = true;
     abortModelOperation(session);
-    notifyRunFinished(session, resolveRunFinishedOutcome(session, method, request));
+    if (shouldNotify) notifyRunFinished(session, resolveRunFinishedOutcome(session, method, request));
     return { pending: true };
   }
   if (method === "control.appendMessage") await assertExtendsBranch(stores, session, request);
@@ -96,13 +101,14 @@ async function applyWrite(stores: RunApiStores, session: RunApiSession, method: 
   const swarmRunEnded = (SWARM_RUN_ENDING_METHODS as readonly string[]).includes(method)
     && (result as { refused?: string } | null)?.refused === undefined;
   if (method === "control.complete" || method === "control.fail" || swarmRunEnded) {
-    session.finishedAt = Date.now();
+    const shouldNotify = session.finishedAt === null;
+    session.finishedAt ??= Date.now();
     abortModelOperation(session);
     const outcome = resolveRunFinishedOutcome(session, method, request);
     try {
       await stores.leases.release({ runId: session.runId, epoch: session.epoch });
     } finally {
-      notifyRunFinished(session, outcome);
+      if (shouldNotify) notifyRunFinished(session, outcome);
     }
   }
   return result;

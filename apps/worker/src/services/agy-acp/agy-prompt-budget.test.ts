@@ -175,4 +175,70 @@ describe("prepareAgySessionPrompt", () => {
     expect(prepared.promptText).toContain(prepared.stagedContextPath!);
     expect(await fs.readFile(prepared.stagedContextPath!, "utf8")).toContain(bigCjkLog);
   });
+
+  it("falls back to budgeting the full initial prompt when previousInputLength reaches the end of input", async () => {
+    const mediaDir = await makeMediaDir();
+    const body = {
+      instructions: "Follow workspace rules.",
+      input: [
+        { role: "user", content: "Old context " + "x".repeat(30_000) },
+        { role: "user", content: "LATEST_RETRY_REQUEST" }
+      ],
+      tools: [
+        { type: "function", name: "final_response", description: "Finish", parameters: { type: "object", properties: {} } }
+      ]
+    };
+    const claimed = extractInitialPromptBundle(body);
+    let seq = 0;
+
+    const prepared = await prepareAgySessionPrompt({
+      stagedResult: claimed,
+      requestBody: body,
+      previousInputLength: body.input.length,
+      mediaDir,
+      nextFileIndex: () => ++seq,
+      maxBytes: 12_000
+    });
+
+    expect(prepared.trimmed).toBe(true);
+    expect(utf8Bytes(prepared.promptText)).toBeLessThanOrEqual(12_000);
+    expect(prepared.promptText).toContain("[Meowbert Bridge — Strict Proxy Mode]");
+    expect(prepared.promptText).toContain("LATEST_RETRY_REQUEST");
+    expect(prepared.promptText).toContain("### AVAILABLE MEOWBERT TOOLS");
+  });
+
+  it("drops older non-tool turns before raw slicing when many omission markers overflow the reserve", async () => {
+    const mediaDir = await makeMediaDir();
+    const input: unknown[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      input.push({ role: "user", content: `Turn ${i}: short question` });
+      input.push({ type: "function_call", call_id: `c${i}`, name: "exec", arguments: "{}" });
+      input.push({ type: "function_call_output", call_id: `c${i}`, output: "BIG_TOOL_" + "z".repeat(10_000) });
+      input.push({ role: "assistant", content: `Turn ${i}: short answer` });
+    }
+    input.push({ role: "user", content: "FINAL_USER_REQUEST_MUST_SURVIVE" });
+    const body = {
+      instructions: "Core instructions.",
+      input,
+      tools: [
+        { type: "function", name: "final_response", description: "Finish", parameters: { type: "object", properties: {} } }
+      ]
+    };
+    const claimed = extractInitialPromptBundle(body);
+    let seq = 0;
+
+    const prepared = await prepareAgySessionPrompt({
+      stagedResult: claimed,
+      requestBody: body,
+      mediaDir,
+      nextFileIndex: () => ++seq,
+      maxBytes: 8_000
+    });
+
+    expect(prepared.trimmed).toBe(true);
+    expect(utf8Bytes(prepared.promptText)).toBeLessThanOrEqual(8_000);
+    expect(prepared.promptText).toContain("FINAL_USER_REQUEST_MUST_SURVIVE");
+    expect(prepared.promptText).toContain("### AVAILABLE MEOWBERT TOOLS");
+    expect(prepared.promptText).not.toContain("prompt trimmed to fit ACP inline limit");
+  });
 });

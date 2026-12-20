@@ -55,6 +55,8 @@ describe("getAntigravityCacheLifetimeReport", () => {
 
     expect(report).toEqual({ days: 30, models: [], unmatchedRequests: 0 });
     const sampleCall = mockedQuery.mock.calls.find(([sql]) => sql.includes("GROUP BY model, bucket"))!;
+    const unmatchedCall = mockedQuery.mock.calls.find(([sql]) => sql.includes("totals_match = false"))!;
     expect(sampleCall[1]).toEqual([30, credentialId, 18, 24, "Asia/Singapore"]);
+    expect(unmatchedCall[1]).toEqual([30, credentialId, 18, 24, "Asia/Singapore"]);
   });
 });

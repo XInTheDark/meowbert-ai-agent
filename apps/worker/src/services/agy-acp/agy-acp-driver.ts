@@ -80,7 +80,7 @@ export class AgyAcpDriver {
   private latestContextUsage: { used: number; size: number } | null = null;
   private lastError: string | null = null;
   private stopped = false;
-  private cleanedUp = false;
+  private cleanupPromise: Promise<void> | null = null;
   private turnCancelled = false;
   private turnActive = false;
   private inFlightMcpCalls = 0;
@@ -114,7 +114,7 @@ export class AgyAcpDriver {
   }
 
   isAlive(): boolean {
-    return Boolean(!this.stopped && !this.cleanedUp && this.acpSessionId && this.client && !this.client.isClosed());
+    return Boolean(!this.stopped && !this.cleanupPromise && this.acpSessionId && this.client && !this.client.isClosed());
   }
 
   setCompletionMode(mode: BridgeCompletionMode): void {
@@ -174,24 +174,26 @@ export class AgyAcpDriver {
     await this.cleanup();
   }
 
-  private async cleanup(): Promise<void> {
-    if (this.cleanedUp) return;
-    this.cleanedUp = true;
-    this.clearTimers();
-    this.unsubscribeToolActivity?.();
-    this.unsubscribeToolActivity = null;
-    this.unregisterMediaDir?.();
-    this.unregisterMediaDir = null;
-    if (this.client) {
-      await this.client.closeGracefully(this.acpSessionId).catch(() => undefined);
-    }
-    // The profile cleanup below removes agy's conversation store, so the last requests are read first.
-    await this.usageReporter.close();
-    await this.options.profile.cleanupAndSync({
-      tierName: this.tierName,
-      tierId: this.tierId,
-      lastError: this.lastError
-    });
+  private cleanup(): Promise<void> {
+    if (this.cleanupPromise) return this.cleanupPromise;
+    this.cleanupPromise = (async () => {
+      this.clearTimers();
+      this.unsubscribeToolActivity?.();
+      this.unsubscribeToolActivity = null;
+      this.unregisterMediaDir?.();
+      this.unregisterMediaDir = null;
+      if (this.client) {
+        await this.client.closeGracefully(this.acpSessionId).catch(() => undefined);
+      }
+      // The profile cleanup below removes agy's conversation store, so the last requests are read first.
+      await this.usageReporter.close();
+      await this.options.profile.cleanupAndSync({
+        tierName: this.tierName,
+        tierId: this.tierId,
+        lastError: this.lastError
+      });
+    })();
+    return this.cleanupPromise;
   }
 
   private clearTimers(): void {

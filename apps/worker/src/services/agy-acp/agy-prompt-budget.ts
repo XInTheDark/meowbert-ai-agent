@@ -284,6 +284,44 @@ function assembleConversationWithOmissions(
   return sections;
 }
 
+function resolvePromptSlice(
+  requestBody: Record<string, unknown>,
+  previousInputLength: number | undefined,
+  extraMediaBlocks: string[]
+): { isInitial: boolean; rawItems: unknown[] } {
+  const allItems = Array.isArray(requestBody.input) ? requestBody.input : [];
+  if (typeof previousInputLength === "number" && previousInputLength >= 0 && previousInputLength < allItems.length) {
+    const delta = allItems.slice(previousInputLength);
+    const hasDeltaText = delta.some((item) => formatInputItemForPrompt(item).text !== null);
+    if (hasDeltaText || extraMediaBlocks.length > 0) {
+      return { isInitial: false, rawItems: delta };
+    }
+  }
+  return { isInitial: true, rawItems: allItems };
+}
+
+function shrinkSelectedToFit(
+  conversation: FormattedItem[],
+  selected: Map<number, string>,
+  render: () => string,
+  maxBytes: number
+): string {
+  const latestUserIndex = [...conversation].reverse().find((item) => item.kind === "user")?.index ?? -1;
+  const droppableIndices = [
+    ...conversation.filter((item) => item.kind === "tool" && selected.has(item.index)).map((item) => item.index),
+    ...conversation
+      .filter((item) => item.kind !== "tool" && item.index !== latestUserIndex && selected.has(item.index))
+      .map((item) => item.index)
+  ];
+
+  let assembled = render();
+  while (utf8Bytes(assembled) > maxBytes && droppableIndices.length > 0) {
+    selected.delete(droppableIndices.shift()!);
+    assembled = render();
+  }
+  return assembled;
+}
+
 function buildStructuredBudgetedPrompt(input: {
   requestBody: Record<string, unknown>;
   promptOptions?: BridgePromptOptions;
@@ -294,9 +332,11 @@ function buildStructuredBudgetedPrompt(input: {
   rawLines: number;
   maxBytes: number;
 }): string {
-  const isInitial = typeof input.previousInputLength !== "number";
-  const allItems = Array.isArray(input.requestBody.input) ? input.requestBody.input : [];
-  const rawItems = isInitial ? allItems : allItems.slice(Math.max(0, input.previousInputLength!));
+  const { isInitial, rawItems } = resolvePromptSlice(
+    input.requestBody,
+    input.previousInputLength,
+    input.extraMediaBlocks
+  );
 
   const header = isInitial ? buildStrictProxyHeader(input.promptOptions) : null;
   const overflowNotice = [
@@ -338,10 +378,6 @@ function buildStructuredBudgetedPrompt(input: {
   const convBudget = Math.max(0, remainingAfterFixed - setupBytes - omissionReserve);
 
   const selected = selectConversationItems(conversation, convBudget, input.stagedPath);
-  const selectedToolIndices = conversation
-    .filter((item) => item.kind === "tool" && selected.has(item.index))
-    .map((item) => item.index);
-
   const render = (): string => {
     const convSections = assembleConversationWithOmissions(conversation, selected, input.stagedPath);
     return [header, overflowNotice, setupText, ...convSections, toolsFooter, mediaFooter]
@@ -349,12 +385,7 @@ function buildStructuredBudgetedPrompt(input: {
       .join(SECTION_SEPARATOR);
   };
 
-  let assembled = render();
-  while (utf8Bytes(assembled) > input.maxBytes && selectedToolIndices.length > 0) {
-    selected.delete(selectedToolIndices.shift()!);
-    assembled = render();
-  }
-  return assembled;
+  return shrinkSelectedToFit(conversation, selected, render, input.maxBytes);
 }
 
 function enforceHardByteLimit(text: string, maxBytes: number, stagedPath: string): string {

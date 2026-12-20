@@ -18,7 +18,7 @@ function buildReportPath(filters: CacheLifetimeFilters): string {
   if (filters.hours) {
     params.set("hourFrom", String(filters.hours.from));
     params.set("hourTo", String(filters.hours.to));
-    params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+    params.set("timeZone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   }
   return `/api/admin/antigravity/cache-lifetime?${params.toString()}`;
 }

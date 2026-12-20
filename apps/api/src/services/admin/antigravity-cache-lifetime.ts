@@ -24,6 +24,18 @@ const IDLE_GAP_BUCKET_SQL = `CASE ${ANTIGRAVITY_IDLE_GAP_BUCKETS
     : `WHEN idle_seconds < ${bucket.maxSeconds} THEN '${bucket.key}'`)
   .join(" ")} END`;
 
+const SAMPLE_FILTER_SQL = `occurred_at >= now() - make_interval(days => $1)
+        AND idle_seconds IS NOT NULL
+        AND ($2::uuid IS NULL OR credential_id = $2::uuid)
+        AND ($3::int IS NULL OR (
+          EXTRACT(hour FROM occurred_at AT TIME ZONE $5)::int >= $3::int
+          AND EXTRACT(hour FROM occurred_at AT TIME ZONE $5)::int < $4::int
+        ))`;
+
+function sampleFilterParams(input: AntigravityCacheLifetimeQuery): unknown[] {
+  return [input.days, input.credentialId ?? null, input.hourFrom ?? null, input.hourTo ?? null, input.timeZone];
+}
+
 function loadBucketRows(input: AntigravityCacheLifetimeQuery) {
   return query<BucketRow>(
     `SELECT model,
@@ -32,15 +44,19 @@ function loadBucketRows(input: AntigravityCacheLifetimeQuery) {
             SUM(uncached_input_tokens + cached_input_tokens + cache_write_input_tokens)::text AS input_tokens,
             SUM(cached_input_tokens)::text AS cached_input_tokens
        FROM antigravity_request_samples
-      WHERE occurred_at >= now() - make_interval(days => $1)
-        AND idle_seconds IS NOT NULL
-        AND ($2::uuid IS NULL OR credential_id = $2::uuid)
-        AND ($3::int IS NULL OR (
-          EXTRACT(hour FROM occurred_at AT TIME ZONE $5)::int >= $3::int
-          AND EXTRACT(hour FROM occurred_at AT TIME ZONE $5)::int < $4::int
-        ))
+      WHERE ${SAMPLE_FILTER_SQL}
       GROUP BY model, bucket`,
-    [input.days, input.credentialId ?? null, input.hourFrom ?? null, input.hourTo ?? null, input.timeZone]
+    sampleFilterParams(input)
+  );
+}
+
+function loadUnmatchedCount(input: AntigravityCacheLifetimeQuery) {
+  return query<{ unmatched: string | number }>(
+    `SELECT COUNT(*)::text AS unmatched
+       FROM antigravity_request_samples
+      WHERE ${SAMPLE_FILTER_SQL}
+        AND totals_match = false`,
+    sampleFilterParams(input)
   );
 }
 
@@ -67,13 +83,7 @@ export async function getAntigravityCacheLifetimeReport(
 ): Promise<AntigravityCacheLifetimeReport> {
   const [bucketResult, unmatchedResult, settingsResult] = await Promise.all([
     loadBucketRows(input),
-    query<{ unmatched: string | number }>(
-      `SELECT COUNT(*)::text AS unmatched
-         FROM antigravity_request_samples
-        WHERE occurred_at >= now() - make_interval(days => $1)
-          AND totals_match = false`,
-      [input.days]
-    ),
+    loadUnmatchedCount(input),
     query<{ model_metadata_json: unknown }>("SELECT model_metadata_json FROM platform_settings WHERE id = 1")
   ]);
   const modelMetadata = settingsResult.rows[0]?.model_metadata_json ?? null;

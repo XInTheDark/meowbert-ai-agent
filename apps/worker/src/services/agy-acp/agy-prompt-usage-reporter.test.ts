@@ -95,4 +95,55 @@ describe("AgyPromptUsageReporter", () => {
     await reporter.finishPrompt(total(9000, 4000, 150));
     expect(meteredInput()).toBe(9000);
   });
+
+  it("recovers cleanly when onUsage fails transiently without dropping tokens or leaking metered counts into the next prompt", async () => {
+    const pending: AgyRequestUsage[] = [];
+    const source: AgyRequestUsageSource = { readNewRequests: async () => pending.splice(0) };
+    const metered: ModelUsageCounts[] = [];
+    const batches: AgyRequestSampleBatch[] = [];
+    let failFirst = true;
+    const reporter = new AgyPromptUsageReporter("cred-1");
+    reporter.attachSource(source);
+    reporter.setSink({
+      onUsage: (counts) => {
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("transient db error");
+        }
+        metered.push({ ...counts });
+      },
+      onRequestSamples: (batch) => { batches.push(batch); }
+    });
+
+    pending.push(
+      request(1, 1_000, 2_000, 3000, 0, 50),
+      request(2, 5_000, 6_000, 2000, 1000, 50)
+    );
+    await reporter.finishPrompt(total(6000, 1000, 100));
+
+    // Request 1 failed to meter so its tokens are recovered in the remainder; request 2 metered directly.
+    expect(metered.reduce((sum, counts) => sum + counts.inputTokens, 0)).toBe(6000);
+    expect(batches[0]!.samples).toHaveLength(2);
+
+    // Next prompt starts with clean metered counts and keeps per-request reads enabled.
+    pending.push(request(3, 16_000, 18_000, 1000, 4000, 40));
+    await reporter.finishPrompt(total(5000, 4000, 40));
+    expect(batches[1]!.totalsMatch).toBe(true);
+    expect(batches[1]!.samples[0]!.idleSeconds).toBe(10);
+  });
+
+  it("keeps previousFinishedAtMs monotonic when an earlier step finishes recording after a later step", async () => {
+    const { pending, batches, reporter } = createHarness();
+    pending.push(request(2, 10_000, 20_000, 1000, 0, 10));
+    reporter.noteRequestFinished();
+    await reporter.finishPrompt(total(1000, 0, 10));
+
+    // Out-of-order earlier step arrives after step 2, followed by step 3 at t=25s.
+    pending.push(
+      request(1, 5_000, 8_000, 500, 0, 5),
+      request(3, 25_000, 26_000, 500, 1000, 15)
+    );
+    await reporter.finishPrompt(total(2000, 1000, 20));
+    expect(batches[1]!.samples.map((sample) => sample.idleSeconds)).toEqual([0, 5]);
+  });
 });

@@ -84,11 +84,14 @@ export class AgyPromptUsageReporter {
   /** Settles the prompt that just ended against the total ACP returned for it. */
   finishPrompt(total: ModelUsageCounts | null): Promise<void> {
     return this.enqueue(async () => {
-      if (total) await this.waitForRequestsUpTo(total);
-      else await this.meterNewRequests();
-      const totalsMatch = total ? await this.settleAgainstTotal(total) : null;
-      await this.flushSamples(totalsMatch);
-      this.metered = emptyCounts();
+      try {
+        if (total) await this.waitForRequestsUpTo(total);
+        else await this.meterNewRequests();
+        const totalsMatch = total ? await this.settleAgainstTotal(total) : null;
+        await this.flushSamples(totalsMatch);
+      } finally {
+        this.metered = emptyCounts();
+      }
     });
   }
 
@@ -116,9 +119,15 @@ export class AgyPromptUsageReporter {
     for (const request of await this.source.readNewRequests()) {
       this.sourceHasYieldedRequests = true;
       this.samples.push(this.toSample(request));
-      this.previousFinishedAtMs = request.finishedAtMs;
-      addCounts(this.metered, request.counts);
-      await this.sink.onUsage?.(request.counts);
+      this.previousFinishedAtMs = Math.max(this.previousFinishedAtMs ?? 0, request.finishedAtMs);
+      try {
+        await this.sink.onUsage?.(request.counts);
+        addCounts(this.metered, request.counts);
+      } catch (error) {
+        console.warn("[agy-acp] Failed to meter Antigravity request usage", {
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
     }
   }
 

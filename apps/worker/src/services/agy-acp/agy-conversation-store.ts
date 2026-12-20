@@ -8,7 +8,7 @@ export interface AgyRequestUsageSource {
 
 // A step can be listed before agy has finished recording its usage, so the last steps are read again.
 const RECHECK_STEP_COUNT = 16;
-const BUSY_TIMEOUT_MS = 250;
+const BUSY_TIMEOUT_MS = 50;
 const SESSION_ID_PATTERN = /^[0-9a-zA-Z-]{8,64}$/;
 
 type SqliteModule = typeof import("node:sqlite");

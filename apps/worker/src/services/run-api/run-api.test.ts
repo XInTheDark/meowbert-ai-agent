@@ -61,6 +61,7 @@ async function claim(input: {
   control?: FakeRunControl;
   models?: ModelGateway;
   policy?: RunModelPolicy;
+  jobMode?: RunApiSession["jobMode"];
   onRunFinished?: RunApiSession["onRunFinished"];
 } = {}) {
   const runId = input.runId ?? RUN_ID;
@@ -78,6 +79,7 @@ async function claim(input: {
     lastEventSeq: 0,
     modelRequestInFlight: false,
     finishedAt: null,
+    jobMode: input.jobMode,
     onRunFinished: input.onRunFinished
   };
   harness.sessions.add(session);
@@ -273,6 +275,45 @@ describe("Run API retries", () => {
     const onRunFinished = vi.fn();
     const { token } = await claim({ onRunFinished });
     await client(token).call("control.complete", [{ kind: "status", status: "cancelled" }]);
+    expect(onRunFinished).toHaveBeenCalledExactlyOnceWith({ status: "cancelled" });
+  });
+
+  it("discards sessions on non-swarm compact_only completion and awaits closeAll shutdown hooks", async () => {
+    const compactFinished = vi.fn();
+    const compact = await claim({ runId: "run-compact", jobMode: "compact_only", onRunFinished: compactFinished });
+    await client(compact.token, { runId: "run-compact" }).call("control.complete", [{ kind: "status", status: "completed" }]);
+    expect(compactFinished).toHaveBeenCalledExactlyOnceWith({ status: "completed", sessionRetention: "discard" });
+
+    let releaseShutdown!: () => void;
+    let shutdownCompleted = false;
+    const activeFinished = vi.fn(async () => {
+      await new Promise<void>((resolve) => { releaseShutdown = resolve; });
+      shutdownCompleted = true;
+    });
+    await claim({ runId: "run-active", onRunFinished: activeFinished });
+
+    const closing = harness.sessions.closeAll();
+    expect(activeFinished).toHaveBeenCalledExactlyOnceWith({ status: "cancelled" });
+    expect(shutdownCompleted).toBe(false);
+    releaseShutdown();
+    await closing;
+    expect(shutdownCompleted).toBe(true);
+  });
+
+  it("notifies onRunFinished once if a session is removed while control.complete is in flight", async () => {
+    let releaseComplete!: () => void;
+    const control = createFakeRunControl();
+    control.complete.mockImplementation(() => new Promise((resolve) => {
+      releaseComplete = () => resolve({ updatedStatus: true });
+    }));
+    const onRunFinished = vi.fn();
+    const { token } = await claim({ control, onRunFinished });
+
+    const callPromise = client(token).call("control.complete", [{ kind: "ended" }]);
+    await vi.waitFor(() => expect(control.complete).toHaveBeenCalledOnce());
+    await harness.sessions.remove(RUN_ID);
+    releaseComplete();
+    await callPromise;
     expect(onRunFinished).toHaveBeenCalledExactlyOnceWith({ status: "cancelled" });
   });
 
