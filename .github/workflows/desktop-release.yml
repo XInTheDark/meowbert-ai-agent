@@ -292,13 +292,14 @@ jobs:
           npx --no-install electron-sparkle doctor --app apps/desktop/dist-packages/mac-universal/Meowbert.app
           node apps/desktop/scripts/verify-sparkle.mjs apps/desktop/dist-packages/mac-universal/Meowbert.app/Contents/MacOS/Meowbert
 
-      - name: Generate signed Sparkle appcast
+      - name: Generate signed Sparkle appcast and deltas
         if: runner.os == 'macOS'
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASES_GH_TOKEN || github.token }}
         run: node apps/desktop/scripts/sparkle-appcast.mjs
 
-      - name: Publish Sparkle appcast
+      - name: Publish Sparkle deltas and appcast
         if: ${{ runner.os == 'macOS' && !inputs.build_only }}
         shell: bash
         env:
@@ -308,6 +309,11 @@ jobs:
           set -euo pipefail
           TARGET_REPOSITORY="$(node -e "process.stdout.write(require('./config/desktop-release.cjs').resolveDesktopReleaseEnv().repository)")"
           export GH_TOKEN="${TARGET_GH_TOKEN:-${FALLBACK_GH_TOKEN}}"
+          shopt -s nullglob
+          delta_files=(apps/desktop/dist-packages/*.delta)
+          if (( ${#delta_files[@]} > 0 )); then
+            gh release upload "${RELEASE_TAG}" --repo "${TARGET_REPOSITORY}" --clobber "${delta_files[@]}"
+          fi
           gh release upload "${RELEASE_TAG}" --repo "${TARGET_REPOSITORY}" --clobber apps/desktop/dist-packages/appcast.xml
 
       - name: Upload packaged desktop artifacts
@@ -321,6 +327,7 @@ jobs:
             apps/desktop/dist-packages/*.zip
             apps/desktop/dist-packages/*.exe
             apps/desktop/dist-packages/*.blockmap
+            apps/desktop/dist-packages/*.delta
             apps/desktop/dist-packages/latest*.yml
             apps/desktop/dist-packages/appcast.xml
 
@@ -356,10 +363,14 @@ jobs:
           fi
 
           if [[ "${TAG_NAME}" == "${EXPECTED_TAG}" || "${TAG_NAME}" == "${EXPECTED_V_TAG}" ]]; then
+            APPCAST_FILE="$(mktemp)"
+            trap 'rm -f "${APPCAST_FILE}"' EXIT
+            gh release download "${TAG_NAME}" --repo "${TARGET_REPOSITORY}" --pattern "appcast.xml" --output "${APPCAST_FILE}" --clobber
             gh release view "${TAG_NAME}" --repo "${TARGET_REPOSITORY}" --json assets | node -e '
               const fs = require("node:fs");
               const { assets } = JSON.parse(fs.readFileSync(0, "utf8"));
-              for (const name of [
+              const appcastXml = fs.readFileSync(process.argv[1], "utf8");
+              const required = new Set([
                 "Meowbert-desktop-mac-universal.dmg",
                 "Meowbert-desktop-mac-universal.zip",
                 "Meowbert-desktop-win-x64.exe",
@@ -367,12 +378,17 @@ jobs:
                 "latest.yml",
                 "latest-mac.yml",
                 "appcast.xml"
-              ]) {
+              ]);
+              for (const match of appcastXml.matchAll(/<enclosure\b[^>]*url="([^"]+)"/g)) {
+                const fileName = decodeURIComponent(new URL(match[1]).pathname.split("/").pop() || "");
+                if (fileName) required.add(fileName);
+              }
+              for (const name of required) {
                 if (!assets.some((asset) => asset.name === name && asset.size > 0)) {
                   throw new Error(`Missing or empty release asset: ${name}`);
                 }
               }
-            '
+            ' "${APPCAST_FILE}"
           fi
 
           gh release edit "${TAG_NAME}" --repo "${TARGET_REPOSITORY}" --draft=false

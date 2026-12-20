@@ -46,14 +46,31 @@ NODE
   done
   curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 60 \
     --output "$release_temp/appcast.xml" "$download_base/appcast.xml"
-  node --input-type=module - "$release_temp/appcast.xml" "$download_base/Meowbert-desktop-mac-universal.zip" <<'NODE'
+  node --input-type=module - "$release_temp/appcast.xml" "$download_base/Meowbert-desktop-mac-universal.zip" "$download_base/" "$release_temp/delta-urls.txt" <<'NODE'
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 const xml = readFileSync(process.argv[2], "utf8");
-const enclosure = /<enclosure\b[^>]*>/.exec(xml)?.[0] ?? "";
-assert.ok(enclosure.includes(`url="${process.argv[3]}"`), "Appcast ZIP URL does not match this release.");
-assert.match(enclosure, /sparkle:edSignature="[^"]+"/, "Appcast archive signature is missing.");
+const enclosures = [...xml.matchAll(/<enclosure\b([^>]*)\/?>/g)].map((match) => ({
+  url: /\burl="([^"]+)"/.exec(match[1])?.[1] ?? "",
+  signature: /\bsparkle:edSignature="([^"]+)"/.exec(match[1])?.[1] ?? "",
+  deltaFrom: /\bsparkle:deltaFrom="([^"]+)"/.exec(match[1])?.[1] ?? ""
+}));
+const main = enclosures.find((item) => !item.deltaFrom);
+assert.ok(main && main.url === process.argv[3], "Appcast ZIP URL does not match this release.");
+assert.ok(main.signature.length > 0, "Appcast archive signature is missing.");
+const deltaUrls = [];
+for (const delta of enclosures.filter((item) => item.deltaFrom)) {
+  assert.ok(delta.url.startsWith(process.argv[4]), `Appcast delta URL does not match this release: ${delta.url}`);
+  assert.ok(delta.signature.length > 0, `Appcast delta signature is missing for ${delta.deltaFrom}.`);
+  deltaUrls.push(delta.url);
+}
+writeFileSync(process.argv[5], deltaUrls.join("\n"));
 NODE
+  while IFS= read -r delta_url; do
+    [[ -n "$delta_url" ]] || continue
+    curl --fail --silent --show-error --location --head --output /dev/null \
+      --retry 3 --connect-timeout 15 --max-time 60 "$delta_url"
+  done < "$release_temp/delta-urls.txt"
 }
 
 for dependency in git node gh curl; do
