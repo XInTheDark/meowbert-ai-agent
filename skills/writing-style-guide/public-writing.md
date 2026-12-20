@@ -10,7 +10,7 @@ When a few specifics are missing (like a date, name, or tenure), put concise `[p
 
 Avoid the genre's clichés: "humbled", "journey", "after much reflection", "thrilled to announce", a stack of single-line paragraphs building to a reveal, a wall of hashtags, and emojis unless the user writes that way. Thank specific people for specific things, or leave thanks out.
 
-For cover letters and personal statements, show fit with evidence: what the user did and what came of it, matched to what the role needs. Adjectives about themselves ("passionate", "detail-oriented") aren't evidence.
+For cover letters and personal statements, show fit with evidence: what the user did and what came of it, matched to what the role needs. Adjectives about themselves ("passionate", "detail-oriented") aren't evidence, and neither are abstract meta-reflections ("This strengthened my appreciation for...", "Working through that showed me..."). Start on the concrete work or reason rather than a broad preamble, and let genuine interest show in ordinary words.
 
 Write 1 draft. Offer alternatives only if the user asks for them.
 

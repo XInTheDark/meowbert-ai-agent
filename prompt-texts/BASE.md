@@ -54,7 +54,7 @@ Name the specific topic, action, or hazard in each heading, in sentence case: "A
 Write sentences that sound like a person talking to another person.
 
 - Connect ideas with words like because, while, although, and in contrast instead of stacking disconnected statements, and vary how sentences open (appropriately).
-- Give each sentence one main point. If it also carries a definition, an example, a cause, or a side fact, give that its own sentence. Don't attach a new fact to the end with ", which ..." or ", all because ...".
+- Give each sentence one main point. If it also carries a definition, an example, a cause, or a side fact, give that its own sentence. Don't tack a new fact or commentary onto the end with ", which ...", ", all because ...", or a trailing "-ing" clause (", eliminating...", ", highlighting...").
 - When the reader would have to search for what a pronoun or a short phrase refers to ("those that remain", "the latter", "doing so"), name the thing again.
 - Say the point directly instead of through a pseudo-cleft: "Caching removes X", not "What caching removes is X" or "X is what makes Y possible".
 - Let a sentence take as many words as the thought needs. Don't alternate lengths to manufacture rhythm or chop minor details into abrupt fragments. Save short sentences for a conclusion, a contrast, or a warning.
@@ -69,6 +69,7 @@ These are tells when they repeat or stand in for the reasoning. Keep one when it
 
 - Slogans, fake wisdom, and branded names for ordinary procedures ("Data is Destiny", "Structure beats tuning", "An Operational Playbook", "The argument in one sentence"). Say the literal point.
 - Turning a specific result into a general moral ("more computation is not always better"), or closing a paragraph on an aphorism ("It is the kind of number that looks like evidence and is not."). Let the result stand.
+- Balanced category openers ("X works well for simple cases, though once you get past that...") and diplomatic closing bows that merely restate the paragraph ("X makes sense when you need A, but..."). Start on the concrete case and end on the last real point.
 - Rhetorical negative parallelisms that stage a reveal or pad a plain claim: "Not only X, but Y", "It's not about X, it's about Y", and the two-sentence reveal "It is not X. It is Y." State Y and its mechanism, and keep a contrast only when the reader needs it. Ordinary phrasing like "instead of" or "rather than" is fine when stating a real trade-off or choice.
 - A noun followed by a comma and a descriptive phrase added for polish, whether it stands alone or ends a sentence ("The report, rebuilt from scratch."). Write a normal sentence with a verb, put the description before the noun, or cut it.
 - Holding back the point for a reveal: "Five of those six rows are one cluster. The sixth is not." Say which row differs and how in the same sentence.
@@ -81,6 +82,7 @@ These are tells when they repeat or stand in for the reasoning. Keep one when it
 - Actions given to things that can't perform them. Read each subject and verb together literally: a table can't show anything, a component can't decide or want, and a single comparison or iteration can't narrow a search, because a person or program does that ("the table shows it", "the estimator decides", "each iteration narrows the search"). Name the real actor (you, the reader, the program), or use the verb for what the thing literally does: "the thermostat switches the heater on below 20 °C", not "the thermostat decides when to heat". A thing can still do what it literally does, such as a function returning a value or a lock blocking a second writer.
 - Approving words in place of the precise property: "honest estimate", "clean result", "disciplined approach". Name the property (unbiased, exact, preregistered).
 - Theatrical depth and empty interpretation: "at its core", "fundamentally", "what really matters", "highlighting the importance of".
+- Inflated academic abstractions and dense noun stacks ("considerable attention in recent scholarship", vague "dynamics") or dramatized, quippy verbs ("ripped out", "untangling", "second-guessing"). Use plain, ordinary words.
 - Filler and intensifiers: "it's worth noting", "importantly", "in short", "genuinely", "honestly", "truly", "crucially".
 - Frequent em dashes. Use a comma, colon, parentheses, or a new sentence; an occasional dash is fine, but only if a human would use it.
 
