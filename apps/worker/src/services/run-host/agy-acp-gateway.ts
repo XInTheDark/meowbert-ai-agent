@@ -131,7 +131,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         priority: outcome.sessionRetention === "priority"
       });
     }
-    return stopAgyRuntime(current, options.job.runId, gracefulPromptWaitMs);
+    return stopAgyRuntime(current, options.job.runId, gracefulPromptWaitMs, options.job.taskId);
   }
 
   function isSessionUsable(runtime: ActiveAgyRuntime): boolean {

@@ -56,7 +56,13 @@ async function startHarness(headroomByUser?: Record<string, number>): Promise<Ha
   return { baseUrl: `http://127.0.0.1:${port}`, sessions, memory, chargeAbandoned, server };
 }
 
-async function claim(input: { runId?: string; control?: FakeRunControl; models?: ModelGateway; policy?: RunModelPolicy } = {}) {
+async function claim(input: {
+  runId?: string;
+  control?: FakeRunControl;
+  models?: ModelGateway;
+  policy?: RunModelPolicy;
+  onRunFinished?: RunApiSession["onRunFinished"];
+} = {}) {
   const runId = input.runId ?? RUN_ID;
   const { epoch } = (await harness.memory.stores.leases.claim({ runId, holder: "test", apiUrl: harness.baseUrl, ttlMs: 60_000 }))!;
   const control = input.control ?? createFakeRunControl();
@@ -71,7 +77,8 @@ async function claim(input: { runId?: string; control?: FakeRunControl; models?:
     leafMessageId: "leaf-0",
     lastEventSeq: 0,
     modelRequestInFlight: false,
-    finishedAt: null
+    finishedAt: null,
+    onRunFinished: input.onRunFinished
   };
   harness.sessions.add(session);
   return { session, control, token: signRunLeaseToken({ runId, taskId: "task-1", epoch, holder: "test" }, SECRET) };
@@ -223,12 +230,19 @@ describe("Run API retries", () => {
     expect(harness.memory.reservations.size).toBe(0);
   });
 
-  it.each(["control.complete", "control.fail"] as const)("retries a lost %s reply once and refuses new work after release", async (method) => {
-    const { session, control, token } = await claim();
+  it.each(["control.complete", "control.fail"] as const)("retries a lost %s reply once, notifies onRunFinished once, and refuses new work after release", async (method) => {
+    const onRunFinished = vi.fn();
+    const { session, control, token } = await claim({ onRunFinished });
     const remote = client(token, { fetch: losingFirstResponse((url) => url.includes(method)) });
     const args = method === "control.complete" ? [{ kind: "ended" }] : [{ errorMessage: "failed", persistedItems: [], currentLeafMessageId: null, agentId: null, reasoningContentCount: 0 }];
     await remote.call(method, args);
     expect(method === "control.complete" ? control.complete : control.fail).toHaveBeenCalledOnce();
+    expect(onRunFinished).toHaveBeenCalledExactlyOnceWith(
+      method === "control.complete" ? { status: "completed" } : { status: "failed", message: "failed" }
+    );
+    harness.sessions.markFinished(RUN_ID);
+    harness.sessions.closeAll();
+    expect(onRunFinished).toHaveBeenCalledTimes(1);
     expect(harness.memory.leases.get(RUN_ID)?.live).toBe(false);
     await expect(remote.call("control.setTaskStatus", ["running"])).rejects.toMatchObject({ code: "lease_lost" });
     await expect(remote.call("control.bootstrap", [])).rejects.toMatchObject({ code: "lease_lost" });
@@ -238,16 +252,28 @@ describe("Run API retries", () => {
     expect(session.models.create).not.toHaveBeenCalled();
   });
 
-  it("releases a storage-wait claim once after a lost reply and refuses further device work", async () => {
-    const { session, control, token } = await claim();
+  it("releases a storage-wait claim once after a lost reply, notifies onRunFinished, and refuses further device work", async () => {
+    const onRunFinished = vi.fn();
+    const { session, control, token } = await claim({ onRunFinished });
     session.holder = "device:desktop";
     const release = vi.spyOn(harness.memory.stores.leases, "releaseForStorage");
     const remote = client(token, { fetch: losingFirstResponse((url) => url.includes("releaseForStorage")) });
     await expect(remote.call("control.releaseForStorage", [])).resolves.toEqual({ pending: true });
     expect(release).toHaveBeenCalledTimes(1);
+    expect(onRunFinished).toHaveBeenCalledExactlyOnceWith({
+      status: "cancelled",
+      message: "This device released its claim to wait for storage."
+    });
     await expect(remote.call("control.setTaskStatus", ["running"])).rejects.toMatchObject({ code: "lease_lost" });
     await expect(remote.call("control.heartbeat", [])).rejects.toMatchObject({ code: "lease_lost" });
     expect(control.setTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it("maps cancelled control.complete status to a cancelled onRunFinished outcome", async () => {
+    const onRunFinished = vi.fn();
+    const { token } = await claim({ onRunFinished });
+    await client(token).call("control.complete", [{ kind: "status", status: "cancelled" }]);
+    expect(onRunFinished).toHaveBeenCalledExactlyOnceWith({ status: "cancelled" });
   });
 
   it("applies a message, an event, an artifact and a schedule once when their responses are lost", async () => {

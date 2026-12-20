@@ -203,14 +203,25 @@ function logDriverError(action: string, runId: string, error: unknown): void {
 }
 
 /** Stops the process, then gives up its account so rotation may switch. */
-export async function stopAgyRuntime(runtime: ActiveAgyRuntime, runId: string, gracefulPromptWaitMs: number): Promise<void> {
-  try {
-    await runtime.driver.stop({ gracefulPromptWaitMs });
-  } catch (error) {
-    logDriverError("stopping", runId, error);
-  } finally {
-    await runtime.lease?.release();
+export function stopAgyRuntime(
+  runtime: ActiveAgyRuntime,
+  runId: string,
+  gracefulPromptWaitMs: number,
+  taskId?: string
+): Promise<void> {
+  const stopPromise = (async () => {
+    try {
+      await runtime.driver.stop({ gracefulPromptWaitMs });
+    } catch (error) {
+      logDriverError("stopping", runId, error);
+    } finally {
+      await runtime.lease?.release();
+    }
+  })();
+  if (taskId) {
+    agySessionPool.trackPendingPark(taskId, stopPromise);
   }
+  return stopPromise;
 }
 
 /** Parks the process for a follow-up run once its turn is idle. A parked process sends nothing, so it holds no lease. */

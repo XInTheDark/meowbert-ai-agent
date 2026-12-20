@@ -46,7 +46,7 @@ function buildCompletionInstruction(mode: BridgeCompletionMode): string {
   }
 }
 
-function buildStrictProxyHeader(options?: BridgePromptOptions): string {
+export function buildStrictProxyHeader(options?: BridgePromptOptions): string {
   const allowStagedMediaRead = options?.allowStagedMediaRead === true;
   const allowNativeWebTools = options?.allowNativeWebTools === true;
   const lines = [
@@ -156,7 +156,7 @@ function extractTextAndImagesFromContent(content: unknown): { texts: string[]; i
   return { texts, images };
 }
 
-function formatInputItemForPrompt(item: unknown): { text: string | null; images: BridgeMcpContentBlock[] } {
+export function formatInputItemForPrompt(item: unknown): { text: string | null; images: BridgeMcpContentBlock[] } {
   if (!isRecord(item)) return { text: null, images: [] };
   if (item.type === "function_call" && typeof item.name === "string") {
     const args = typeof item.arguments === "string" ? item.arguments : "{}";

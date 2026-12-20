@@ -93,6 +93,7 @@ export async function startRunApi(
     forget: (runId) => sessions.markFinished(runId),
     close: async () => {
       clearInterval(pruneTimer);
+      sessions.closeAll();
       await closeServer(server);
       await modelSlots.close();
     }

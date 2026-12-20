@@ -86,6 +86,14 @@ export class BridgeSession {
     return this.status;
   }
 
+  getLatestRequestBody(): Record<string, unknown> | null {
+    return this.latestRequestBody;
+  }
+
+  getPromptOptions(): BridgePromptOptions | undefined {
+    return this.promptOptions;
+  }
+
   private setStatus(next: BridgeSessionStatus, message?: string): void {
     if (this.status === next) return;
     this.status = next;

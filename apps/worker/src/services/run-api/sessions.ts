@@ -66,7 +66,7 @@ export class RunApiSessions {
       abortModelOperation(previous);
       if (previous.finishedAt === null) {
         previous.finishedAt = Date.now();
-        previous.onRunFinished?.({ status: "cancelled" });
+        void Promise.resolve(previous.onRunFinished?.({ status: "cancelled" })).catch(() => undefined);
       }
     }
     this.sessions.set(session.runId, session);
@@ -78,7 +78,7 @@ export class RunApiSessions {
     if (session && session.finishedAt === null) {
       session.finishedAt = Date.now();
       abortModelOperation(session);
-      session.onRunFinished?.(outcome);
+      void Promise.resolve(session.onRunFinished?.(outcome)).catch(() => undefined);
     }
   }
 
@@ -88,10 +88,16 @@ export class RunApiSessions {
       abortModelOperation(session);
       if (session.finishedAt === null) {
         session.finishedAt = Date.now();
-        session.onRunFinished?.({ status: "cancelled" });
+        void Promise.resolve(session.onRunFinished?.({ status: "cancelled" })).catch(() => undefined);
       }
     }
     this.sessions.delete(runId);
+  }
+
+  closeAll(): void {
+    for (const runId of [...this.sessions.keys()]) {
+      this.remove(runId);
+    }
   }
 
   private prune(): void {

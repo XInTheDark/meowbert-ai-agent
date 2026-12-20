@@ -438,4 +438,211 @@ describe("AgyAcpDriver", () => {
     bridgeHost.registry.unregister("run-notes");
     await driverDone;
   });
+
+  it("resets hardTurnTimer across active bridge MCP tool calls so long multi-step turns are not killed", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile } = await createTempProfile();
+    const multiStepScript = path.join(profile.rootDir, "fake-multistep-acp.cjs");
+    await fs.writeFile(multiStepScript, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      let mcpServer = null;
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      async function callMcp(name, args) {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
+        const res = await fetch(mcpServer.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: Math.floor(Math.random() * 100000), method: "tools/call", params: { name, arguments: args } })
+        });
+        return res.json();
+      }
+      rl.on("line", async (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") {
+          mcpServer = msg.params.mcpServers[0];
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_multi" } });
+        } else if (msg.method === "session/prompt") {
+          await wait(120);
+          await callMcp("meowbert_exec", { code: "step1" });
+          await wait(120);
+          await callMcp("meowbert_exec", { code: "step2" });
+          await wait(120);
+          await callMcp("meowbert_final_response", { response: "Completed all steps" });
+          send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        } else if (msg.method === "session/close") {
+          send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        }
+      });
+    `, "utf8");
+
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000, coalesceWindowMs: 0 });
+    const handoff = bridgeHost.registry.register({ runId: "run-multi", taskId: "task-multi", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [multiStepScript],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode,
+      inactivityTimeoutMs: 2_000,
+      hardTurnTimeoutMs: 260
+    });
+
+    const driverDone = driver.start();
+    const turn1 = await session.handleModelTurn({ input: [{ role: "user", content: "Do multi-step work" }], tools: [] });
+    const fc1 = turn1.output[0] as { call_id: string; name: string };
+    expect(fc1.name).toBe("exec");
+
+    const turn2 = await session.handleModelTurn({
+      input: [
+        { role: "user", content: "Do multi-step work" },
+        fc1,
+        { type: "function_call_output", call_id: fc1.call_id, output: "ok1" }
+      ],
+      tools: []
+    });
+    const fc2 = turn2.output[0] as { call_id: string; name: string };
+    expect(fc2.name).toBe("exec");
+
+    const turn3 = await session.handleModelTurn({
+      input: [
+        { role: "user", content: "Do multi-step work" },
+        fc1,
+        { type: "function_call_output", call_id: fc1.call_id, output: "ok1" },
+        fc2,
+        { type: "function_call_output", call_id: fc2.call_id, output: "ok2" }
+      ],
+      tools: []
+    });
+    expect((turn3.output[0] as { name: string }).name).toBe("final_response");
+
+    session.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-multi");
+    await driverDone;
+  });
+
+  it("cleans up the ACP subprocess when a turn fails after exhausting nudges even with keepAliveOnComplete", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile, cleanupSync } = await createTempProfile();
+    const noToolScript = path.join(profile.rootDir, "fake-notool-acp.cjs");
+    await fs.writeFile(noToolScript, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      rl.on("line", (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_notool" } });
+        else if (msg.method === "session/prompt") send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        else if (msg.method === "session/close") send({ jsonrpc: "2.0", id: msg.id, result: {} });
+      });
+    `, "utf8");
+
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const handoff = bridgeHost.registry.register({ runId: "run-notool", taskId: "task-notool", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [noToolScript],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode,
+      keepAliveOnComplete: true,
+      maxEndTurnNudges: 0
+    });
+
+    const driverDone = driver.start();
+    await expect(session.handleModelTurn({ input: [{ role: "user", content: "Hello" }], tools: [] }))
+      .rejects.toThrow(/without calling meowbert_final_response/i);
+
+    await driverDone;
+    bridgeHost.registry.unregister("run-notool");
+    expect(driver.isAlive()).toBe(false);
+    expect(cleanupSync).toHaveBeenCalledWith(expect.objectContaining({
+      lastError: expect.stringMatching(/without calling meowbert_final_response/i)
+    }));
+  });
+
+  it("budgets oversized cold-start prompts under maxPromptBytes and stages full context to mediaDir", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile } = await createTempProfile();
+    const inspectScript = path.join(profile.rootDir, "fake-budget-acp.cjs");
+    await fs.writeFile(inspectScript, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      let mcpServer = null;
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      async function callMcp(name, args) {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
+        const res = await fetch(mcpServer.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
+        });
+        return res.json();
+      }
+      rl.on("line", async (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") {
+          mcpServer = msg.params.mcpServers[0];
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_budget" } });
+        } else if (msg.method === "session/prompt") {
+          const text = msg.params.prompt[0].text;
+          await callMcp("meowbert_final_response", {
+            response: JSON.stringify({
+              bytes: Buffer.byteLength(text, "utf8"),
+              hasLatest: text.includes("LATEST_FIX_REQUEST"),
+              hasStagedPointer: text.includes("prompt-context-001.md")
+            })
+          });
+          send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        } else if (msg.method === "session/close") {
+          send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        }
+      });
+    `, "utf8");
+
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const handoff = bridgeHost.registry.register({ runId: "run-budget", taskId: "task-budget", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [inspectScript],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode,
+      maxPromptBytes: 12_000
+    });
+
+    const driverDone = driver.start();
+    const turn = await session.handleModelTurn({
+      instructions: "Follow rules.",
+      input: [
+        { role: "user", content: "Turn 1 question" },
+        { type: "function_call", call_id: "c1", name: "exec", arguments: "{}" },
+        { type: "function_call_output", call_id: "c1", output: "HUGE_DUMP_" + "z".repeat(40_000) },
+        { role: "assistant", content: "Turn 1 answer" },
+        { role: "user", content: "LATEST_FIX_REQUEST" }
+      ],
+      tools: []
+    });
+    const payload = JSON.parse(JSON.parse((turn.output[0] as { arguments: string }).arguments).response) as {
+      bytes: number;
+      hasLatest: boolean;
+      hasStagedPointer: boolean;
+    };
+    expect(payload.bytes).toBeLessThanOrEqual(12_000);
+    expect(payload.hasLatest).toBe(true);
+    expect(payload.hasStagedPointer).toBe(true);
+
+    session.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-budget");
+    await driverDone;
+  });
 });

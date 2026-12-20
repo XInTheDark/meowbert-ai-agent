@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RunApiCallRequest, RunApiErrorBody, RunApiMethod } from "@meowbert/shared";
-import type { AppendRunMessageInput } from "@meowbert/run-executor/agent/ports/run-control";
+import type { AppendRunMessageInput, RunCompletion, RunFailure } from "@meowbert/run-executor/agent/ports/run-control";
+import type { RunFinishedOutcome } from "@meowbert/run-executor/agent/ports/run-environment";
 import { RUN_API_CALL_HANDLERS } from "./call-handlers.js";
 import { RunApiFailure } from "./failure.js";
 import { abortModelOperation } from "./model-operations.js";
@@ -30,6 +31,46 @@ async function assertExtendsBranch(stores: RunApiStores, session: RunApiSession,
   throw new RunApiFailure("leaf_moved", "The conversation moved on since this message was written.", session.leafMessageId);
 }
 
+function defaultSessionRetention(session: RunApiSession): RunFinishedOutcome["sessionRetention"] {
+  if (session.swarm?.context.lane?.kind === "check" || session.swarm?.job.mode === "compact_only") {
+    return "discard";
+  }
+  return undefined;
+}
+
+function resolveRunFinishedOutcome(session: RunApiSession, method: RunApiMethod, request: RunApiCallRequest): RunFinishedOutcome {
+  if (method === "control.releaseForStorage") {
+    return { status: "cancelled", message: "This device released its claim to wait for storage." };
+  }
+  if (method === "control.fail") {
+    const failure = request.args[0] as Partial<RunFailure> | undefined;
+    return {
+      status: "failed",
+      ...(typeof failure?.errorMessage === "string" && failure.errorMessage.trim() ? { message: failure.errorMessage } : {})
+    };
+  }
+  if (method === "swarm.park") {
+    return { status: "completed", sessionRetention: "priority" };
+  }
+  if (method === "swarm.finishLane") {
+    const input = request.args[0] as { status?: unknown } | undefined;
+    if (input?.status === "failed") return { status: "failed" };
+    const sessionRetention = defaultSessionRetention(session);
+    return { status: "completed", ...(sessionRetention ? { sessionRetention } : {}) };
+  }
+  const completion = request.args[0] as Partial<RunCompletion> | undefined;
+  if (completion?.kind === "status") {
+    if (completion.status === "cancelled") return { status: "cancelled" };
+    if (completion.status === "failed") return { status: "failed" };
+  }
+  const sessionRetention = defaultSessionRetention(session);
+  return { status: "completed", ...(sessionRetention ? { sessionRetention } : {}) };
+}
+
+function notifyRunFinished(session: RunApiSession, outcome: RunFinishedOutcome): void {
+  void Promise.resolve(session.onRunFinished?.(outcome)).catch(() => undefined);
+}
+
 async function applyWrite(stores: RunApiStores, session: RunApiSession, method: RunApiMethod, request: RunApiCallRequest): Promise<unknown> {
   if (session.finishedAt !== null) throw new RunApiFailure("lease_lost", "This run has ended; only retries of completed operations are available.");
   if (method === "control.releaseForStorage") {
@@ -40,6 +81,7 @@ async function applyWrite(stores: RunApiStores, session: RunApiSession, method: 
     session.finishedAt = Date.now();
     session.storageWait = true;
     abortModelOperation(session);
+    notifyRunFinished(session, resolveRunFinishedOutcome(session, method, request));
     return { pending: true };
   }
   if (method === "control.appendMessage") await assertExtendsBranch(stores, session, request);
@@ -56,7 +98,12 @@ async function applyWrite(stores: RunApiStores, session: RunApiSession, method: 
   if (method === "control.complete" || method === "control.fail" || swarmRunEnded) {
     session.finishedAt = Date.now();
     abortModelOperation(session);
-    await stores.leases.release({ runId: session.runId, epoch: session.epoch });
+    const outcome = resolveRunFinishedOutcome(session, method, request);
+    try {
+      await stores.leases.release({ runId: session.runId, epoch: session.epoch });
+    } finally {
+      notifyRunFinished(session, outcome);
+    }
   }
   return result;
 }
