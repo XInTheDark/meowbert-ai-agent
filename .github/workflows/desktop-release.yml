@@ -1,6 +1,27 @@
 name: Desktop Release
 
 on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Desktop tag matching the package version
+        required: true
+        type: string
+      release_ref:
+        description: Git ref or commit SHA to build
+        required: false
+        default: ""
+        type: string
+      release_notes:
+        description: Fallback release notes when no source release exists
+        required: false
+        default: ""
+        type: string
+      build_only:
+        description: Package artifacts for manual publication without a release token
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       release_tag:
@@ -22,7 +43,7 @@ env:
   RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
+  group: desktop-release-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -33,11 +54,14 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_ref || '' }}
 
       - name: Ensure the GitHub release exists
         env:
           TAG_NAME: ${{ env.RELEASE_TAG }}
           SOURCE_REPOSITORY: ${{ github.repository }}
+          FALLBACK_RELEASE_NOTES: ${{ inputs.release_notes || '' }}
           TARGET_GH_TOKEN: ${{ secrets.DESKTOP_RELEASES_GH_TOKEN }}
           FALLBACK_GH_TOKEN: ${{ github.token }}
         run: |
@@ -60,6 +84,8 @@ jobs:
           SOURCE_RELEASE_FOUND=0
           if GH_TOKEN="${FALLBACK_GH_TOKEN}" gh release view "${TAG_NAME}" --repo "${SOURCE_REPOSITORY}" --json body --template '{{.body}}' > "${NOTES_FILE}" 2>/dev/null; then
             SOURCE_RELEASE_FOUND=1
+          elif [[ -n "${FALLBACK_RELEASE_NOTES}" ]]; then
+            printf '%s\n' "${FALLBACK_RELEASE_NOTES}" > "${NOTES_FILE}"
           else
             : > "${NOTES_FILE}"
           fi
@@ -74,7 +100,7 @@ jobs:
               --repo "$TARGET_REPOSITORY"
               --title "Meowbert Desktop $DISPLAY_VERSION"
             )
-            if [[ "${SOURCE_RELEASE_FOUND}" -eq 1 ]]; then
+            if [[ "${SOURCE_RELEASE_FOUND}" -eq 1 || -s "${NOTES_FILE}" ]]; then
               args+=(--notes-file "${NOTES_FILE}")
             fi
             gh "${args[@]}"
@@ -84,13 +110,15 @@ jobs:
           RELEASE_METADATA_PATH=".meowbert-desktop-release.json"
           TARGET_DEFAULT_BRANCH="$(gh api "repos/${TARGET_REPOSITORY}" --jq .default_branch)"
           EXISTING_METADATA_SHA="$(gh api "repos/${TARGET_REPOSITORY}/contents/${RELEASE_METADATA_PATH}?ref=${TARGET_DEFAULT_BRANCH}" --jq .sha 2>/dev/null || true)"
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          export SOURCE_SHA
           RELEASE_METADATA_CONTENT="$(
             node -e 'const metadata = {
               tag: process.env.TAG_NAME,
               version: process.env.DISPLAY_VERSION,
               sourceRepository: process.env.SOURCE_REPOSITORY,
-              sourceSha: process.env.GITHUB_SHA,
-              sourceRef: process.env.GITHUB_REF_NAME,
+              sourceSha: process.env.SOURCE_SHA || process.env.GITHUB_SHA,
+              sourceRef: process.env.TAG_NAME || process.env.GITHUB_REF_NAME,
               publishedAt: new Date().toISOString()
             }; process.stdout.write(Buffer.from(`${JSON.stringify(metadata, null, 2)}\n`).toString("base64"));'
           )"
@@ -143,6 +171,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.release_ref || '' }}
           fetch-depth: 0
 
       - name: Set up Node.js
@@ -303,6 +332,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_ref || '' }}
 
       - name: Publish the verified GitHub release
         env:

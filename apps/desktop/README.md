@@ -11,7 +11,16 @@ The current repositories are:
 
 Run commands below from the root of the source repository.
 
-## Prepare a version
+## Automated Release PR (recommended)
+
+[**Desktop Release PR**](../../.github/workflows/desktop-release-pr.yml) automatically maintains a single open release pull request (`release/desktop` → `main`) whenever commits on `main` change desktop-bundled paths (`apps/desktop/`, `apps/web/`, `packages/shared/`, `packages/run-executor/`, `prompt-texts/`, host-supported skills, and desktop release config).
+
+- **Live updates**: Each push to `main` rebases the version-bump commit onto `main` and updates the PR title, changelog, and affected areas. Any notes you write outside the `<!-- desktop-release-pr:start -->` / `<!-- desktop-release-pr:end -->` markers are preserved.
+- **One-click merge to ship**: Merging the PR automatically creates and pushes the `desktop-v<version>` tag and runs [**Desktop Release**](../../.github/workflows/desktop-release.yml).
+- **Auto-merge after 48 hours**: Configured in [`config/desktop-release-pr.json`](../../config/desktop-release-pr.json) (`autoMerge.afterHours: 48`). An hourly check merges and publishes the PR once 48 hours have elapsed and CI is green on `main`. Convert the PR to draft or add a `hold` / `do-not-merge` label to pause auto-merge.
+- **One-time GitHub setting**: In `meowbert-ai-agent`, enable **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests** (or set a `DESKTOP_RELEASE_PR_TOKEN` Actions secret).
+
+## Prepare a version (manual)
 
 Start on `main` with the app changes committed. Choose an unused version higher than the previous release; `2026.10.31` is an example. Numeric parts cannot have leading zeroes.
 

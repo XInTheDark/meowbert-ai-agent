@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "baseBranch": "main",
+  "prBranch": "release/desktop",
+  "autoMerge": {
+    "enabled": true,
+    "afterHours": 48,
+    "timerResetMode": "pr_created",
+    "requireCiPass": true,
+    "holdLabels": [
+      "hold",
+      "do-not-merge"
+    ]
+  },
+  "watchedPaths": [
+    "apps/desktop/",
+    "apps/web/",
+    "packages/shared/",
+    "packages/run-executor/",
+    "prompt-texts/",
+    "config/desktop-release.json",
+    "config/desktop-release.cjs",
+    "config/desktop-sparkle.json",
+    "package.json"
+  ],
+  "watchHostSkills": true,
+  "watchRootLockfile": false,
+  "ignoredPatterns": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "apps/desktop/README.md"
+  ]
+}

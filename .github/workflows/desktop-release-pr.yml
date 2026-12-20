@@ -1,0 +1,129 @@
+name: Desktop Release PR
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+      - labeled
+      - unlabeled
+      - converted_to_draft
+      - ready_for_review
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Action to run
+        required: true
+        default: sync
+        type: choice
+        options:
+          - sync
+          - auto-merge
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  manage:
+    name: Manage Desktop Release PR
+    if: >-
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.head.ref == 'release/desktop' &&
+        (github.event.action != 'closed' || github.event.pull_request.merged == true)
+      )
+    runs-on: ubuntu-latest
+    concurrency:
+      group: desktop-release-pr-state
+      cancel-in-progress: false
+    outputs:
+      should_publish: ${{ steps.release_pr.outputs.should_publish || steps.retry_auto_merge.outputs.should_publish || 'false' }}
+      release_tag: ${{ steps.release_pr.outputs.release_tag || steps.retry_auto_merge.outputs.release_tag || '' }}
+      release_ref: ${{ steps.release_pr.outputs.release_ref || steps.retry_auto_merge.outputs.release_ref || '' }}
+      release_notes: ${{ steps.release_pr.outputs.release_notes || steps.retry_auto_merge.outputs.release_notes || '' }}
+    steps:
+      - name: Check out base branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.DESKTOP_RELEASE_PR_TOKEN || github.token }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Manage desktop release PR
+        id: release_pr
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_PR_TOKEN || github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha || '' }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref || '' }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action || '' }}
+          PR_MERGED: ${{ github.event.pull_request.merged || false }}
+          DISPATCH_MODE: ${{ inputs.mode || 'sync' }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "pull_request" && "${EVENT_ACTION}" == "closed" && "${PR_MERGED}" == "true" ]]; then
+            node scripts/desktop-release-pr.mjs on-merge
+          elif [[ "${EVENT_NAME}" == "schedule" || ( "${EVENT_NAME}" == "workflow_dispatch" && "${DISPATCH_MODE}" == "auto-merge" ) ]]; then
+            node scripts/desktop-release-pr.mjs auto-merge
+          else
+            node scripts/desktop-release-pr.mjs sync
+          fi
+
+      - name: Run fallback CI when main HEAD had no CI workflow run
+        if: ${{ steps.release_pr.outputs.needs_fallback_ci == 'true' }}
+        env:
+          BASE_SHA: ${{ steps.release_pr.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          CI_WORKTREE="$(mktemp -d)"
+          trap 'git worktree remove --force "${CI_WORKTREE}" 2>/dev/null || rm -rf "${CI_WORKTREE}"' EXIT
+          git worktree add --detach "${CI_WORKTREE}" "${BASE_SHA}"
+          (
+            cd "${CI_WORKTREE}"
+            npm ci
+            cp config/global.example.json config/global.json
+            node scripts/generate-coolify-compose.mjs --check
+            diff <(docker compose -f docker-compose.full.yml config) <(docker compose -f docker-compose.coolify.yml config)
+            npm run lint
+            npm run check:function-size
+            node --test scripts/sandbox-runtime-images.test.mjs
+            npm run test
+            npm run build
+          )
+
+      - name: Complete auto-merge after fallback CI passes
+        id: retry_auto_merge
+        if: ${{ steps.release_pr.outputs.needs_fallback_ci == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_RELEASE_PR_TOKEN || github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ steps.release_pr.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop-release-pr.mjs auto-merge --ci-verified-sha "${BASE_SHA}"
+
+  publish:
+    name: Publish Desktop Release
+    needs: manage
+    if: ${{ needs.manage.outputs.should_publish == 'true' }}
+    uses: ./.github/workflows/desktop-release.yml
+    with:
+      release_tag: ${{ needs.manage.outputs.release_tag }}
+      release_ref: ${{ needs.manage.outputs.release_ref }}
+      release_notes: ${{ needs.manage.outputs.release_notes }}
+    secrets: inherit
