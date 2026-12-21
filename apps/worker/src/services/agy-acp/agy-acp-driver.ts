@@ -39,6 +39,8 @@ export interface AgyResumeTarget {
   acpSessionId: string;
   previousInputLength: number;
   ownedTail: BridgeOwnedTail;
+  /** Fail the session when agy refuses to reopen it, instead of sending the conversation to a new one. */
+  required?: boolean;
 }
 
 /** What a stopped session leaves behind for reopening it later. */
@@ -63,7 +65,7 @@ export interface AgyAcpDriverOptions {
   hardTurnTimeoutMs?: number;
   maxPlainTextTurns?: number;
   maxPromptBytes?: number;
-  /** Reopen this session; the profile must already hold its conversation. A new session starts if agy refuses. */
+  /** Reopen this session; the profile must already hold its conversation. A new session starts if agy refuses, unless the target requires the reopen. */
   resume?: AgyResumeTarget;
   /** Keep the ACP subprocess open after a clean run so follow-ups can reuse the same session. */
   keepAliveOnComplete?: boolean;
@@ -341,9 +343,9 @@ export class AgyAcpDriver {
         );
         return { result: { ...result, sessionId: resume.acpSessionId }, resumed: true };
       } catch (error) {
-        this.log("Could not resume the kept Antigravity session; starting a new one", {
-          error: error instanceof Error ? error.message : String(error)
-        });
+        const reason = error instanceof Error ? error.message : String(error);
+        if (resume.required) throw new Error(`Antigravity could not reopen the kept session: ${reason}`);
+        this.log("Could not resume the kept Antigravity session; starting a new one", { error: reason });
       }
     }
     return { result: await this.client!.request<Record<string, unknown>>("session/new", params, timeoutMs), resumed: false };

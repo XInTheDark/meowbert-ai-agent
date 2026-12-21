@@ -108,10 +108,12 @@ describe("expired cache compaction", () => {
     expect(await shouldCompactExpiredCache(hooked, START_MS + 60_000)).toBe(false);
   });
 
-  it("requests a mid-run rollover on lost session only in full mode when above minTokens", async () => {
+  it("asks for a rollover on a lost session only in Full mode, above minTokens, in a window that has had a request", async () => {
     expect(shouldCompactLostSession(execution())).toBe(true);
     expect(shouldCompactLostSession(execution({ mode: "standard" }))).toBe(false);
     expect(shouldCompactLostSession(execution({ tokens: 10 }))).toBe(false);
+    // A window that has had no request yet has nothing cached, so it may start on a new session.
+    expect(shouldCompactLostSession(execution({ readAt: null }))).toBe(false);
 
     const run = execution();
     await clearLostSessionWindow(run, "Antigravity quota exhausted.");

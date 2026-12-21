@@ -143,11 +143,11 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
 
   async function ensureActive(
     run: ServerRunState,
-    requestBody: Record<string, unknown>,
+    request: Parameters<ModelGateway["create"]>[0],
     currentInputLength: number,
-    avoidCredentialIds: ReadonlySet<string>,
-    signal: AbortSignal | undefined
+    avoidCredentialIds: ReadonlySet<string>
   ): Promise<ActiveAgyRuntime> {
+    const requestBody = request.body;
     const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
     const agyConfig = resolveAgyAcpConfigForModel(run.bootstrap.runtime.model, run.snapshot.platform_model_metadata);
     const completionMode = resolveAgyCompletionMode(run, requestBody);
@@ -190,7 +190,8 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       completionMode,
       avoidCredentialIds,
       webSearch,
-      signal,
+      rolloverOnSessionLoss: request.rolloverOnSessionLoss === true,
+      signal: request.signal,
       onUsage: (counts: ModelUsageCounts) => recordAgyUsage(run, counts, options.reportTurnUsageError),
       onRequestSamples: (batch) => recordAgyRequestSamples(run, batch)
     }).then((runtime) => {
@@ -222,7 +223,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     let restarts = 0;
     let quotaSwitches = 0;
     for (;;) {
-      const runtime = await ensureActive(run, request.body, currentInputLength, avoidCredentialIds, request.signal);
+      const runtime = await ensureActive(run, request, currentInputLength, avoidCredentialIds);
       runtime.lastInputLength = currentInputLength;
       runtime.prefixFingerprint = computeAgyPrefixFingerprint(request.body, currentInputLength);
       try {

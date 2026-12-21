@@ -1,7 +1,12 @@
 import { selectRolloverSeedItems } from "../context-management-v2/rollover-seed.js";
 import { resetV2ContextWindow } from "./context-window.js";
 import { reconstructResponseInputItems } from "./utils.js";
-import { assertIdleCompactionNotExpired, isIdleCompactionRun, runIdleCompaction } from "./idle-compaction.js";
+import {
+  assertIdleCompactionNotExpired,
+  isIdleCompactionRun,
+  runIdleCompaction,
+  type IdleCompactionResult
+} from "./idle-compaction.js";
 import { runAgentStepLoop } from "./loop.js";
 import type { AgentExecutionContext } from "./execution-types.js";
 
@@ -11,6 +16,14 @@ async function finishCompactOnlyRun(execution: AgentExecutionContext): Promise<v
     kind: "status",
     status: execution.job.restoreStatus ?? "awaiting_input"
   });
+}
+
+function describeIdleCompaction(result: IdleCompactionResult): string {
+  if (result.notesTurn === "completed") return "Idle context compaction completed.";
+  if (result.notesTurn === "skipped") {
+    return "Idle context compaction rolled the window over without a notes turn: no live model session held the conversation.";
+  }
+  return `Idle context compaction rolled the window over without new notes after a model error: ${result.errorMessage}`;
 }
 
 export async function maybeHandleCompactOnlyRun(execution: AgentExecutionContext): Promise<boolean> {
@@ -40,12 +53,7 @@ export async function maybeHandleCompactOnlyRun(execution: AgentExecutionContext
 
   if (execution.job.contextAction === "idle") {
     const result = await runIdleCompaction(execution, runAgentStepLoop);
-    await execution.prepared.control.emitEvent("log", {
-      message: result.notesTurn === "completed"
-        ? "Idle context compaction completed."
-        : `Idle context compaction rolled the window over without new notes after a model error: ${result.errorMessage}`,
-      trigger: "idle"
-    });
+    await execution.prepared.control.emitEvent("log", { message: describeIdleCompaction(result), trigger: "idle" });
     await finishCompactOnlyRun(execution);
     return true;
   }

@@ -25,8 +25,9 @@ export interface ModelGatewayRequest {
   onEvent?: (event: unknown) => void;
   // Which try of the executor's own retry loop this is, for request logs.
   attempt?: number;
-  // When true, a stateful provider whose session died mid-run should throw StatefulSessionLostError
-  // instead of replaying the full uncached history, so the executor can roll over the window first.
+  // When true, a stateful provider with no session holding this conversation (none left from an
+  // earlier run, or the one in use died) should throw StatefulSessionLostError instead of replaying
+  // the full uncached history into a new one, so the executor can roll over the window first.
   rolloverOnSessionLoss?: boolean;
 }
 
@@ -58,6 +59,8 @@ export interface ModelGateway {
   isQuotaExceeded(): Promise<boolean>;
   // Optional for stateful session-backed providers (such as agy_acp): false when no live
   // upstream session can be hooked onto, so Full idle compaction can roll over instead of replaying cold.
+  // It is a cheap check made before the request exists; `rolloverOnSessionLoss` covers a session
+  // that turns out not to fit the request.
   hasLiveSession?: () => Promise<boolean> | boolean;
   // Optional for host-backed runtimes with native read_file (such as agy_acp): stages a validated
   // workspace file into the runtime's isolated readable media directory without base64 round-tripping.

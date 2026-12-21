@@ -671,7 +671,7 @@ describe("AgyAcpDriver", () => {
         { role: "user", content: "Follow-up question" }
       ]
     };
-    const reopen = async (runId: string) => {
+    const reopen = async (runId: string, required = false) => {
       const next = await createTempProfile();
       const script = path.join(next.profile.rootDir, "fake-resume-acp.cjs");
       await fs.writeFile(script, resumeScript, "utf8");
@@ -685,14 +685,16 @@ describe("AgyAcpDriver", () => {
         bridgeHost,
         bridgeSession: session,
         sessionCode: handoff.sessionCode,
-        resume: { acpSessionId: sessionId, previousInputLength: 1, ownedTail }
+        resume: { acpSessionId: sessionId, previousInputLength: 1, ownedTail, required }
       });
       const done = driver.start();
-      const prompt = promptOf(await session.handleModelTurn(followUpBody));
-      session.onRunEnded({ status: "completed" });
-      bridgeHost.registry.unregister(runId);
-      await done;
-      return prompt;
+      try {
+        return promptOf(await session.handleModelTurn(followUpBody));
+      } finally {
+        session.onRunEnded({ status: "completed" });
+        bridgeHost.registry.unregister(runId);
+        await done;
+      }
     };
 
     // Reopened: the session already holds the earlier conversation, so only the new part is sent.
@@ -703,9 +705,16 @@ describe("AgyAcpDriver", () => {
 
     // Refused: a new session gets the whole conversation.
     process.env.FAKE_ACP_REFUSE_RESUME = "1";
-    const freshPrompt = await reopen("run-refused");
-    expect(freshPrompt).toContain("### SYSTEM INSTRUCTIONS");
-    expect(freshPrompt).toContain("Follow-up question");
+    try {
+      const freshPrompt = await reopen("run-refused");
+      expect(freshPrompt).toContain("### SYSTEM INSTRUCTIONS");
+      expect(freshPrompt).toContain("Follow-up question");
+
+      // Refused when the reopen is required: the session fails and the conversation is not sent again.
+      await expect(reopen("run-refused-required", true)).rejects.toThrow(/could not reopen the kept session/);
+    } finally {
+      delete process.env.FAKE_ACP_REFUSE_RESUME;
+    }
   });
 
   it("resets hardTurnTimer across active bridge MCP tool calls so long multi-step turns are not killed", async () => {

@@ -101,6 +101,7 @@ import { createFakeRunControl } from "../run-host/test-run-environment.test-fixt
 import { runAgentStepLoop } from "@meowbert/run-executor/agent/loop";
 import { resetV2ContextWindow } from "@meowbert/run-executor/agent/context-window";
 import { exhaustedModelRequest } from "@meowbert/run-executor/agent/model-request-exhaustion";
+import { StatefulSessionLostError } from "@meowbert/run-executor/agent/ports/model-gateway";
 import { cloudRunFeatures } from "../run-host/cloud-run-features.js";
 import { appendPromptEnvelopeDelta, sealPromptEnvelope } from "@meowbert/run-executor/agent/prompt-envelope";
 import { appendQueuedPromptDeltas } from "@meowbert/run-executor/agent/queued-prompt-deltas";
@@ -1032,6 +1033,54 @@ describe("runAgentStepLoop", () => {
     };
     expect("promptCacheTtl" in request).toBe(false);
     expect(request.promptCacheTtl).toBeUndefined();
+  });
+
+  // A Full-mode run whose window an upstream session was serving a moment ago.
+  function createSessionBackedExecutionContext() {
+    const execution = createExecutionContext();
+    execution.prepared.snapshot.idle_compaction_mode = "full";
+    execution.prepared.snapshot.task.prompt_cache_read_at = new Date().toISOString();
+    execution.prepared.snapshot.platform_model_metadata = { default: { idle_compaction_min_tokens: 1 } };
+    execution.prepared.models.hasLiveSession = vi.fn(async () => true);
+    execution.state.dispatchState.conversationItems = [{ role: "user", content: "Continue the task" }];
+    return execution;
+  }
+
+  it("clears the window and retries when the provider has no session for the conversation", async () => {
+    const execution = createSessionBackedExecutionContext();
+    mockedCreateModelResponseWithRetry
+      .mockRejectedValueOnce(new StatefulSessionLostError("No session holds this conversation."))
+      .mockResolvedValueOnce({ output: [], output_text: "" } as never);
+    // A window reset leaves the run with no request of its own in the new window.
+    mockedResetV2ContextWindow.mockImplementationOnce(async (run) => {
+      run.state.lastModelRequestStartedAtMs = null;
+    });
+    mockedDispatchResponseOutput.mockResolvedValueOnce({
+      sawToolCall: true, sawFunctionToolCall: true, finalResponse: { response: "Carried on.", notify: true },
+      waitRequest: null, stopRequest: null, workflowPause: null
+    });
+
+    await runAgentStepLoop(execution);
+
+    expect(mockedResetV2ContextWindow).toHaveBeenCalledWith(execution, "session_lost");
+    const requests = mockedCreateModelResponseWithRetry.mock.calls.map((call) => call[1] as { rolloverOnSessionLoss?: boolean });
+    // The first request asks the provider not to replay cold; the retry in the new window does not.
+    expect(requests.map((request) => request.rolloverOnSessionLoss === true)).toEqual([true, false]);
+    expect(execution.state.finalResponseFromTool).toEqual({ response: "Carried on.", notify: true });
+  });
+
+  it("hands a lost session during an idle notes turn back to idle compaction instead of retrying", async () => {
+    const execution = createSessionBackedExecutionContext();
+    execution.job.mode = "compact_only";
+    execution.job.contextAction = "idle";
+    const lost = new StatefulSessionLostError("No session holds this conversation.");
+    mockedCreateModelResponseWithRetry.mockRejectedValueOnce(lost);
+
+    await expect(runAgentStepLoop(execution)).rejects.toBe(lost);
+
+    expect((mockedCreateModelResponseWithRetry.mock.calls[0]?.[1] as { rolloverOnSessionLoss?: boolean }).rolloverOnSessionLoss).toBe(true);
+    expect(mockedCreateModelResponseWithRetry).toHaveBeenCalledOnce();
+    expect(mockedResetV2ContextWindow).not.toHaveBeenCalled();
   });
 
   it("rolls over v2 context and retries with only the latest user request", async () => {

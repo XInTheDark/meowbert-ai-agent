@@ -529,6 +529,8 @@ async function requestModelTurnWithContextRecovery(input: {
         step: input.step,
         recovery: "session_lost_rollover"
       });
+      // A notes turn has nothing to carry on with in a new window; idle compaction rolls it over itself.
+      if (isNotesOnlyTurn(input.execution)) throw error;
       await clearLostSessionWindow(input.execution, message);
       return requestModelTurn({ ...input, allowSessionLossRollover: false });
     }

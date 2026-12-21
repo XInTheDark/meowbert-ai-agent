@@ -1,5 +1,6 @@
 import { resolveAgyAcpConfigForModel, type ModelUsageCounts } from "@meowbert/shared";
 import { isIdleCompactionRun } from "@meowbert/run-executor/agent/idle-compaction";
+import { StatefulSessionLostError } from "@meowbert/run-executor/agent/ports/model-gateway";
 import {
   BridgeSession,
   listDirectMeowbertToolNames,
@@ -81,6 +82,8 @@ export interface StartAgyRuntimeInput {
   completionMode: BridgeCompletionMode;
   avoidCredentialIds: ReadonlySet<string>;
   webSearch: boolean;
+  /** Report a missing session to the run, which then clears its context window, instead of sending the conversation to a new one. */
+  rolloverOnSessionLoss: boolean;
   signal?: AbortSignal;
   onUsage: (counts: ModelUsageCounts) => Promise<void>;
   onRequestSamples: (batch: AgyRequestSampleBatch) => Promise<void>;
@@ -180,6 +183,9 @@ async function startFreshRuntime(
   const { input, session, bridgeHost, lease } = parts;
   const profileOptions = { taskId: input.taskId, webSearch: input.webSearch };
   const reopened = kept ? await hydrateKeptSession(input, lease, profileOptions, kept) : null;
+  if (kept && !reopened && input.rolloverOnSessionLoss) {
+    throw new StatefulSessionLostError("The kept Antigravity session could not be put back in place.");
+  }
   const profile = reopened?.profile ?? await hydrateProfile(lease, profileOptions);
   const handoff = bridgeHost.registry.register({ runId: input.registrationId, taskId: input.taskId, mode: "sandbox", session });
   const driver = new AgyAcpDriver({
@@ -190,7 +196,7 @@ async function startFreshRuntime(
     webSearch: input.webSearch,
     agyModel: criteria.agyModel,
     agyThinkingLevel: criteria.agyThinkingLevel,
-    ...(reopened ? { resume: reopened.resume } : {}),
+    ...(reopened ? { resume: { ...reopened.resume, required: input.rolloverOnSessionLoss } } : {}),
     keepAliveOnComplete: true,
     onUsage: input.onUsage,
     onRequestSamples: input.onRequestSamples,
@@ -250,6 +256,16 @@ async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatc
     ? { snapshot: null, missReason: "retrying after a failed session" }
     : await takeKeptAgySession(input.taskId, accountCriteria);
   if (retrying) await discardKeptAgySession(input.taskId);
+  if (!kept.snapshot && input.rolloverOnSessionLoss) {
+    logAgy("No ACP session holds the conversation; handing it back to the run to roll over", input, {
+      parkedSession: taken.missReason,
+      keptSession: kept.missReason,
+      inputItems: input.currentInputLength
+    });
+    throw new StatefulSessionLostError(
+      `No Antigravity session holds this conversation (parked: ${taken.missReason}; kept: ${kept.missReason}).`
+    );
+  }
   logAgy(kept.snapshot ? "Reopening the task's kept ACP session" : "Starting a fresh ACP session", input, {
     parkedSession: taken.missReason,
     ...(kept.snapshot ? {} : { keptSession: kept.missReason }),

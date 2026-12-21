@@ -6,7 +6,7 @@ import { isIdleCompactionRun } from "./idle-compaction.js";
 import { appendRuntimeNotice } from "./runtime-notices.js";
 
 const RESUME_NOTICE = "[System: The context window was cleared after a long pause let its prompt cache expire. Carry on from your notes; read the history for anything they do not cover.]";
-const LOST_SESSION_RESUME_NOTICE = "[System: The upstream session restarted mid-run without its prompt cache, so the context window was cleared. Continue from your notes, retained tool outcomes, and history.]";
+const LOST_SESSION_RESUME_NOTICE = "[System: The upstream session was lost along with its prompt cache, so the context window was cleared. Continue from your notes, retained tool outcomes, and history.]";
 
 // A turn that may only read and write notes: idle compaction's.
 export function isNotesOnlyTurn(execution: AgentExecutionContext): boolean {
@@ -53,10 +53,13 @@ export async function shouldCompactExpiredCache(execution: AgentExecutionContext
   return tokens >= settings.minTokens;
 }
 
+// With Full idle compaction, a large window that an upstream session was serving is never sent again
+// to a session that does not hold it: the provider reports the lost session instead, and the run
+// clears the window. A window with no request of its own yet has nothing cached to lose.
 export function shouldCompactLostSession(execution: AgentExecutionContext): boolean {
   const { snapshot } = execution.prepared;
   if (snapshot.idle_compaction_mode !== "full") return false;
-  if (isNotesOnlyTurn(execution)) return false;
+  if (lastCacheReadAtMs(execution) === null) return false;
   const settings = resolveIdleCompactionForModel(execution.prepared.runtimeModel, snapshot.platform_model_metadata);
   if (!settings.enabled) return false;
   const tokens = Math.max(
@@ -81,7 +84,7 @@ export async function clearLostSessionWindow(execution: AgentExecutionContext, e
   await resetV2ContextWindow(execution, "session_lost");
   appendRuntimeNotice(execution, { role: "user", content: LOST_SESSION_RESUME_NOTICE });
   await execution.prepared.control.emitEvent("log", {
-    message: "Context window cleared after the upstream session restarted mid-run.",
+    message: "Context window cleared after the upstream session was lost.",
     trigger: "session_lost",
     error: errorMessage
   });

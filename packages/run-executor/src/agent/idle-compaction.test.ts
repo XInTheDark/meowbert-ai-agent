@@ -5,6 +5,17 @@ vi.mock("./context-window.js", () => ({ resetV2ContextWindow: mocks.resetV2Conte
 vi.mock("../context-management-v2/window.js", () => ({ recordContextItems: mocks.recordContextItems }));
 
 import { assertIdleCompactionNotExpired, runIdleCompaction } from "./idle-compaction.js";
+import { StatefulSessionLostError } from "./ports/model-gateway.js";
+
+// What every run has besides its conversation: the idle compaction mode and a model gateway.
+function prepared(input: { mode?: string; hasLiveSession?: () => Promise<boolean>; signal?: AbortSignal } = {}) {
+  return {
+    control: { context: {} },
+    snapshot: { idle_compaction_mode: input.mode ?? "full" },
+    models: input.hasLiveSession ? { hasLiveSession: input.hasLiveSession } : {},
+    ...(input.signal ? { cancellationMonitor: { signal: input.signal } } : {})
+  };
+}
 
 describe("runIdleCompaction", () => {
   beforeEach(() => {
@@ -19,7 +30,7 @@ describe("runIdleCompaction", () => {
     ];
     const execution = {
       maxRunSteps: 100,
-      prepared: { control: { context: {} } },
+      prepared: prepared(),
       state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems, runPersistedItems: [] } }
     } as never;
 
@@ -38,7 +49,7 @@ describe("runIdleCompaction", () => {
     const runPersistedItems: unknown[] = [];
     const execution = {
       maxRunSteps: 100,
-      prepared: { control: { context: {} }, cancellationMonitor: { signal: new AbortController().signal } },
+      prepared: prepared({ signal: new AbortController().signal }),
       state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems, runPersistedItems } }
     } as never;
 
@@ -51,11 +62,63 @@ describe("runIdleCompaction", () => {
     expect(runPersistedItems).toEqual([]);
   });
 
+  it("rolls the window over without a notes turn once no upstream session holds the conversation", async () => {
+    const conversationItems: unknown[] = [{ role: "user", content: "which option?" }];
+    const runPersistedItems: unknown[] = [];
+    const execution = {
+      maxRunSteps: 100,
+      prepared: prepared({ hasLiveSession: async () => false }),
+      state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems, runPersistedItems } }
+    } as never;
+    const notesTurn = vi.fn(async () => undefined);
+
+    const result = await runIdleCompaction(execution, notesTurn);
+
+    expect(result).toEqual({ notesTurn: "skipped" });
+    expect(notesTurn).not.toHaveBeenCalled();
+    expect(mocks.recordContextItems).not.toHaveBeenCalled();
+    expect(mocks.resetV2ContextWindow).toHaveBeenCalledWith(execution, "idle", [{ role: "user", content: "which option?" }]);
+    expect(runPersistedItems).toEqual([]);
+  });
+
+  it("takes notes when the session is live, and in Standard mode whatever the session", async () => {
+    const run = (input: Parameters<typeof prepared>[0]) => ({
+      maxRunSteps: 100,
+      prepared: prepared(input),
+      state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems: [], runPersistedItems: [] } }
+    }) as never;
+    const notesTurn = vi.fn(async () => undefined);
+
+    expect(await runIdleCompaction(run({ hasLiveSession: async () => true }), notesTurn)).toEqual({ notesTurn: "completed" });
+    expect(await runIdleCompaction(run({ mode: "standard", hasLiveSession: async () => false }), notesTurn))
+      .toEqual({ notesTurn: "completed" });
+    expect(notesTurn).toHaveBeenCalledTimes(2);
+  });
+
+  it("rolls the window over without notes when the provider finds no session for the request", async () => {
+    const conversationItems: unknown[] = [{ role: "user", content: "which option?" }];
+    const runPersistedItems: unknown[] = [];
+    const execution = {
+      maxRunSteps: 100,
+      prepared: prepared({ hasLiveSession: async () => true, signal: new AbortController().signal }),
+      state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems, runPersistedItems } }
+    } as never;
+
+    const result = await runIdleCompaction(execution, async () => {
+      throw new StatefulSessionLostError("No session holds this conversation.");
+    });
+
+    expect(result).toEqual({ notesTurn: "skipped" });
+    expect(mocks.resetV2ContextWindow).toHaveBeenCalledWith(execution, "idle", [{ role: "user", content: "which option?" }]);
+    expect(conversationItems).toEqual([{ role: "user", content: "which option?" }]);
+    expect(runPersistedItems).toEqual([]);
+  });
+
   it("records its instruction in the window before the notes turn runs", async () => {
     const conversationItems: unknown[] = [{ role: "user", content: "which option?" }];
     const execution = {
       maxRunSteps: 100,
-      prepared: { control: { context: {} } },
+      prepared: prepared(),
       state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems, runPersistedItems: [] } }
     } as never;
     let recordedBeforeTurn: unknown[] = [];
@@ -73,7 +136,7 @@ describe("runIdleCompaction", () => {
     controller.abort();
     const execution = {
       maxRunSteps: 100,
-      prepared: { control: { context: {} }, cancellationMonitor: { signal: controller.signal } },
+      prepared: prepared({ signal: controller.signal }),
       state: { contextManagement: { version: "v2" }, dispatchState: { conversationItems: [], runPersistedItems: [] } }
     } as never;
 

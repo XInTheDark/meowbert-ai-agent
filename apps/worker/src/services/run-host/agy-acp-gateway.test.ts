@@ -129,6 +129,14 @@ const callTool: DriverBehavior = (session) => {
   });
 };
 
+// Makes one tool call, then dies once the run has answered it.
+const callToolThenFail: DriverBehavior = (session) => {
+  void session.claimStart().then(async () => {
+    await session.invokeTool("read_file", { path: "a.txt" });
+    setTimeout(() => session.fail("Antigravity quota exhausted."), 0);
+  });
+};
+
 function createGateway(
   webSearch = false,
   overrides?: {
@@ -322,15 +330,25 @@ describe("createAgyAwareModelGateway", () => {
     expect(mocks.stagedLocalFiles).toEqual([{ sessionCode: "run-1", sourcePath: "/workspace/audio.mp3" }]);
   });
 
-  it("throws StatefulSessionLostError instead of replaying in place when rolloverOnSessionLoss is set", async () => {
+  it("throws StatefulSessionLostError instead of replaying in place when the session dies mid-run", async () => {
     mocks.rotation = { accounts: ["a", "b"], outOfQuota: new Set() };
-    mocks.behaviors.push(failSession, callTool);
+    mocks.behaviors.push(callToolThenFail, callTool);
     const { models } = createGateway();
+    const first = await models.create(turnRequest());
+    const call = (first.response as { output: Array<{ type: string; call_id?: string }> }).output
+      .find((item) => item.type === "function_call")!;
 
     await expect(models.create({
       purpose: "turn",
       rolloverOnSessionLoss: true,
-      body: { input: [{ role: "user", content: "hello" }], tools: [] }
+      body: {
+        input: [
+          { role: "user", content: "hello" },
+          call,
+          { type: "function_call_output", call_id: call.call_id, output: "contents" }
+        ],
+        tools: []
+      }
     } as never)).rejects.toBeInstanceOf(StatefulSessionLostError);
     // Account "a" was retired and cooled down before throwing, without starting "b" on the old huge input.
     expect(mocks.hydratedIds).toEqual(["a"]);
@@ -342,6 +360,49 @@ describe("createAgyAwareModelGateway", () => {
     expect(retried.response).toBeDefined();
     expect(mocks.hydratedIds).toEqual(["a", "b"]);
     expect(mocks.heldLeases).toEqual(["b"]);
+  });
+
+  it("reports a lost session instead of starting one for a conversation no session holds", async () => {
+    mocks.rotation = { accounts: ["a"], outOfQuota: new Set() };
+    mocks.behaviors.push(callTool);
+    const { models } = createGateway();
+
+    await expect(models.create({ ...(followUpRequest() as object), rolloverOnSessionLoss: true } as never))
+      .rejects.toBeInstanceOf(StatefulSessionLostError);
+    expect(mocks.hydratedIds).toEqual([]);
+    expect(mocks.heldLeases).toEqual([]);
+
+    // Once the window is rolled over, the request is sent without the flag, and a session starts.
+    const retried = await models.create(turnRequest());
+    expect(retried.response).toBeDefined();
+    expect(mocks.hydratedIds).toEqual(["a"]);
+  });
+
+  it("continues on a parked session that holds the conversation, and refuses one whose conversation changed", async () => {
+    mocks.behaviors.push(callTool, callTool, callTool);
+    const park = async () => {
+      const gateway = createGateway();
+      await gateway.models.create(turnRequest());
+      gateway.onRunFinished({ status: "completed" });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    };
+
+    await park();
+    await createGateway().models.create({ ...(followUpRequest() as object), rolloverOnSessionLoss: true } as never);
+    expect(mocks.followUpCalls).toHaveLength(1);
+    expect(mocks.hydrateCalls).toBe(1);
+    await agySessionPool.clearAll();
+
+    await park();
+    const edited = createGateway();
+    expect(await edited.models.hasLiveSession?.()).toBe(true);
+    await expect(edited.models.create({
+      purpose: "turn",
+      rolloverOnSessionLoss: true,
+      body: { input: [{ role: "user", content: "an edited first message" }, { role: "user", content: "follow up" }], tools: [] }
+    } as never)).rejects.toBeInstanceOf(StatefulSessionLostError);
+    expect(mocks.followUpCalls).toHaveLength(1);
+    expect(mocks.hydrateCalls).toBe(2);
   });
 
   it("refuses forked sub-requests against an active ACP session and detects completion modes", async () => {
