@@ -87,7 +87,7 @@ export const BRIDGE_META_TOOLS: StaticMcpToolSpec[] = [
   },
   {
     mcpName: "meowbert_list_tools",
-    description: "List the Meowbert tools this bridge session can call directly, with their JSON schemas. Find the tools that run inside exec with meowbert_search_tools.",
+    description: "List the Meowbert tools to call through meowbert_call_tool, with their JSON schemas. Find the tools that run inside exec with meowbert_search_tools.",
     inputSchema: {
       type: "object",
       properties: SESSION_CODE_PROP,
@@ -162,6 +162,11 @@ export function listBridgeMcpTools(
     ? base.filter((spec) => spec.mcpName !== "meowbert_start")
     : base;
   return options?.omitSessionCode ? filtered.map(stripSessionCode) : filtered;
+}
+
+/** The Meowbert tools a harness has as MCP tools of their own in this mode, by Meowbert name. */
+export function listDirectMeowbertToolNames(mode: BridgeToolMode): string[] {
+  return mode === "compact" ? [] : BRIDGE_CORE_PROXY_TOOLS.map((spec) => spec.meowbertToolName!);
 }
 
 export function resolveCoreMeowbertToolName(mcpName: string): string | null {

@@ -8,8 +8,10 @@ const mocks = vi.hoisted(() => ({
   behaviors: [] as Array<(session: unknown) => void>,
   hydrateCalls: 0,
   hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
-  driverOptions: [] as Array<{ webSearch?: boolean; completionMode?: string }>,
-  followUpCalls: [] as Array<{ previousInputLength: number; completionMode?: string }>,
+  driverOptions: [] as Array<{ webSearch?: boolean }>,
+  followUpCalls: [] as Array<{ previousInputLength: number; ownedCalls: number }>,
+  // The first prompt each started session was given.
+  prompts: [] as string[],
   parkDelayMs: 0,
   rotation: null as null | { accounts: string[]; outOfQuota: Set<string> },
   hydratedIds: [] as string[],
@@ -76,12 +78,11 @@ vi.mock("../agy-acp/agy-bridge-host.js", () => {
 vi.mock("../agy-acp/agy-acp-driver.js", () => ({
   AgyAcpDriver: class {
     private alive = true;
-    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean; completionMode?: string }) {
-      mocks.driverOptions.push({ webSearch: options.webSearch, completionMode: options.completionMode });
+    constructor(private readonly options: { bridgeSession: unknown; webSearch?: boolean }) {
+      mocks.driverOptions.push({ webSearch: options.webSearch });
     }
     getLatestContextUsage() { return null; }
     isAlive() { return this.alive; }
-    setCompletionMode() { /* noop */ }
     setOnIdleExit() { /* noop */ }
     async waitForTurnIdle() {
       if (mocks.parkDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, mocks.parkDelayMs));
@@ -92,8 +93,8 @@ vi.mock("../agy-acp/agy-acp-driver.js", () => ({
       setTimeout(() => behavior?.(this.options.bridgeSession), 0);
       return Promise.resolve();
     }
-    runFollowUpTurn(input: { bridgeSession: unknown; previousInputLength: number; completionMode?: string }) {
-      mocks.followUpCalls.push({ previousInputLength: input.previousInputLength, completionMode: input.completionMode });
+    runFollowUpTurn(input: { bridgeSession: unknown; previousInputLength: number; ownedTail?: { callIds: readonly string[] } }) {
+      mocks.followUpCalls.push({ previousInputLength: input.previousInputLength, ownedCalls: input.ownedTail?.callIds.length ?? 0 });
       const behavior = mocks.behaviors.shift();
       setTimeout(() => behavior?.(input.bridgeSession), 0);
       return Promise.resolve();
@@ -110,7 +111,11 @@ const { createAgyAwareModelGateway } = await import("./agy-acp-gateway.js");
 
 const failSession: DriverBehavior = (session) => session.fail("Antigravity quota exhausted.");
 const callTool: DriverBehavior = (session) => {
-  void session.claimStart().then(() => session.invokeTool("read_file", { path: "a.txt" }));
+  void session.claimStart().then((prompt) => {
+    const first = prompt.content[0];
+    mocks.prompts.push(first?.type === "text" ? first.text : "");
+    return session.invokeTool("read_file", { path: "a.txt" });
+  });
 };
 
 function createGateway(
@@ -170,6 +175,7 @@ describe("createAgyAwareModelGateway", () => {
     mocks.hydrateCalls = 0;
     mocks.hydrateOptions.length = 0;
     mocks.driverOptions.length = 0;
+    mocks.prompts.length = 0;
     mocks.followUpCalls.length = 0;
     mocks.parkDelayMs = 0;
     mocks.rotation = null;
@@ -208,7 +214,7 @@ describe("createAgyAwareModelGateway", () => {
     await models.create(turnRequest());
 
     expect(mocks.hydrateOptions).toEqual([{ taskId: "task-1", webSearch: true }]);
-    expect(mocks.driverOptions).toEqual([{ webSearch: true, completionMode: "default" }]);
+    expect(mocks.driverOptions).toEqual([{ webSearch: true }]);
   });
 
   it("replays the turn on a fresh ACP session when the current one fails", async () => {
@@ -252,7 +258,8 @@ describe("createAgyAwareModelGateway", () => {
     } as never);
 
     expect(mocks.hydrateCalls).toBe(1);
-    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1, completionMode: "default" }]);
+    // The follow-up is told which call the parked session made itself, so it is not sent back to it.
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1, ownedCalls: 1 }]);
   });
 
   it("parks a session without its account lease and takes a new lease for the follow-up", async () => {
@@ -266,7 +273,8 @@ describe("createAgyAwareModelGateway", () => {
 
     await createGateway().models.create(followUpRequest());
 
-    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1, completionMode: "default" }]);
+    // The follow-up is told which call the parked session made itself, so it is not sent back to it.
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 1, ownedCalls: 1 }]);
     expect(mocks.heldLeases).toEqual(["a"]);
   });
 
@@ -331,7 +339,7 @@ describe("createAgyAwareModelGateway", () => {
       task: { workflow_type: "agent_swarm", workflow_internal_role: "lane" }
     });
     await models.create(turnRequest());
-    expect(mocks.driverOptions).toEqual([{ webSearch: false, completionMode: "swarm_lane" }]);
+    expect(mocks.prompts).toEqual([expect.stringContaining("calling `submit` via")]);
 
     await expect(models.create({
       purpose: "turn",
@@ -340,6 +348,7 @@ describe("createAgyAwareModelGateway", () => {
     } as never)).rejects.toThrow(/cannot reuse an active Antigravity ACP session/i);
 
     mocks.driverOptions.length = 0;
+    mocks.prompts.length = 0;
     mocks.behaviors.push(callTool, callTool, callTool);
     await createGateway(false, { taskId: "lh-1" }).models.create({
       purpose: "turn",
@@ -350,7 +359,11 @@ describe("createAgyAwareModelGateway", () => {
       body: { input: [{ role: "user", content: "review" }], tools: [{ type: "function", name: "submit_review" }] }
     } as never);
     await createGateway(false, { taskId: "idle-1", job: { mode: "compact_only", contextAction: "idle" } }).models.create(turnRequest());
-    expect(mocks.driverOptions.map((opt) => opt.completionMode)).toEqual(["workflow_response", "workflow_review", "notes_only"]);
+    expect(mocks.prompts).toEqual([
+      expect.stringContaining("`submit_response`"),
+      expect.stringContaining("`submit_review`"),
+      expect.stringContaining("notes-only")
+    ]);
   });
 
   it("releases account leases and retires active sessions on exhausted retries, model fallback, and signal aborts", async () => {

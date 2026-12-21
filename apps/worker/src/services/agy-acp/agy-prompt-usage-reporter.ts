@@ -72,6 +72,17 @@ export class AgyPromptUsageReporter {
     this.source = source;
   }
 
+  /**
+   * Attaches the store of a reopened session. The requests it already holds were metered before the
+   * session closed, so they are skipped; the last of them still dates the idle gap of the next one.
+   */
+  async attachResumedSource(source: AgyRequestUsageSource): Promise<void> {
+    for (const request of await source.readNewRequests()) {
+      this.previousFinishedAtMs = Math.max(this.previousFinishedAtMs ?? 0, request.finishedAtMs);
+    }
+    this.source = source;
+  }
+
   setSink(sink: AgyUsageSink): void {
     this.sink = sink;
   }

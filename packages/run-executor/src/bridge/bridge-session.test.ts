@@ -216,20 +216,113 @@ describe("BridgeSession and BridgeModelGateway", () => {
     await expect(turnPromise).rejects.toThrow("TASK_CANCELLED");
   });
 
-  it("preserves RUN_TIME_LIMIT_REACHED on abort and supports completeWithNoTools for notes-only turns", async () => {
+  it("preserves RUN_TIME_LIMIT_REACHED on abort", async () => {
     const session = new BridgeSession({ coalesceWindowMs: 0 });
     const controller = new AbortController();
     const abortedTurn = session.handleModelTurn({ input: [], tools: [] }, controller.signal);
     controller.abort(new Error("RUN_TIME_LIMIT_REACHED"));
     await expect(abortedTurn).rejects.toThrow("RUN_TIME_LIMIT_REACHED");
+  });
 
-    const notesSession = new BridgeSession({ coalesceWindowMs: 0, promptOptions: { completionMode: "notes_only" } });
-    const notesTurn = notesSession.handleModelTurn({ input: [{ role: "user", content: "Save notes" }], tools: [] });
-    const started = await notesSession.claimStart();
+  it("hands a plain-text turn back to the run and returns what the run says next", async () => {
+    const session = new BridgeSession({ coalesceWindowMs: 0 });
+    const input: unknown[] = [{ role: "user", content: "What is 2 + 2?" }];
+    const firstTurn = session.handleModelTurn({ input, tools: [] });
+    await session.claimStart();
+
+    const next = session.handBackTurn("It is 4.");
+    const response = await firstTurn;
+    expect(response.output).toEqual([expect.objectContaining({
+      type: "message",
+      content: [expect.objectContaining({ type: "output_text", text: "It is 4." })]
+    })]);
+    expect(session.getOwnedTail()).toEqual({ callIds: [], hasText: true });
+
+    // The run records the text and its own notice, then asks for another turn.
+    const secondTurn = session.handleModelTurn({
+      input: [
+        ...input,
+        { role: "assistant", content: [{ type: "output_text", text: "It is 4." }] },
+        { role: "user", content: "[System: Your plain-text reply was sent to the user.]" }
+      ],
+      tools: []
+    });
+    const parts = await next;
+    expect(parts?.items.map((item) => item.text)).toEqual(["### USER\n[System: Your plain-text reply was sent to the user.]"]);
+
+    session.cancel();
+    await expect(secondTurn).rejects.toThrow("TASK_CANCELLED");
+  });
+
+  it("resolves a handed-back turn with null when the run ends there", async () => {
+    const session = new BridgeSession({ coalesceWindowMs: 0, promptOptions: { completionMode: "notes_only" } });
+    const turn = session.handleModelTurn({ input: [{ role: "user", content: "Save notes" }], tools: [] });
+    const started = await session.claimStart();
     expect((started.content[0] as { type: "text"; text: string }).text).toContain("notes-only");
-    notesSession.completeWithNoTools();
-    const res = await notesTurn;
-    expect(res.output).toEqual([]);
+
+    const next = session.handBackTurn("");
+    expect((await turn).output).toEqual([]);
+    session.onRunEnded({ status: "completed" });
+    await expect(next).resolves.toBeNull();
+  });
+
+  it("gives a session that already holds the conversation only what is new, without its own last call", async () => {
+    const session = new BridgeSession({ coalesceWindowMs: 0 });
+    const earlier = [{ role: "user", content: "Summarize the report" }];
+    const turn = session.handleModelTurn({
+      instructions: "Follow workspace rules.",
+      input: [
+        ...earlier,
+        { type: "function_call", call_id: "own_1", name: "final_response", arguments: "{\"response\":\"A long answer\"}" },
+        { type: "function_call_output", call_id: "own_1", output: "{\"ok\":true}" },
+        { type: "function_call", call_id: "other_1", name: "exec", arguments: "{\"code\":\"1\"}" },
+        { type: "function_call_output", call_id: "other_1", output: "1" },
+        { role: "user", content: "Now shorten it" }
+      ],
+      tools: []
+    });
+
+    const claim = await session.claimPrompt({
+      previousInputLength: earlier.length,
+      ownedTail: { callIds: ["own_1"], hasText: false }
+    });
+    expect(claim.ok && claim.parts.items.map((item) => item.text)).toEqual([
+      "[Output of your final_response call]\n{\"ok\":true}",
+      "[Prior tool call #2: exec] {\"code\":\"1\"}",
+      "[Prior tool output #2]\n1",
+      "### USER\nNow shorten it"
+    ]);
+    expect(claim.ok && claim.parts.instructions).toBeNull();
+
+    // With nothing new, the session is told to continue; it is never sent the whole request again.
+    const nothingNew = await session.claimPrompt({ previousInputLength: 6 });
+    expect(nothingNew.ok && nothingNew.parts.items).toEqual([]);
+
+    session.cancel();
+    await expect(turn).rejects.toThrow("TASK_CANCELLED");
+  });
+
+  it("opens the initial prompt with the system instructions, ahead of the mode-specific header", async () => {
+    const session = new BridgeSession({
+      coalesceWindowMs: 0,
+      promptOptions: { completionMode: "swarm_lane", directToolNames: ["exec"] }
+    });
+    const turn = session.handleModelTurn({
+      instructions: "Follow workspace rules.",
+      input: [{ role: "user", content: "Go" }],
+      tools: [
+        { type: "function", name: "exec", parameters: { type: "object", properties: {} } },
+        { type: "function", name: "submit", parameters: { type: "object", properties: {} } }
+      ]
+    });
+    const text = ((await session.claimStart()).content[0] as { type: "text"; text: string }).text;
+    expect(text.startsWith("### SYSTEM INSTRUCTIONS\nFollow workspace rules.")).toBe(true);
+    expect(text.indexOf("[Meowbert Bridge")).toBeGreaterThan(text.indexOf("Follow workspace rules."));
+    // Tools the harness has as MCP tools of their own are not listed again.
+    expect(text).toContain("### AVAILABLE MEOWBERT TOOLS\nsubmit\n");
+
+    session.cancel();
+    await expect(turn).rejects.toThrow("TASK_CANCELLED");
   });
 
   it("preserves custom_tool_call and apply_patch_call items and outputs in initial prompts", async () => {
@@ -248,10 +341,10 @@ describe("BridgeSession and BridgeModelGateway", () => {
     });
     const started = await session.claimStart();
     const text = (started.content[0] as { type: "text"; text: string }).text;
-    expect(text).toContain("[Prior tool call: apply_patch] *** Begin Patch");
-    expect(text).toContain("[Prior tool output (c1)]\nPatched ok");
-    expect(text).toContain("[Prior tool call: apply_patch]");
-    expect(text).toContain("[Prior tool output (c2)]\nUpdated a.ts");
+    expect(text).toContain("[Prior tool call #1: apply_patch] *** Begin Patch");
+    expect(text).toContain("[Prior tool output #1]\nPatched ok");
+    expect(text).toContain("[Prior tool call #2: apply_patch]");
+    expect(text).toContain("[Prior tool output #2]\nUpdated a.ts");
     expect(text).toContain("`submit_review`");
     expect(text).not.toContain("`view_file_native`");
     session.cancel();

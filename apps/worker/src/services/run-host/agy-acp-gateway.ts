@@ -14,7 +14,9 @@ import { loadSwarmRunContext } from "../agent-swarm/config.js";
 import type { AgyRequestSampleBatch } from "../agy-acp/agy-prompt-usage-reporter.js";
 import { insertAgyRequestSamples } from "../agy-acp/agy-request-samples.js";
 import { recordRotationFailure } from "../agy-acp/agy-rotation.js";
-import { agySessionPool, computeAgyPrefixFingerprint } from "../agy-acp/agy-session-pool.js";
+import { computeAgyPrefixFingerprint } from "../agy-acp/agy-prefix-fingerprint.js";
+import { agySessionPool } from "../agy-acp/agy-session-pool.js";
+import { discardKeptAgySession } from "../agy-acp/agy-session-resume.js";
 import { platformUsageRecorder } from "../tasks/platform-usage.js";
 import {
   parkAgyRuntime,
@@ -174,10 +176,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         });
       }
     }
-    if (active) {
-      active.driver.setCompletionMode?.(completionMode);
-      return active;
-    }
+    if (active) return active;
     if (starting) return starting;
 
     const registrationId = sessionEpoch === 0 ? options.job.runId : `${options.job.runId}:e${sessionEpoch}`;
@@ -319,11 +318,12 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     }
   };
 
-  function onRunFinished(outcome: RunFinishedOutcome): Promise<void> {
-    if (!active && outcome.sessionRetention === "discard") {
-      agySessionPool.evict(options.job.taskId);
+  async function onRunFinished(outcome: RunFinishedOutcome): Promise<void> {
+    if (outcome.sessionRetention === "discard") {
+      if (!active) agySessionPool.evict(options.job.taskId);
+      await discardKeptAgySession(options.job.taskId);
     }
-    return retireActive(outcome, true);
+    await retireActive(outcome, true);
   }
 
   return { models, onRunFinished };

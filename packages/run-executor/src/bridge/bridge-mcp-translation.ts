@@ -1,4 +1,4 @@
-import type { Response, ResponseFunctionToolCall } from "openai/resources/responses/responses";
+import type { Response, ResponseFunctionToolCall, ResponseOutputMessage } from "openai/resources/responses/responses";
 import { applyPatchFunctionToolDefinition } from "../agent/apply-patch.js";
 
 export type BridgeMcpContentBlock =
@@ -29,50 +29,8 @@ export interface BridgePromptOptions {
   allowNativeFileViewing?: boolean;
   allowNativeWebTools?: boolean;
   completionMode?: BridgeCompletionMode;
-}
-
-function buildCompletionInstruction(mode: BridgeCompletionMode): string {
-  switch (mode) {
-    case "swarm_lane":
-      return "Text written only in your chat window is invisible to your parent. Finish by calling `submit` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
-    case "workflow_response":
-      return "Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish this workflow step by calling `submit_response` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
-    case "workflow_review":
-      return "Text written only in your chat window is invisible to the author and user. Finish your review by calling `submit_review` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
-    case "notes_only":
-      return "This is an internal notes-only compaction turn; nothing you write reaches the user. Use only the notes tools via `meowbert_call_tool`, then stop without calling any completion tool.";
-    default:
-      return "Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).";
-  }
-}
-
-export function buildStrictProxyHeader(options?: BridgePromptOptions): string {
-  const allowStagedMediaRead = options?.allowStagedMediaRead === true;
-  const allowNativeWebTools = options?.allowNativeWebTools === true;
-  const lines = [
-    "[Meowbert Bridge — Strict Proxy Mode]",
-    "You are driving a remote Meowbert execution environment. Your local workspace is NOT the task filesystem."
-  ];
-  if (allowNativeWebTools) {
-    lines.push(
-      "Perform all workspace file reads, edits, shell commands, skill lookups, and artifact creation exclusively through Meowbert's MCP tools.",
-      "Use your built-in `search_web` and `read_url_content` tools for web searches and fetching web pages."
-    );
-  } else {
-    lines.push(
-      "Perform all file reads, edits, shell commands, web searches, skill lookups, and artifact creation exclusively through Meowbert's MCP tools.",
-      "Do not use your own built-in shell or web tools."
-    );
-  }
-  if (allowStagedMediaRead && options?.allowNativeFileViewing !== false) {
-    lines.push("To inspect any workspace file (image, PDF, audio, video, or document) natively, stage it via `view_file_native` inside `meowbert_exec`, then call `read_file` on the returned `staged_path` (or any staged attachment path returned by Meowbert). Never read unrelated local files.");
-  } else if (allowStagedMediaRead) {
-    lines.push("Call `read_file` on any staged attachment or media path returned by Meowbert to inspect it. Never read unrelated local files.");
-  } else {
-    lines.push("Do not use your own built-in file tools.");
-  }
-  lines.push(buildCompletionInstruction(options?.completionMode ?? "default"));
-  return lines.join("\n");
+  /** Meowbert tools the harness has as MCP tools of their own; the prompt's tool list leaves them out. */
+  directToolNames?: readonly string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -118,7 +76,7 @@ function extractAudioPart(part: Record<string, unknown>): BridgeMcpContentBlock 
   };
 }
 
-function extractTextAndImagesFromContent(content: unknown): { texts: string[]; images: BridgeMcpContentBlock[] } {
+export function extractTextAndImagesFromContent(content: unknown): { texts: string[]; images: BridgeMcpContentBlock[] } {
   if (typeof content === "string") {
     return { texts: content.trim() ? [content] : [], images: [] };
   }
@@ -156,36 +114,6 @@ function extractTextAndImagesFromContent(content: unknown): { texts: string[]; i
   return { texts, images };
 }
 
-export function formatInputItemForPrompt(item: unknown): { text: string | null; images: BridgeMcpContentBlock[] } {
-  if (!isRecord(item)) return { text: null, images: [] };
-  if (item.type === "function_call" && typeof item.name === "string") {
-    const args = typeof item.arguments === "string" ? item.arguments : "{}";
-    return { text: `[Prior tool call: ${item.name}] ${args}`, images: [] };
-  }
-  if (item.type === "custom_tool_call" && typeof item.name === "string") {
-    const input = typeof item.input === "string" ? item.input : JSON.stringify(item.input ?? "");
-    return { text: `[Prior tool call: ${item.name}] ${input}`, images: [] };
-  }
-  if (item.type === "apply_patch_call") {
-    const operation = typeof item.operation === "string" ? item.operation : JSON.stringify(item.operation ?? {});
-    return { text: `[Prior tool call: apply_patch] ${operation}`, images: [] };
-  }
-  if (
-    (item.type === "function_call_output" || item.type === "custom_tool_call_output" || item.type === "apply_patch_call_output")
-    && typeof item.call_id === "string"
-  ) {
-    const output = typeof item.output === "string" ? item.output : JSON.stringify(item.output ?? "");
-    return { text: `[Prior tool output (${item.call_id})]\n${output}`, images: [] };
-  }
-  if (typeof item.role === "string") {
-    const { texts, images } = extractTextAndImagesFromContent(item.content);
-    const body = texts.join("\n").trim();
-    const label = item.role.toUpperCase();
-    return { text: body ? `### ${label}\n${body}` : null, images };
-  }
-  return { text: null, images: [] };
-}
-
 export function normalizeBridgeTools(rawTools: unknown): BridgeMcpToolDefinition[] {
   if (!Array.isArray(rawTools)) return [];
   const definitions: BridgeMcpToolDefinition[] = [];
@@ -207,52 +135,6 @@ export function normalizeBridgeTools(rawTools: unknown): BridgeMcpToolDefinition
     });
   }
   return definitions;
-}
-
-export function extractInitialPromptBundle(
-  body: Record<string, unknown>,
-  options?: BridgePromptOptions
-): BridgeMcpToolResult {
-  const sections: string[] = [buildStrictProxyHeader(options)];
-  const images: BridgeMcpContentBlock[] = [];
-  if (typeof body.instructions === "string" && body.instructions.trim()) {
-    sections.push(`### SYSTEM INSTRUCTIONS\n${body.instructions.trim()}`);
-  }
-  const inputItems = Array.isArray(body.input) ? body.input : [];
-  for (const item of inputItems) {
-    const formatted = formatInputItemForPrompt(item);
-    if (formatted.text) sections.push(formatted.text);
-    if (formatted.images.length > 0) images.push(...formatted.images);
-  }
-  const tools = normalizeBridgeTools(body.tools);
-  if (tools.length > 0) {
-    const toolNames = tools.map((tool) => tool.name).join(", ");
-    sections.push(`### AVAILABLE MEOWBERT TOOLS\n${toolNames}\nCall \`meowbert_list_tools\` to inspect full JSON schemas for any tool not directly exposed in your MCP tool list, and invoke it via \`meowbert_call_tool\`.`);
-  }
-  return {
-    content: [{ type: "text", text: sections.join("\n\n---\n\n") }, ...images]
-  };
-}
-
-/** Extracts only the new conversation items since `previousInputLength` for a hooked follow-up turn. */
-export function extractFollowUpPromptBundle(
-  body: Record<string, unknown>,
-  previousInputLength: number
-): BridgeMcpToolResult | null {
-  const inputItems = Array.isArray(body.input) ? body.input : [];
-  if (previousInputLength < 0 || previousInputLength >= inputItems.length) return null;
-  const sections: string[] = [];
-  const images: BridgeMcpContentBlock[] = [];
-  for (const item of inputItems.slice(previousInputLength)) {
-    const formatted = formatInputItemForPrompt(item);
-    if (formatted.text) sections.push(formatted.text);
-    if (formatted.images.length > 0) images.push(...formatted.images);
-  }
-  if (sections.length === 0 && images.length === 0) return null;
-  const text = sections.length > 0
-    ? sections.join("\n\n---\n\n")
-    : "Continue with the attached files and finish by calling `meowbert_final_response`.";
-  return { content: [{ type: "text", text }, ...images] };
 }
 
 function readOutputCallId(item: Record<string, unknown>): { callId: string; text: string } | null {
@@ -318,11 +200,13 @@ export function extractToolResultsFromRequestDelta(
   return mapped;
 }
 
+/** The response of one harness turn: its tool calls, or the plain text it ended on in place of any. */
 export function buildSyntheticBridgeResponse(
   responseId: string,
-  calls: ReadonlyArray<{ callId: string; name: string; argumentsJson: string }>
+  calls: ReadonlyArray<{ callId: string; name: string; argumentsJson: string }>,
+  text = ""
 ): Response {
-  const output: ResponseFunctionToolCall[] = calls.map((call, index) => ({
+  const toolCalls: ResponseFunctionToolCall[] = calls.map((call, index) => ({
     id: `${responseId}_fc_${index}`,
     type: "function_call",
     call_id: call.callId,
@@ -330,6 +214,16 @@ export function buildSyntheticBridgeResponse(
     arguments: call.argumentsJson,
     status: "completed"
   }));
+  const message: ResponseOutputMessage[] = text
+    ? [{
+        id: `${responseId}_msg`,
+        type: "message",
+        role: "assistant",
+        status: "completed",
+        content: [{ type: "output_text", text, annotations: [] }]
+      }]
+    : [];
+  const output = [...message, ...toolCalls];
 
   return {
     id: responseId,
@@ -342,7 +236,7 @@ export function buildSyntheticBridgeResponse(
     max_output_tokens: null,
     model: "meowbert-bridge",
     output,
-    output_text: "",
+    output_text: text,
     parallel_tool_calls: true,
     previous_response_id: null,
     reasoning: { effort: null, summary: null },

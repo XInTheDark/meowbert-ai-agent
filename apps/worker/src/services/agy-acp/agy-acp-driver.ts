@@ -1,17 +1,21 @@
 import type { ModelUsageCounts } from "@meowbert/shared";
-import type { BridgeCompletionMode, BridgeMcpToolResult, BridgeSession } from "@meowbert/run-executor/bridge/index";
+import type {
+  BridgeFollowUpSlice,
+  BridgeOwnedTail,
+  BridgePromptParts,
+  BridgeSession
+} from "@meowbert/run-executor/bridge/index";
 import { AcpJsonRpcClient } from "./acp-jsonrpc-client.js";
+import { archiveAgyConversation } from "./agy-conversation-archive.js";
 import { createAgyConversationUsageSource, resolveAgyConversationDbPath } from "./agy-conversation-store.js";
 import { prepareAgySessionPrompt } from "./agy-prompt-budget.js";
 import { AgyPromptUsageReporter, type AgyRequestSampleBatch } from "./agy-prompt-usage-reporter.js";
 import {
-  buildAgyContinuationNudgePrompt,
   decideAcpPermission,
   extractAgyTierMeta,
   isConfigOptionCurrentValue,
   matchConfigOptionValue,
   parseAgyUsageCounts,
-  terminalToolLabelForMode,
   type AcpPermissionRequestParams
 } from "./agy-acp-protocol.js";
 import {
@@ -20,12 +24,29 @@ import {
   type WorkerBridgeHost
 } from "./agy-bridge-host.js";
 import type { HydratedAgyProfile } from "./agy-profile-dir.js";
+import { AgyTurnText } from "./agy-turn-text.js";
+import { AgyTurnWatchdog } from "./agy-turn-watchdog.js";
 
 const DEFAULT_HANDSHAKE_TIMEOUT_MS = 30_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
 const DEFAULT_HARD_TURN_TIMEOUT_MS = 30 * 60 * 1000;
 const CANCEL_ESCALATION_TIMEOUT_MS = 10_000;
-const MAX_END_TURN_NUDGES = 2;
+// How many times in a row a prompt may end without a completion tool before the session is given up.
+const MAX_PLAIN_TEXT_TURNS = 2;
+
+/** A closed session to reopen with ACP session/resume, and how much of the conversation it holds. */
+export interface AgyResumeTarget {
+  acpSessionId: string;
+  previousInputLength: number;
+  ownedTail: BridgeOwnedTail;
+}
+
+/** What a stopped session leaves behind for reopening it later. */
+export interface AgyClosedSession {
+  acpSessionId: string;
+  profileRootDir: string;
+  conversationArchive: Buffer;
+}
 
 export interface AgyAcpDriverOptions {
   command?: string;
@@ -35,14 +56,15 @@ export interface AgyAcpDriverOptions {
   bridgeSession: BridgeSession;
   sessionCode: string;
   webSearch?: boolean;
-  completionMode?: BridgeCompletionMode;
   agyModel?: string | null;
   agyThinkingLevel?: string | null;
   handshakeTimeoutMs?: number;
   inactivityTimeoutMs?: number;
   hardTurnTimeoutMs?: number;
-  maxEndTurnNudges?: number;
+  maxPlainTextTurns?: number;
   maxPromptBytes?: number;
+  /** Reopen this session; the profile must already hold its conversation. A new session starts if agy refuses. */
+  resume?: AgyResumeTarget;
   /** Keep the ACP subprocess open after a clean run so follow-ups can reuse the same session. */
   keepAliveOnComplete?: boolean;
   /** Called for each model request agy records, and for whatever a prompt total holds beyond those. */
@@ -54,25 +76,25 @@ export interface AgyAcpDriverOptions {
 export interface AgyFollowUpTurnInput {
   bridgeSession: BridgeSession;
   previousInputLength: number;
-  completionMode?: BridgeCompletionMode;
+  /** What this ACP session produced in its last response of the earlier run. */
+  ownedTail?: BridgeOwnedTail;
   onUsage?: (counts: ModelUsageCounts) => Promise<void> | void;
   onRequestSamples?: (batch: AgyRequestSampleBatch) => Promise<void> | void;
 }
 
-function extractTextFromBridgeResult(result: BridgeMcpToolResult): string {
-  return result.content
-    .filter((block): block is { type: "text"; text: string } => block.type === "text")
-    .map((block) => block.text)
-    .join("\n\n")
-    .trim();
+/** The ACP session a turn runs on, and the part of the conversation it already holds, if any. */
+interface ConnectedSession {
+  sessionId: string;
+  followUp?: BridgeFollowUpSlice;
 }
 
 export class AgyAcpDriver {
   private readonly options: AgyAcpDriverOptions;
   private readonly allowedTools: ReadonlySet<string>;
   private activeBridgeSession: BridgeSession;
-  private activeCompletionMode: BridgeCompletionMode;
   private readonly usageReporter: AgyPromptUsageReporter;
+  private readonly watchdog: AgyTurnWatchdog;
+  private readonly turnText = new AgyTurnText();
   private client: AcpJsonRpcClient | null = null;
   private acpSessionId: string | null = null;
   private tierName: string | null = null;
@@ -83,21 +105,23 @@ export class AgyAcpDriver {
   private cleanupPromise: Promise<void> | null = null;
   private turnCancelled = false;
   private turnActive = false;
-  private inFlightMcpCalls = 0;
   private stagedPromptCount = 0;
   private unsubscribeToolActivity: (() => void) | null = null;
   private unregisterMediaDir: (() => void) | null = null;
   private onIdleExit: (() => void) | null = null;
-  private inactivityTimer: NodeJS.Timeout | null = null;
-  private lastActivityAtMs = 0;
-  private hardTurnTimer: NodeJS.Timeout | null = null;
   private cancelEscalationTimer: NodeJS.Timeout | null = null;
   private runPromise: Promise<void> | null = null;
+  private keepConversation = false;
+  private closedSession: AgyClosedSession | null = null;
 
   constructor(options: AgyAcpDriverOptions) {
     this.options = options;
     this.activeBridgeSession = options.bridgeSession;
-    this.activeCompletionMode = options.completionMode ?? "default";
+    this.watchdog = new AgyTurnWatchdog({
+      inactivityTimeoutMs: options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS,
+      hardTurnTimeoutMs: options.hardTurnTimeoutMs ?? DEFAULT_HARD_TURN_TIMEOUT_MS,
+      onTimeout: (reason) => this.cancelTurn(reason)
+    });
     this.usageReporter = new AgyPromptUsageReporter(options.profile.credentialId);
     this.usageReporter.setSink({ onUsage: options.onUsage, onRequestSamples: options.onRequestSamples });
     const allowed = new Set(getAllowedAgyBridgeToolNames());
@@ -117,33 +141,33 @@ export class AgyAcpDriver {
     return Boolean(!this.stopped && !this.cleanupPromise && this.acpSessionId && this.client && !this.client.isClosed());
   }
 
-  setCompletionMode(mode: BridgeCompletionMode): void {
-    this.activeCompletionMode = mode;
-  }
-
   setOnIdleExit(listener: (() => void) | null): void {
     this.onIdleExit = listener;
   }
 
   start(): Promise<void> {
     if (this.runPromise) return this.runPromise;
-    this.runPromise = this.executeInitial();
+    this.runPromise = this.runTurn(() => this.connectSession());
     return this.runPromise;
   }
 
   runFollowUpTurn(input: AgyFollowUpTurnInput): Promise<void> {
-    if (!this.isAlive() || !this.acpSessionId) {
-      const message = "Antigravity ACP session is no longer alive.";
-      input.bridgeSession.fail(message);
+    const sessionId = this.acpSessionId;
+    if (!this.isAlive() || !sessionId) {
+      input.bridgeSession.fail("Antigravity ACP session is no longer alive.");
       return Promise.resolve();
     }
     this.onIdleExit = null;
     this.activeBridgeSession = input.bridgeSession;
-    this.activeCompletionMode = input.completionMode ?? "default";
     this.usageReporter.setSink({ onUsage: input.onUsage, onRequestSamples: input.onRequestSamples });
     this.turnCancelled = false;
-    this.inFlightMcpCalls = 0;
-    this.runPromise = this.executeTurn(this.acpSessionId, input.previousInputLength);
+    this.runPromise = this.runTurn(async () => ({
+      sessionId,
+      followUp: {
+        previousInputLength: input.previousInputLength,
+        ...(input.ownedTail ? { ownedTail: input.ownedTail } : {})
+      }
+    }));
     return this.runPromise;
   }
 
@@ -165,19 +189,28 @@ export class AgyAcpDriver {
         new Promise<void>((resolve) => setTimeout(resolve, waitMs))
       ]);
     }
+    const promptRunning = this.turnActive;
     this.stopped = true;
     this.turnCancelled = true;
     this.onIdleExit = null;
-    if (this.client && this.acpSessionId && !this.client.isClosed()) {
+    if (promptRunning && this.client && this.acpSessionId && !this.client.isClosed()) {
       this.client.notify("session/cancel", { sessionId: this.acpSessionId });
     }
     await this.cleanup();
   }
 
+  /** Stops an idle session and returns what reopening it later needs, or null when it cannot be kept. */
+  async stopForResume(): Promise<AgyClosedSession | null> {
+    this.keepConversation = !this.turnActive && this.isAlive();
+    await this.stop();
+    return this.closedSession;
+  }
+
   private cleanup(): Promise<void> {
     if (this.cleanupPromise) return this.cleanupPromise;
     this.cleanupPromise = (async () => {
-      this.clearTimers();
+      this.watchdog.stop();
+      this.clearCancelEscalation();
       this.unsubscribeToolActivity?.();
       this.unsubscribeToolActivity = null;
       this.unregisterMediaDir?.();
@@ -187,6 +220,7 @@ export class AgyAcpDriver {
       }
       // The profile cleanup below removes agy's conversation store, so the last requests are read first.
       await this.usageReporter.close();
+      await this.keepClosedSession();
       await this.options.profile.cleanupAndSync({
         tierName: this.tierName,
         tierId: this.tierId,
@@ -196,79 +230,33 @@ export class AgyAcpDriver {
     return this.cleanupPromise;
   }
 
-  private clearTimers(): void {
-    if (this.inactivityTimer) { clearTimeout(this.inactivityTimer); this.inactivityTimer = null; }
-    if (this.hardTurnTimer) { clearTimeout(this.hardTurnTimer); this.hardTurnTimer = null; }
-    if (this.cancelEscalationTimer) { clearTimeout(this.cancelEscalationTimer); this.cancelEscalationTimer = null; }
+  private async keepClosedSession(): Promise<void> {
+    if (!this.keepConversation || !this.acpSessionId) return;
+    const archive = await archiveAgyConversation(this.options.profile.homeDir, this.acpSessionId).catch(() => null);
+    if (!archive) return;
+    this.closedSession = {
+      acpSessionId: this.acpSessionId,
+      profileRootDir: this.options.profile.rootDir,
+      conversationArchive: archive
+    };
   }
 
-  private noteTurnActivity(): void {
-    this.lastActivityAtMs = Date.now();
-    if (!this.inactivityTimer) {
-      this.scheduleInactivityWatchdog();
-    }
+  private clearCancelEscalation(): void {
+    if (this.cancelEscalationTimer) clearTimeout(this.cancelEscalationTimer);
+    this.cancelEscalationTimer = null;
   }
 
-  private scheduleInactivityWatchdog(): void {
-    if (this.stopped || !this.turnActive || !this.acpSessionId || this.inFlightMcpCalls > 0) return;
-    if (this.inactivityTimer) clearTimeout(this.inactivityTimer);
-    const timeoutMs = this.options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
-    const elapsed = this.lastActivityAtMs > 0 ? Date.now() - this.lastActivityAtMs : 0;
-    const remaining = Math.max(1, timeoutMs - elapsed);
-    this.inactivityTimer = setTimeout(() => {
-      this.inactivityTimer = null;
-      if (this.stopped || !this.turnActive || !this.acpSessionId || this.inFlightMcpCalls > 0) return;
-      const sinceLast = Date.now() - this.lastActivityAtMs;
-      if (sinceLast < timeoutMs) {
-        this.scheduleInactivityWatchdog();
-        return;
-      }
-      this.triggerWatchdogCancel(`Antigravity ACP stalled with no activity for ${Math.round(timeoutMs / 1000)}s.`);
-    }, remaining);
+  private log(message: string, meta?: Record<string, unknown>): void {
+    this.options.onLog?.(message, meta);
   }
 
-  private resetInactivityWatchdog(): void {
-    this.lastActivityAtMs = Date.now();
-    this.scheduleInactivityWatchdog();
-  }
-
-  private handleBridgeToolActivity(phase: "start" | "end"): void {
-    if (phase === "start") {
-      this.inFlightMcpCalls += 1;
-      if (this.inactivityTimer) {
-        clearTimeout(this.inactivityTimer);
-        this.inactivityTimer = null;
-      }
-      if (this.hardTurnTimer) {
-        clearTimeout(this.hardTurnTimer);
-        this.hardTurnTimer = null;
-      }
-      return;
-    }
-    this.inFlightMcpCalls = Math.max(0, this.inFlightMcpCalls - 1);
-    if (this.inFlightMcpCalls === 0) {
-      this.resetInactivityWatchdog();
-      this.armHardTurnTimeout();
-    }
-  }
-
-  private armHardTurnTimeout(): void {
-    if (this.hardTurnTimer) {
-      clearTimeout(this.hardTurnTimer);
-      this.hardTurnTimer = null;
-    }
-    if (this.stopped || !this.turnActive || this.turnCancelled || this.inFlightMcpCalls > 0) return;
-    const timeoutMs = this.options.hardTurnTimeoutMs ?? DEFAULT_HARD_TURN_TIMEOUT_MS;
-    this.hardTurnTimer = setTimeout(() => {
-      this.triggerWatchdogCancel(`Antigravity ACP turn exceeded hard limit of ${Math.round(timeoutMs / 1000)}s.`);
-    }, timeoutMs);
-  }
-
-  private triggerWatchdogCancel(reason: string): void {
+  /** Cancels the running prompt and fails the bridge session; agy is killed if it does not answer the cancel. */
+  private cancelTurn(reason: string): void {
     if (this.turnCancelled) return;
     this.turnCancelled = true;
     this.lastError = reason;
-    this.options.onLog?.(reason);
+    this.watchdog.stop();
+    this.log(reason);
     if (this.client && this.acpSessionId && !this.client.isClosed()) {
       this.client.notify("session/cancel", { sessionId: this.acpSessionId });
     }
@@ -278,7 +266,20 @@ export class AgyAcpDriver {
     this.activeBridgeSession.fail(reason);
   }
 
-  private async connectSession(): Promise<string> {
+  private handleSessionUpdate(update: Record<string, unknown> | undefined): void {
+    this.watchdog.noteActivity();
+    if (!update) return;
+    this.turnText.noteUpdate(update);
+    if (update.sessionUpdate !== "usage_update") return;
+    // agy sends usage_update after every model request, well before the prompt returns.
+    this.usageReporter.noteRequestFinished();
+    if (typeof update.used === "number" && Number.isFinite(update.used)) {
+      const size = typeof update.size === "number" && Number.isFinite(update.size) ? update.size : 0;
+      this.latestContextUsage = { used: Math.max(0, Math.floor(update.used)), size: Math.max(0, Math.floor(size)) };
+    }
+  }
+
+  private spawnClient(): AcpJsonRpcClient {
     const command = this.options.command ?? (process.env.MEOWBERT_AGY_BIN?.trim() || "agy");
     const args = this.options.extraArgs ?? [
       "acp",
@@ -290,17 +291,7 @@ export class AgyAcpDriver {
       "--disable-telemetry",
       "--log-file", this.options.profile.logFilePath
     ];
-
-    this.unsubscribeToolActivity = this.options.bridgeHost.onSessionToolActivity(
-      this.options.sessionCode,
-      (_toolName, phase) => this.handleBridgeToolActivity(phase)
-    );
-    this.unregisterMediaDir = this.options.bridgeHost.registerSessionMediaDir(
-      this.options.sessionCode,
-      this.options.profile.mediaDir
-    );
-
-    this.client = new AcpJsonRpcClient({
+    return new AcpJsonRpcClient({
       command,
       args,
       cwd: this.options.profile.cwdDir,
@@ -311,16 +302,8 @@ export class AgyAcpDriver {
       },
       onRequest: async (request) => this.handleAgentRequest(request.method, request.params),
       onNotification: (notification) => {
-        if (notification.method === "session/update") {
-          this.noteTurnActivity();
-          const update = (notification.params as { update?: Record<string, unknown> } | undefined)?.update;
-          // agy sends usage_update after every model request, well before the prompt returns.
-          if (update?.sessionUpdate === "usage_update") this.usageReporter.noteRequestFinished();
-          if (update?.sessionUpdate === "usage_update" && typeof update.used === "number" && Number.isFinite(update.used)) {
-            const size = typeof update.size === "number" && Number.isFinite(update.size) ? update.size : 0;
-            this.latestContextUsage = { used: Math.max(0, Math.floor(update.used)), size: Math.max(0, Math.floor(size)) };
-          }
-        }
+        if (notification.method !== "session/update") return;
+        this.handleSessionUpdate((notification.params as { update?: Record<string, unknown> } | undefined)?.update);
       },
       onUnexpectedExit: (error) => {
         if (this.stopped) return;
@@ -331,15 +314,11 @@ export class AgyAcpDriver {
         }
       }
     });
+  }
 
-    const handshakeTimeout = this.options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
-    await this.client.request("initialize", {
-      protocolVersion: 1,
-      clientInfo: { name: "meowbert", version: "1.0.0" },
-      clientCapabilities: {}
-    }, handshakeTimeout);
-
-    const newSession = await this.client.request<Record<string, unknown>>("session/new", {
+  // Reopens the kept session when there is one, and starts a new one when there is not or agy refuses.
+  private async openSession(timeoutMs: number): Promise<{ result: Record<string, unknown>; resumed: boolean }> {
+    const params = {
       cwd: this.options.profile.cwdDir,
       mcpServers: [{
         type: "http",
@@ -350,36 +329,79 @@ export class AgyAcpDriver {
           { name: "X-Meowbert-Session-Code", value: this.options.sessionCode }
         ]
       }]
+    };
+    const resume = this.options.resume;
+    if (resume) {
+      try {
+        const result = await this.client!.request<Record<string, unknown>>(
+          "session/resume",
+          { sessionId: resume.acpSessionId, ...params },
+          timeoutMs
+        );
+        return { result: { ...result, sessionId: resume.acpSessionId }, resumed: true };
+      } catch (error) {
+        this.log("Could not resume the kept Antigravity session; starting a new one", {
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    }
+    return { result: await this.client!.request<Record<string, unknown>>("session/new", params, timeoutMs), resumed: false };
+  }
+
+  private async connectSession(): Promise<ConnectedSession> {
+    this.unsubscribeToolActivity = this.options.bridgeHost.onSessionToolActivity(
+      this.options.sessionCode,
+      (_toolName, phase) => this.watchdog.noteToolCall(phase)
+    );
+    this.unregisterMediaDir = this.options.bridgeHost.registerSessionMediaDir(
+      this.options.sessionCode,
+      this.options.profile.mediaDir
+    );
+    this.client = this.spawnClient();
+
+    const handshakeTimeout = this.options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
+    await this.client.request("initialize", {
+      protocolVersion: 1,
+      clientInfo: { name: "meowbert", version: "1.0.0" },
+      clientCapabilities: {}
     }, handshakeTimeout);
 
-    const sessionId = typeof newSession.sessionId === "string" ? newSession.sessionId : null;
-    if (!sessionId) throw new Error("Antigravity ACP session/new did not return a sessionId.");
+    const { result, resumed } = await this.openSession(handshakeTimeout);
+    const sessionId = typeof result.sessionId === "string" ? result.sessionId : null;
+    if (!sessionId) throw new Error("Antigravity ACP did not return a sessionId.");
     this.acpSessionId = sessionId;
     const conversationDbPath = resolveAgyConversationDbPath(this.options.profile.homeDir, sessionId);
-    this.usageReporter.attachSource(conversationDbPath ? createAgyConversationUsageSource(conversationDbPath) : null);
+    const usageSource = conversationDbPath ? createAgyConversationUsageSource(conversationDbPath) : null;
+    if (resumed && usageSource) await this.usageReporter.attachResumedSource(usageSource);
+    else this.usageReporter.attachSource(usageSource);
 
-    const tier = extractAgyTierMeta(newSession);
+    const tier = extractAgyTierMeta(result);
     this.tierName = tier.tierName;
     this.tierId = tier.tierId;
 
-    await this.applyModelAndThinkingOptions(sessionId, newSession.configOptions, handshakeTimeout);
-    return sessionId;
+    await this.applyModelAndThinkingOptions(sessionId, result.configOptions, handshakeTimeout);
+    const resume = resumed ? this.options.resume : undefined;
+    this.log(resumed ? "Resumed the kept Antigravity session" : "Started a new Antigravity session");
+    return {
+      sessionId,
+      ...(resume ? { followUp: { previousInputLength: resume.previousInputLength, ownedTail: resume.ownedTail } } : {})
+    };
   }
 
-  private async executeInitial(): Promise<void> {
+  // One run's turn on this session: the first also connects it, a follow-up reuses it.
+  private async runTurn(connect: () => Promise<ConnectedSession>): Promise<void> {
     this.turnActive = true;
     let clean = false;
     try {
-      const sessionId = await this.connectSession();
-      clean = await this.runClaimedTurn(sessionId);
+      const { sessionId, followUp } = await connect();
+      clean = await this.runClaimedTurn(sessionId, followUp);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.lastError = message;
       if (!this.stopped) this.activeBridgeSession.fail(message);
-      await this.cleanup();
-      return;
     } finally {
-      this.clearTimers();
+      this.watchdog.stop();
+      this.clearCancelEscalation();
       this.turnActive = false;
     }
     if (!clean || !this.options.keepAliveOnComplete || this.stopped) {
@@ -387,46 +409,22 @@ export class AgyAcpDriver {
     }
   }
 
-  private async executeTurn(sessionId: string, previousInputLength: number): Promise<void> {
-    this.turnActive = true;
-    let clean = false;
-    try {
-      clean = await this.runClaimedTurn(sessionId, previousInputLength);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.lastError = message;
-      if (!this.stopped) this.activeBridgeSession.fail(message);
-      await this.cleanup();
-      return;
-    } finally {
-      this.clearTimers();
-      this.turnActive = false;
-    }
-    if (!clean || !this.options.keepAliveOnComplete || this.stopped) {
-      await this.cleanup();
-    }
-  }
-
-  private async runClaimedTurn(sessionId: string, previousInputLength?: number): Promise<boolean> {
-    const claimed = await this.activeBridgeSession.claimStart(
-      typeof previousInputLength === "number" ? { previousInputLength } : undefined
-    );
-    if (claimed.isError) {
-      const message = extractTextFromBridgeResult(claimed) || "Failed to start Meowbert bridge session.";
-      this.lastError = message;
-      if (!this.isBridgeTerminal()) {
-        this.activeBridgeSession.fail(message);
-      }
+  private async runClaimedTurn(sessionId: string, followUp?: BridgeFollowUpSlice): Promise<boolean> {
+    const claim = await this.activeBridgeSession.claimPrompt(followUp);
+    if (!claim.ok) {
+      this.lastError = claim.error;
+      if (!this.isBridgeTerminal()) this.activeBridgeSession.fail(claim.error);
       return false;
     }
-    const staged = this.options.bridgeHost.stageResultMedia
-      ? await this.options.bridgeHost.stageResultMedia(this.options.sessionCode, claimed)
-      : claimed;
+    return this.drivePromptTurns(sessionId, await this.preparePromptText(claim.parts));
+  }
+
+  // Attachments are staged as files agy reads natively, and a prompt over agy's inline limit is trimmed.
+  private async preparePromptText(parts: BridgePromptParts): Promise<string> {
+    const staged = await this.options.bridgeHost.stageResultMedia(this.options.sessionCode, { content: parts.media });
     const prepared = await prepareAgySessionPrompt({
-      stagedResult: staged,
-      requestBody: this.activeBridgeSession.getLatestRequestBody?.() ?? null,
-      promptOptions: this.activeBridgeSession.getPromptOptions?.(),
-      previousInputLength,
+      parts,
+      mediaPointers: staged.content.flatMap((block) => (block.type === "text" ? [block.text] : [])),
       mediaDir: this.options.profile.mediaDir,
       nextFileIndex: () => {
         this.stagedPromptCount += 1;
@@ -434,7 +432,10 @@ export class AgyAcpDriver {
       },
       maxBytes: this.options.maxPromptBytes
     });
-    return this.drivePromptTurns(sessionId, prepared.promptText);
+    if (prepared.trimmed) {
+      this.log("Antigravity prompt was over the inline limit and was trimmed", { followUp: parts.followUp });
+    }
+    return prepared.promptText;
   }
 
   private async handleAgentRequest(method: string, params: unknown): Promise<unknown> {
@@ -448,7 +449,7 @@ export class AgyAcpDriver {
       turnCancelled: this.turnCancelled
     });
     if (decision.shouldCancelTurn && this.acpSessionId) {
-      this.triggerWatchdogCancel("Denied disallowed Antigravity tool call without a reject option.");
+      this.cancelTurn("Denied disallowed Antigravity tool call without a reject option.");
     }
     return decision.response;
   }
@@ -483,51 +484,61 @@ export class AgyAcpDriver {
     }
   }
 
-  private async drivePromptTurns(sessionId: string, initialPrompt: string): Promise<boolean> {
-    const maxNudges = this.options.maxEndTurnNudges ?? MAX_END_TURN_NUDGES;
-    let promptText = initialPrompt;
-
-    for (let turn = 0; turn <= maxNudges; turn += 1) {
-      if (this.stopped || this.turnCancelled) return false;
-      if (this.isBridgeTerminal()) return this.activeBridgeSession.getStatus() === "completed";
-      this.turnCancelled = false;
-      this.resetInactivityWatchdog();
-      this.armHardTurnTimeout();
-
+  private async sendPrompt(sessionId: string, promptText: string): Promise<string> {
+    this.turnCancelled = false;
+    this.turnText.reset();
+    this.watchdog.start();
+    try {
       const result = await this.client!.request<Record<string, unknown>>("session/prompt", {
         sessionId,
         prompt: [{ type: "text", text: promptText }]
       });
-      this.clearTimers();
-
       await this.usageReporter.finishPrompt(parseAgyUsageCounts(result?.usage));
+      return typeof result?.stopReason === "string" ? result.stopReason : "unknown";
+    } finally {
+      this.watchdog.stop();
+      this.clearCancelEscalation();
+    }
+  }
+
+  private failTurn(message: string): false {
+    this.lastError = message;
+    this.activeBridgeSession.fail(message);
+    return false;
+  }
+
+  // A prompt that ends without a completion tool is handed back to the run as a plain-text model
+  // turn. The run treats it as it would any model's, and what it says next becomes the next prompt.
+  private async drivePromptTurns(sessionId: string, initialPrompt: string): Promise<boolean> {
+    const maxPlainTextTurns = this.options.maxPlainTextTurns ?? MAX_PLAIN_TEXT_TURNS;
+    let promptText = initialPrompt;
+
+    for (let plainTextTurns = 0; ; plainTextTurns += 1) {
+      if (this.stopped || this.turnCancelled) return false;
+      if (this.isBridgeTerminal()) return this.activeBridgeSession.getStatus() === "completed";
+
+      const stopReason = await this.sendPrompt(sessionId, promptText);
 
       if (this.stopped || this.turnCancelled) return false;
       if (this.isBridgeTerminal()) return this.activeBridgeSession.getStatus() === "completed";
-      const stopReason = typeof result?.stopReason === "string" ? result.stopReason : "unknown";
-      if (stopReason === "cancelled") {
-        const message = "Antigravity ACP turn was cancelled.";
-        this.lastError = message;
-        this.activeBridgeSession.fail(message);
-        return false;
+      if (stopReason === "cancelled") return this.failTurn("Antigravity ACP turn was cancelled.");
+      if (plainTextTurns >= maxPlainTextTurns) {
+        return this.failTurn(`Antigravity ACP ended (${stopReason}) without finishing the Meowbert run.`);
       }
-      if (this.activeCompletionMode === "notes_only") {
-        this.activeBridgeSession.completeWithNoTools();
-        return true;
-      }
-      if (turn === maxNudges) {
-        const terminalTool = terminalToolLabelForMode(this.activeCompletionMode);
-        const message = `Antigravity ACP ended (${stopReason}) without calling ${terminalTool}.`;
-        this.lastError = message;
-        this.activeBridgeSession.fail(message);
-        return false;
-      }
-      promptText = buildAgyContinuationNudgePrompt({
-        webSearch: this.options.webSearch === true,
-        completionMode: this.activeCompletionMode
+
+      const text = this.turnText.read();
+      this.log("Antigravity ended its prompt without a completion tool; handing the turn back to the run", {
+        stopReason,
+        textChars: text.length
       });
+      const next = await this.activeBridgeSession.handBackTurn(text);
+      if (this.stopped || this.turnCancelled) return false;
+      if (!next) {
+        if (this.isBridgeTerminal()) return this.activeBridgeSession.getStatus() === "completed";
+        return this.failTurn("The Meowbert run did not continue after Antigravity ended its turn.");
+      }
+      promptText = await this.preparePromptText(next);
     }
-    return false;
   }
 
   private isBridgeTerminal(): boolean {

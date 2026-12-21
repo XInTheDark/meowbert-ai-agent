@@ -13,6 +13,7 @@ import { runAgentJob } from "@meowbert/run-executor/agent/index";
 import { createCloudRunEnvironment } from "./services/run-host/cloud-run-environment.js";
 import { startAgyQuotaRefreshLoop } from "./services/agy-acp/agy-quota-refresh.js";
 import { startAgyRotationUpkeepLoop } from "./services/agy-acp/agy-rotation-upkeep.js";
+import { keepParkedAgySession, startKeptAgySessionPruning } from "./services/agy-acp/agy-session-resume.js";
 import { stopWorkerBridgeHost } from "./services/agy-acp/agy-bridge-host.js";
 import { agySessionPool } from "./services/agy-acp/agy-session-pool.js";
 import { createCloudHttpRunEnvironment } from "./services/run-host/cloud-http-run-environment.js";
@@ -146,6 +147,8 @@ async function start(): Promise<void> {
   const usageActivationLoop = startUsageActivationLoop();
   const agyQuotaRefreshLoop = startAgyQuotaRefreshLoop();
   const agyRotationUpkeepLoop = startAgyRotationUpkeepLoop();
+  agySessionPool.setKeeper(keepParkedAgySession);
+  const keptAgySessionPruning = startKeptAgySessionPruning();
   const subagentWakeLoop = startSubagentWakeLoop();
   const swarmRecoveryLoop = startSwarmRecoveryLoop();
   const projectMasterWakeLoop = startProjectMasterWakeLoop();
@@ -257,6 +260,7 @@ async function start(): Promise<void> {
     await runDeliveryLoop.stop();
     await runApi?.close();
     await agySessionPool.clearAll();
+    await keptAgySessionPruning.stop();
     // Runs still draining above keep their account leases renewed until here.
     await agyRotationUpkeepLoop.stop();
     await stopWorkerBridgeHost();

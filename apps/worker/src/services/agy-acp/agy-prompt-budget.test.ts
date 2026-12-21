@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  extractFollowUpPromptBundle,
-  extractInitialPromptBundle,
-  type BridgeMcpToolResult
+  buildFollowUpBridgePromptParts,
+  buildInitialBridgePromptParts,
+  renderBridgePromptParts
 } from "@meowbert/run-executor/bridge/index";
 import { prepareAgySessionPrompt, utf8Bytes } from "./agy-prompt-budget.js";
 
@@ -29,12 +29,12 @@ describe("prepareAgySessionPrompt", () => {
       input: [{ role: "user", content: "Check multi-display handling." }],
       tools: [{ type: "function", name: "final_response", description: "Finish", parameters: { type: "object", properties: {} } }]
     };
-    const claimed = extractInitialPromptBundle(body);
+    const parts = buildInitialBridgePromptParts(body);
     let seq = 0;
 
     const prepared = await prepareAgySessionPrompt({
-      stagedResult: claimed,
-      requestBody: body,
+      parts,
+      mediaPointers: [],
       mediaDir,
       nextFileIndex: () => ++seq,
       maxBytes: 100_000
@@ -42,7 +42,7 @@ describe("prepareAgySessionPrompt", () => {
 
     expect(prepared.trimmed).toBe(false);
     expect(prepared.stagedContextPath).toBeNull();
-    expect(prepared.promptText).toBe((claimed.content[0] as { type: "text"; text: string }).text);
+    expect(prepared.promptText).toBe(renderBridgePromptParts(parts));
     expect(await fs.readdir(mediaDir)).toEqual([]);
   });
 
@@ -75,18 +75,11 @@ describe("prepareAgySessionPrompt", () => {
       ]
     };
 
-    const claimed = extractInitialPromptBundle(body);
-    const stagedResult: BridgeMcpToolResult = {
-      content: [
-        ...claimed.content,
-        { type: "text", text: `[Staged image (image/png): ${path.join(mediaDir, "media-001.png")} — call read_file on this path to view it.]` }
-      ]
-    };
     let seq = 0;
 
     const prepared = await prepareAgySessionPrompt({
-      stagedResult,
-      requestBody: body,
+      parts: buildInitialBridgePromptParts(body),
+      mediaPointers: [`[Staged image (image/png): ${path.join(mediaDir, "media-001.png")} — call read_file on this path to view it.]`],
       mediaDir,
       nextFileIndex: () => ++seq,
       maxBytes: 60_000
@@ -126,12 +119,11 @@ describe("prepareAgySessionPrompt", () => {
         { type: "function", name: "final_response", description: "Finish", parameters: { type: "object", properties: {} } }
       ]
     };
-    const claimed = extractInitialPromptBundle(body);
     let seq = 0;
 
     const prepared = await prepareAgySessionPrompt({
-      stagedResult: claimed,
-      requestBody: body,
+      parts: buildInitialBridgePromptParts(body),
+      mediaPointers: [],
       mediaDir,
       nextFileIndex: () => ++seq,
       maxBytes: 40_000
@@ -155,13 +147,11 @@ describe("prepareAgySessionPrompt", () => {
       ],
       tools: []
     };
-    const claimed = extractFollowUpPromptBundle(body, 1)!;
     let seq = 0;
 
     const prepared = await prepareAgySessionPrompt({
-      stagedResult: claimed,
-      requestBody: body,
-      previousInputLength: 1,
+      parts: buildFollowUpBridgePromptParts(body, { previousInputLength: 1 }),
+      mediaPointers: [],
       mediaDir,
       nextFileIndex: () => ++seq,
       maxBytes: 20_000
@@ -176,25 +166,23 @@ describe("prepareAgySessionPrompt", () => {
     expect(await fs.readFile(prepared.stagedContextPath!, "utf8")).toContain(bigCjkLog);
   });
 
-  it("falls back to budgeting the full initial prompt when previousInputLength reaches the end of input", async () => {
+  it("keeps the system instructions ahead of the header when the prompt is trimmed", async () => {
     const mediaDir = await makeMediaDir();
     const body = {
       instructions: "Follow workspace rules.",
       input: [
         { role: "user", content: "Old context " + "x".repeat(30_000) },
-        { role: "user", content: "LATEST_RETRY_REQUEST" }
+        { role: "user", content: "LATEST_REQUEST" }
       ],
       tools: [
         { type: "function", name: "final_response", description: "Finish", parameters: { type: "object", properties: {} } }
       ]
     };
-    const claimed = extractInitialPromptBundle(body);
     let seq = 0;
 
     const prepared = await prepareAgySessionPrompt({
-      stagedResult: claimed,
-      requestBody: body,
-      previousInputLength: body.input.length,
+      parts: buildInitialBridgePromptParts(body),
+      mediaPointers: [],
       mediaDir,
       nextFileIndex: () => ++seq,
       maxBytes: 12_000
@@ -202,9 +190,9 @@ describe("prepareAgySessionPrompt", () => {
 
     expect(prepared.trimmed).toBe(true);
     expect(utf8Bytes(prepared.promptText)).toBeLessThanOrEqual(12_000);
+    expect(prepared.promptText.startsWith("### SYSTEM INSTRUCTIONS\nFollow workspace rules.")).toBe(true);
     expect(prepared.promptText).toContain("[Meowbert Bridge — Strict Proxy Mode]");
-    expect(prepared.promptText).toContain("LATEST_RETRY_REQUEST");
-    expect(prepared.promptText).toContain("### AVAILABLE MEOWBERT TOOLS");
+    expect(prepared.promptText).toContain("LATEST_REQUEST");
   });
 
   it("drops older non-tool turns before raw slicing when many omission markers overflow the reserve", async () => {
@@ -224,12 +212,11 @@ describe("prepareAgySessionPrompt", () => {
         { type: "function", name: "final_response", description: "Finish", parameters: { type: "object", properties: {} } }
       ]
     };
-    const claimed = extractInitialPromptBundle(body);
     let seq = 0;
 
     const prepared = await prepareAgySessionPrompt({
-      stagedResult: claimed,
-      requestBody: body,
+      parts: buildInitialBridgePromptParts(body),
+      mediaPointers: [],
       mediaDir,
       nextFileIndex: () => ++seq,
       maxBytes: 8_000

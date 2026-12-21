@@ -10,6 +10,29 @@ import { config } from "../../lib/config.js";
 import { query, withTransaction } from "../../lib/db.js";
 
 const ANTIGRAVITY_CREDENTIALS_LOCK = 819205019;
+const PROFILE_ROOT_PREFIX = "meowbert-agy-run-";
+
+export interface HydrateAgyProfileOptions {
+  taskId?: string;
+  webSearch?: boolean;
+  /**
+   * Rebuild the profile at this path, one an earlier profile had, in place of a new random one.
+   * agy's prompt names its home and media directories, so a resumed session needs the same path
+   * to read its prompt cache.
+   */
+  reuseRootDir?: string;
+}
+
+async function createProfileRoot(reuseRootDir: string | undefined): Promise<string> {
+  if (!reuseRootDir) return fs.mkdtemp(path.join(os.tmpdir(), PROFILE_ROOT_PREFIX));
+  const isProfileRoot = path.dirname(reuseRootDir) === os.tmpdir()
+    && path.basename(reuseRootDir).startsWith(PROFILE_ROOT_PREFIX)
+    && /^[A-Za-z0-9-]+$/.test(path.basename(reuseRootDir));
+  if (!isProfileRoot) throw new Error("Stored Antigravity profile path is not a profile directory.");
+  // Fails when the path is taken, which means another process is still using it.
+  await fs.mkdir(reuseRootDir, { mode: 0o700 });
+  return reuseRootDir;
+}
 
 export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): string {
   const tools = options.webSearch
@@ -25,7 +48,8 @@ export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): stri
     "commandExecutionPolicy: off",
     "inheritMcp: true",
     "---",
-    "You drive a remote Meowbert workspace through `meowbert-bridge` MCP tools. Never run local commands or write local files."
+    "You drive a remote Meowbert workspace through `meowbert-bridge` MCP tools. Never run local commands or write local files.",
+    "Parallel tool calling is enabled: make tool calls that do not depend on each other in the same turn."
   ].join("\n") + "\n";
 }
 
@@ -77,10 +101,7 @@ interface SelectedCredentialRow {
   revision: number;
 }
 
-export async function hydrateSelectedAgyProfile(options?: {
-  taskId?: string;
-  webSearch?: boolean;
-}): Promise<HydratedAgyProfile> {
+export async function hydrateSelectedAgyProfile(options?: HydrateAgyProfileOptions): Promise<HydratedAgyProfile> {
   const result = await query<SelectedCredentialRow>(
     `SELECT id, oauth_token_encrypted, acp_auth_state_encrypted, revision
        FROM antigravity_credentials
@@ -96,7 +117,7 @@ export async function hydrateSelectedAgyProfile(options?: {
 
 export async function hydrateAgyProfileById(
   credentialId: string,
-  options?: { taskId?: string; webSearch?: boolean }
+  options?: HydrateAgyProfileOptions
 ): Promise<HydratedAgyProfile> {
   const result = await query<SelectedCredentialRow>(
     `SELECT id, oauth_token_encrypted, acp_auth_state_encrypted, revision
@@ -113,14 +134,14 @@ export async function hydrateAgyProfileById(
 
 async function hydrateAgyProfileRow(
   row: SelectedCredentialRow,
-  options?: { taskId?: string; webSearch?: boolean }
+  options?: HydrateAgyProfileOptions
 ): Promise<HydratedAgyProfile> {
   const secret = config.security.jwtSecret;
   const oauthTokenJson = decryptAntigravitySecret(row.oauth_token_encrypted, secret);
   const acpAuthStateJson = decryptAntigravitySecret(row.acp_auth_state_encrypted, secret);
   const webSearch = options?.webSearch === true;
 
-  const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "meowbert-agy-run-"));
+  const rootDir = await createProfileRoot(options?.reuseRootDir);
   const homeDir = path.join(rootDir, "home");
   const mediaDir = path.join(rootDir, "media");
   const safeTaskId = options?.taskId?.replace(/[^a-zA-Z0-9_-]/g, "");

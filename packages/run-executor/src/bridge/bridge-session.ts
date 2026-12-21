@@ -8,14 +8,20 @@ import {
 import { getAbortError } from "../lib/abort-signal.js";
 import {
   buildSyntheticBridgeResponse,
-  extractFollowUpPromptBundle,
-  extractInitialPromptBundle,
   extractToolResultsFromRequestDelta,
   normalizeBridgeTools,
   type BridgeMcpToolDefinition,
   type BridgeMcpToolResult,
   type BridgePromptOptions
 } from "./bridge-mcp-translation.js";
+import {
+  bridgePromptToolResult,
+  buildFollowUpBridgePromptParts,
+  buildInitialBridgePromptParts,
+  type BridgeFollowUpSlice,
+  type BridgeOwnedTail,
+  type BridgePromptParts
+} from "./bridge-prompt.js";
 
 export class BridgeSessionError extends Error {
   constructor(
@@ -34,10 +40,25 @@ interface QueuedToolCall {
   resolve: (result: BridgeMcpToolResult) => void;
 }
 
+/** What the harness answered a model turn request with: tool calls, or the plain text it ended on. */
+interface HarnessTurn {
+  calls: QueuedToolCall[];
+  text: string;
+}
+
 interface PendingTurnWaiter {
-  resolve: (calls: QueuedToolCall[]) => void;
+  resolve: (turn: HarnessTurn) => void;
   reject: (error: Error) => void;
 }
+
+interface RequestWaiter {
+  resolve: (body: Record<string, unknown>) => void;
+  reject: (error: Error) => void;
+}
+
+export type BridgePromptClaim =
+  | { ok: true; parts: BridgePromptParts }
+  | { ok: false; error: string };
 
 export interface BridgeSessionOptions {
   connectTimeoutMs?: number;
@@ -49,6 +70,8 @@ export interface BridgeSessionOptions {
 
 const DEFAULT_COALESCE_WINDOW_MS = 15;
 const START_BOOTSTRAP_WAIT_MS = 30_000;
+// How long a handed-back turn waits for the run to ask for another turn or to end.
+const HAND_BACK_WAIT_MS = 5 * 60_000;
 const IMMEDIATE_FLUSH_TOOLS = new Set(["final_response", "submit", "submit_response", "submit_review", "wait", "stop_task", "send_message"]);
 
 function errorToolResult(text: string): BridgeMcpToolResult {
@@ -62,7 +85,8 @@ export class BridgeSession {
   private pendingInFlightCalls = new Map<string, QueuedToolCall>();
   private queuedIncomingCalls: QueuedToolCall[] = [];
   private turnWaiter: PendingTurnWaiter | null = null;
-  private startBodyWaiters: Array<{ resolve: (body: Record<string, unknown>) => void; reject: (err: Error) => void }> = [];
+  private requestWaiters: RequestWaiter[] = [];
+  private ownedTail: BridgeOwnedTail = { callIds: [], hasText: false };
   private activeTimer: NodeJS.Timeout | null = null;
   private coalesceTimer: NodeJS.Timeout | null = null;
   private closedReason: string | null = null;
@@ -86,12 +110,9 @@ export class BridgeSession {
     return this.status;
   }
 
-  getLatestRequestBody(): Record<string, unknown> | null {
-    return this.latestRequestBody;
-  }
-
-  getPromptOptions(): BridgePromptOptions | undefined {
-    return this.promptOptions;
+  /** The calls and text of the latest response, which the harness produced itself. */
+  getOwnedTail(): BridgeOwnedTail {
+    return this.ownedTail;
   }
 
   private setStatus(next: BridgeSessionStatus, message?: string): void {
@@ -123,8 +144,7 @@ export class BridgeSession {
     }
     const waiter = this.turnWaiter;
     this.turnWaiter = null;
-    const batch = this.queuedIncomingCalls.splice(0, this.queuedIncomingCalls.length);
-    waiter.resolve(batch);
+    waiter.resolve({ calls: this.queuedIncomingCalls.splice(0, this.queuedIncomingCalls.length), text: "" });
   }
 
   private scheduleTurnFlush(immediate = false): void {
@@ -152,7 +172,7 @@ export class BridgeSession {
     this.pendingInFlightCalls.clear();
   }
 
-  private waitForNextBatch(signal?: AbortSignal): Promise<QueuedToolCall[]> {
+  private waitForHarnessTurn(signal?: AbortSignal): Promise<HarnessTurn> {
     if (this.isClosed()) {
       const err = this.status === "cancelled"
         ? new Error("TASK_CANCELLED")
@@ -160,10 +180,10 @@ export class BridgeSession {
       return Promise.reject(err);
     }
     if (this.queuedIncomingCalls.length > 0) {
-      return Promise.resolve(this.queuedIncomingCalls.splice(0, this.queuedIncomingCalls.length));
+      return Promise.resolve({ calls: this.queuedIncomingCalls.splice(0, this.queuedIncomingCalls.length), text: "" });
     }
 
-    return new Promise<QueuedToolCall[]>((resolve, reject) => {
+    return new Promise<HarnessTurn>((resolve, reject) => {
       const cleanup = () => {
         this.clearTimers();
         signal?.removeEventListener("abort", onAbort);
@@ -191,7 +211,7 @@ export class BridgeSession {
       }, timeoutMs);
 
       this.turnWaiter = {
-        resolve: (calls) => { cleanup(); resolve(calls); },
+        resolve: (turn) => { cleanup(); resolve(turn); },
         reject: (err) => { cleanup(); reject(err); }
       };
     });
@@ -202,49 +222,53 @@ export class BridgeSession {
     this.latestRequestBody = body;
     this.lastInputLength = Array.isArray(body.input) ? body.input.length : 0;
 
-    if (this.startBodyWaiters.length > 0) {
-      const waiters = this.startBodyWaiters.splice(0, this.startBodyWaiters.length);
-      for (const waiter of waiters) waiter.resolve(body);
-    }
+    for (const waiter of this.requestWaiters.splice(0, this.requestWaiters.length)) waiter.resolve(body);
 
-    const batch = await this.waitForNextBatch(signal);
-    for (const call of batch) {
+    const turn = await this.waitForHarnessTurn(signal);
+    for (const call of turn.calls) {
       this.pendingInFlightCalls.set(call.callId, call);
     }
-    return buildSyntheticBridgeResponse(`bridge_resp_${randomUUID()}`, batch);
+    this.ownedTail = { callIds: turn.calls.map((call) => call.callId), hasText: turn.text.length > 0 };
+    return buildSyntheticBridgeResponse(`bridge_resp_${randomUUID()}`, turn.calls, turn.text);
   }
 
-  private waitForInitialRequestBody(): Promise<Record<string, unknown>> {
-    if (this.latestRequestBody) return Promise.resolve(this.latestRequestBody);
+  private waitForNextRequest(timeoutMs: number, timeoutMessage: string): Promise<Record<string, unknown>> {
     return new Promise<Record<string, unknown>>((resolve, reject) => {
+      const waiter: RequestWaiter = {
+        resolve: (body) => { clearTimeout(timer); resolve(body); },
+        reject: (error) => { clearTimeout(timer); reject(error); }
+      };
       const timer = setTimeout(() => {
-        this.startBodyWaiters = this.startBodyWaiters.filter((entry) => entry.resolve !== onResolve);
-        reject(new Error("Meowbert run is still initializing; retry meowbert_start in a moment."));
-      }, START_BOOTSTRAP_WAIT_MS);
-      const onResolve = (body: Record<string, unknown>) => {
-        clearTimeout(timer);
-        resolve(body);
-      };
-      const onReject = (err: Error) => {
-        clearTimeout(timer);
-        reject(err);
-      };
-      this.startBodyWaiters.push({ resolve: onResolve, reject: onReject });
+        this.requestWaiters = this.requestWaiters.filter((entry) => entry !== waiter);
+        reject(new Error(timeoutMessage));
+      }, timeoutMs);
+      this.requestWaiters.push(waiter);
     });
   }
 
-  async claimStart(options?: { previousInputLength?: number }): Promise<BridgeMcpToolResult> {
+  private rejectRequestWaiters(error: Error): void {
+    for (const waiter of this.requestWaiters.splice(0, this.requestWaiters.length)) waiter.reject(error);
+  }
+
+  /**
+   * Claims the session for a harness and returns the prompt to give it: the whole request, or with
+   * `followUp` only what a harness session that already holds the earlier request has not seen.
+   */
+  async claimPrompt(followUp?: BridgeFollowUpSlice): Promise<BridgePromptClaim> {
     if (this.status === "cancelled") {
-      return errorToolResult("RUN_CANCELLED: This Meowbert run was cancelled.");
+      return { ok: false, error: "RUN_CANCELLED: This Meowbert run was cancelled." };
     }
     if (this.status === "completed" || this.status === "parked") {
-      return errorToolResult(this.closedReason ?? "This Meowbert bridge session is no longer active.");
+      return { ok: false, error: this.closedReason ?? "This Meowbert bridge session is no longer active." };
     }
     let body: Record<string, unknown>;
     try {
-      body = await this.waitForInitialRequestBody();
+      body = this.latestRequestBody ?? await this.waitForNextRequest(
+        START_BOOTSTRAP_WAIT_MS,
+        "Meowbert run is still initializing; retry meowbert_start in a moment."
+      );
     } catch (error) {
-      return errorToolResult(error instanceof Error ? error.message : String(error));
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
     const now = new Date().toISOString();
     this.lastActivityAt = now;
@@ -259,11 +283,42 @@ export class BridgeSession {
         }, this.idleTimeoutMs);
       }
     }
-    if (typeof options?.previousInputLength === "number") {
-      const followUp = extractFollowUpPromptBundle(body, options.previousInputLength);
-      if (followUp) return followUp;
+    return {
+      ok: true,
+      parts: followUp
+        ? buildFollowUpBridgePromptParts(body, followUp)
+        : buildInitialBridgePromptParts(body, this.promptOptions)
+    };
+  }
+
+  /** `meowbert_start`: the whole request as one tool result. */
+  async claimStart(): Promise<BridgeMcpToolResult> {
+    const claim = await this.claimPrompt();
+    return claim.ok ? bridgePromptToolResult(claim.parts) : errorToolResult(claim.error);
+  }
+
+  /**
+   * Answers the waiting model turn with the plain text the harness ended on in place of a tool
+   * call, as a model that replies without calling a tool does. Resolves with what the run sends
+   * next, or null when the run ends there.
+   */
+  async handBackTurn(text: string): Promise<BridgePromptParts | null> {
+    if (this.isClosed() || !this.turnWaiter) return null;
+    const answer = text.trim();
+    const previousInputLength = this.lastInputLength;
+    const nextRequest = this.waitForNextRequest(HAND_BACK_WAIT_MS, "The Meowbert run did not continue after a plain-text turn.");
+    const waiter = this.turnWaiter;
+    this.turnWaiter = null;
+    waiter.resolve({ calls: [], text: answer });
+    try {
+      const body = await nextRequest;
+      return buildFollowUpBridgePromptParts(body, {
+        previousInputLength,
+        ownedTail: { callIds: [], hasText: answer.length > 0 }
+      });
+    } catch {
+      return null;
     }
-    return extractInitialPromptBundle(body, this.promptOptions);
   }
 
   listAvailableTools(): BridgeMcpToolDefinition[] {
@@ -290,16 +345,6 @@ export class BridgeSession {
     });
   }
 
-  /** Resolves the waiting model turn with no tool calls (used when a notes-only turn ends cleanly). */
-  completeWithNoTools(): void {
-    if (this.isClosed()) return;
-    if (this.turnWaiter) {
-      const waiter = this.turnWaiter;
-      this.turnWaiter = null;
-      waiter.resolve([]);
-    }
-  }
-
   private resolveAllPendingCalls(result: BridgeMcpToolResult): void {
     for (const call of this.pendingInFlightCalls.values()) call.resolve(result);
     this.pendingInFlightCalls.clear();
@@ -317,7 +362,7 @@ export class BridgeSession {
       this.turnWaiter = null;
       waiter.reject(err);
     }
-    for (const waiter of this.startBodyWaiters.splice(0, this.startBodyWaiters.length)) waiter.reject(err);
+    this.rejectRequestWaiters(err);
     this.resolveAllPendingCalls(errorToolResult(reason));
   }
 
@@ -332,7 +377,7 @@ export class BridgeSession {
       this.turnWaiter = null;
       waiter.reject(err);
     }
-    for (const waiter of this.startBodyWaiters.splice(0, this.startBodyWaiters.length)) waiter.reject(err);
+    this.rejectRequestWaiters(err);
     this.resolveAllPendingCalls(errorToolResult(reason));
   }
 
@@ -347,7 +392,7 @@ export class BridgeSession {
       this.turnWaiter = null;
       waiter.reject(err);
     }
-    for (const waiter of this.startBodyWaiters.splice(0, this.startBodyWaiters.length)) waiter.reject(err);
+    this.rejectRequestWaiters(err);
     this.resolveAllPendingCalls(errorToolResult(reason));
   }
 
@@ -368,6 +413,7 @@ export class BridgeSession {
       this.closedReason = finalMessage;
       this.setStatus("completed", finalMessage);
     }
+    this.rejectRequestWaiters(new Error(finalMessage));
     this.resolveAllPendingCalls({
       isError: outcome.status === "failed",
       content: [{ type: "text", text: finalMessage }]

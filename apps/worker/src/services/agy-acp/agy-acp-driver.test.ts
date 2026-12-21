@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BridgeSession } from "@meowbert/run-executor/bridge/index";
 import { AgyAcpDriver } from "./agy-acp-driver.js";
 import { ensureWorkerBridgeHost, stopWorkerBridgeHost } from "./agy-bridge-host.js";
+import { restoreAgyConversation } from "./agy-conversation-archive.js";
 import {
-  buildAgyContinuationNudgePrompt,
   decideAcpPermission,
   isConfigOptionCurrentValue,
   parseAgyUsageCounts
@@ -172,6 +172,7 @@ async function createTempProfile(): Promise<{ profile: HydratedAgyProfile; scrip
 afterEach(async () => {
   await stopWorkerBridgeHost();
   delete process.env.FAKE_ACP_STALL;
+  delete process.env.FAKE_ACP_REFUSE_RESUME;
 });
 
 describe("agy-acp protocol helpers", () => {
@@ -264,13 +265,6 @@ describe("agy-acp protocol helpers", () => {
     expect(isConfigOptionCurrentValue(options, "model", "gemini-3.1-pro")).toBe(true);
     expect(isConfigOptionCurrentValue(options, "thought_level", "high")).toBe(false);
     expect(isConfigOptionCurrentValue(options, "missing", "x")).toBe(false);
-  });
-
-  it("directs each completion mode to its expected terminal tool in continuation nudges", () => {
-    expect(buildAgyContinuationNudgePrompt({ completionMode: "swarm_lane" })).toContain("`submit`");
-    expect(buildAgyContinuationNudgePrompt({ completionMode: "workflow_response" })).toContain("`submit_response`");
-    expect(buildAgyContinuationNudgePrompt({ completionMode: "workflow_review" })).toContain("`submit_review`");
-    expect(buildAgyContinuationNudgePrompt({ completionMode: "default" })).toContain("`meowbert_final_response`");
   });
 });
 
@@ -404,7 +398,7 @@ describe("AgyAcpDriver", () => {
     await driver.stop();
   });
 
-  it("finishes a notes_only turn cleanly without nudging when ACP ends without a tool call", async () => {
+  it("ends a notes-only run cleanly when ACP ends its prompt without a tool call", async () => {
     const bridgeHost = await ensureWorkerBridgeHost();
     const { profile } = await createTempProfile();
     const notesScript = path.join(profile.rootDir, "fake-notes-acp.cjs");
@@ -428,8 +422,7 @@ describe("AgyAcpDriver", () => {
       profile,
       bridgeHost,
       bridgeSession: session,
-      sessionCode: handoff.sessionCode,
-      completionMode: "notes_only"
+      sessionCode: handoff.sessionCode
     });
     const driverDone = driver.start();
     const turn = await session.handleModelTurn({ input: [{ role: "user", content: "Save continuity notes" }], tools: [] });
@@ -437,6 +430,203 @@ describe("AgyAcpDriver", () => {
     session.onRunEnded({ status: "completed" });
     bridgeHost.registry.unregister("run-notes");
     await driverDone;
+  });
+
+  it("hands a prompt that ends in chat text back to the run and prompts again with what the run says", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile } = await createTempProfile();
+    const chatScript = path.join(profile.rootDir, "fake-chat-acp.cjs");
+    await fs.writeFile(chatScript, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      let mcpServer = null;
+      let prompts = 0;
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      const update = (payload) => send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s_chat", update: payload } });
+      async function callMcp(name, args) {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
+        const res = await fetch(mcpServer.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
+        });
+        return res.json();
+      }
+      rl.on("line", async (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") {
+          mcpServer = msg.params.mcpServers[0];
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_chat" } });
+        } else if (msg.method === "session/prompt") {
+          prompts += 1;
+          if (prompts === 1) {
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Narration before a tool call." } });
+            update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "read_file" });
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The answer " } });
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "is 4." } });
+          } else {
+            await callMcp("meowbert_final_response", { response: msg.params.prompt[0].text });
+          }
+          send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        } else if (msg.method === "session/close") {
+          send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        }
+      });
+    `, "utf8");
+
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const handoff = bridgeHost.registry.register({ runId: "run-chat", taskId: "task-chat", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [chatScript],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode
+    });
+
+    const driverDone = driver.start();
+    const input: unknown[] = [{ role: "user", content: "What is 2 + 2?" }];
+    const firstTurn = await session.handleModelTurn({ input, tools: [] });
+    const message = firstTurn.output[0] as { type: string; content: Array<{ text: string }> };
+    expect(message.type).toBe("message");
+    expect(message.content[0].text).toBe("The answer is 4.");
+
+    const secondTurn = await session.handleModelTurn({
+      input: [
+        ...input,
+        { role: "assistant", content: [{ type: "output_text", text: "The answer is 4." }] },
+        { role: "user", content: "[System: Your reply was sent. Call final_response with an empty response.]" }
+      ],
+      tools: []
+    });
+    // The second prompt is the run's notice alone: the session's own text is not sent back to it.
+    expect(JSON.parse((secondTurn.output[0] as { arguments: string }).arguments)).toEqual({
+      response: "### USER\n[System: Your reply was sent. Call final_response with an empty response.]"
+    });
+
+    session.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-chat");
+    await driverDone;
+  });
+
+  it("reopens a kept session with session/resume, and starts a new one when agy refuses", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const sessionId = "sess-resume-0001";
+    const resumeScript = `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      let mcpServer = null;
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      async function callMcp(name, args) {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
+        await fetch(mcpServer.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
+        });
+      }
+      rl.on("line", async (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/resume") {
+          if (process.env.FAKE_ACP_REFUSE_RESUME === "1") {
+            send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "unknown session" } });
+            return;
+          }
+          mcpServer = msg.params.mcpServers[0];
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: msg.params.sessionId } });
+        } else if (msg.method === "session/new") {
+          mcpServer = msg.params.mcpServers[0];
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "${sessionId}" } });
+        } else if (msg.method === "session/prompt") {
+          await callMcp("meowbert_final_response", { response: msg.params.prompt[0].text });
+          send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        } else if (msg.method === "session/close") {
+          send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        }
+      });
+    `;
+    const firstBody = { instructions: "Test task", input: [{ role: "user", content: "Hello" }], tools: [] };
+    const promptOf = (turn: { output: unknown[] }) =>
+      (JSON.parse((turn.output[0] as { arguments: string }).arguments) as { response: string }).response;
+
+    // First process: one run, then the session is closed and kept.
+    const first = await createTempProfile();
+    const firstScript = path.join(first.profile.rootDir, "fake-resume-acp.cjs");
+    await fs.writeFile(firstScript, resumeScript, "utf8");
+    const firstSession = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+    const firstHandoff = bridgeHost.registry.register({ runId: "run-keep", taskId: "task-keep", mode: "sandbox", session: firstSession });
+    const firstDriver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [firstScript],
+      profile: first.profile,
+      bridgeHost,
+      bridgeSession: firstSession,
+      sessionCode: firstHandoff.sessionCode,
+      keepAliveOnComplete: true
+    });
+    const firstDone = firstDriver.start();
+    const firstTurn = await firstSession.handleModelTurn(firstBody);
+    expect(promptOf(firstTurn)).toContain("### SYSTEM INSTRUCTIONS");
+    const ownedTail = firstSession.getOwnedTail();
+    firstSession.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-keep");
+    await firstDone;
+
+    const conversationPath = path.join(first.profile.homeDir, ".gemini", "antigravity-cli", "conversations", `${sessionId}.db`);
+    await fs.mkdir(path.dirname(conversationPath), { recursive: true });
+    await fs.writeFile(conversationPath, "conversation-bytes");
+    const closed = await firstDriver.stopForResume();
+    expect(closed).toMatchObject({ acpSessionId: sessionId, profileRootDir: first.profile.rootDir });
+
+    const followUpBody = {
+      ...firstBody,
+      input: [
+        ...firstBody.input,
+        firstTurn.output[0],
+        { type: "function_call_output", call_id: (firstTurn.output[0] as { call_id: string }).call_id, output: "{\"ok\":true}" },
+        { role: "user", content: "Follow-up question" }
+      ]
+    };
+    const reopen = async (runId: string) => {
+      const next = await createTempProfile();
+      const script = path.join(next.profile.rootDir, "fake-resume-acp.cjs");
+      await fs.writeFile(script, resumeScript, "utf8");
+      expect(await restoreAgyConversation(next.profile.homeDir, sessionId, closed!.conversationArchive)).toBe(true);
+      const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
+      const handoff = bridgeHost.registry.register({ runId, taskId: "task-keep", mode: "sandbox", session });
+      const driver = new AgyAcpDriver({
+        command: process.execPath,
+        extraArgs: [script],
+        profile: next.profile,
+        bridgeHost,
+        bridgeSession: session,
+        sessionCode: handoff.sessionCode,
+        resume: { acpSessionId: sessionId, previousInputLength: 1, ownedTail }
+      });
+      const done = driver.start();
+      const prompt = promptOf(await session.handleModelTurn(followUpBody));
+      session.onRunEnded({ status: "completed" });
+      bridgeHost.registry.unregister(runId);
+      await done;
+      return prompt;
+    };
+
+    // Reopened: the session already holds the earlier conversation, so only the new part is sent.
+    const resumedPrompt = await reopen("run-resume");
+    expect(resumedPrompt).toContain("Follow-up question");
+    expect(resumedPrompt).not.toContain("### SYSTEM INSTRUCTIONS");
+    expect(resumedPrompt).not.toContain("[Prior tool call");
+
+    // Refused: a new session gets the whole conversation.
+    process.env.FAKE_ACP_REFUSE_RESUME = "1";
+    const freshPrompt = await reopen("run-refused");
+    expect(freshPrompt).toContain("### SYSTEM INSTRUCTIONS");
+    expect(freshPrompt).toContain("Follow-up question");
   });
 
   it("resets hardTurnTimer across active bridge MCP tool calls so long multi-step turns are not killed", async () => {
@@ -525,7 +715,7 @@ describe("AgyAcpDriver", () => {
     await driverDone;
   });
 
-  it("cleans up the ACP subprocess when a turn fails after exhausting nudges even with keepAliveOnComplete", async () => {
+  it("cleans up the ACP subprocess when prompts keep ending without a completion tool, even with keepAliveOnComplete", async () => {
     const bridgeHost = await ensureWorkerBridgeHost();
     const { profile, cleanupSync } = await createTempProfile();
     const noToolScript = path.join(profile.rootDir, "fake-notool-acp.cjs");
@@ -552,18 +742,18 @@ describe("AgyAcpDriver", () => {
       bridgeSession: session,
       sessionCode: handoff.sessionCode,
       keepAliveOnComplete: true,
-      maxEndTurnNudges: 0
+      maxPlainTextTurns: 0
     });
 
     const driverDone = driver.start();
     await expect(session.handleModelTurn({ input: [{ role: "user", content: "Hello" }], tools: [] }))
-      .rejects.toThrow(/without calling meowbert_final_response/i);
+      .rejects.toThrow(/without finishing the Meowbert run/i);
 
     await driverDone;
     bridgeHost.registry.unregister("run-notool");
     expect(driver.isAlive()).toBe(false);
     expect(cleanupSync).toHaveBeenCalledWith(expect.objectContaining({
-      lastError: expect.stringMatching(/without calling meowbert_final_response/i)
+      lastError: expect.stringMatching(/without finishing the Meowbert run/i)
     }));
   });
 
@@ -684,12 +874,12 @@ describe("AgyAcpDriver", () => {
       bridgeSession: session,
       sessionCode: handoff.sessionCode,
       keepAliveOnComplete: true,
-      maxEndTurnNudges: 0
+      maxPlainTextTurns: 0
     });
 
     const driverDone = driver.start();
     await expect(session.handleModelTurn({ input: [{ role: "user", content: "Hello" }], tools: [] }))
-      .rejects.toThrow(/without calling meowbert_final_response/i);
+      .rejects.toThrow(/without finishing the Meowbert run/i);
     await cleanupStartedPromise;
 
     let stopResolved = false;

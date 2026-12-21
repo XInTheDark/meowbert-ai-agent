@@ -1,22 +1,40 @@
 import { resolveAgyAcpConfigForModel, type ModelUsageCounts } from "@meowbert/shared";
 import { isIdleCompactionRun } from "@meowbert/run-executor/agent/idle-compaction";
-import { BridgeSession, type BridgeCompletionMode } from "@meowbert/run-executor/bridge/index";
+import {
+  BridgeSession,
+  listDirectMeowbertToolNames,
+  type BridgeCompletionMode
+} from "@meowbert/run-executor/bridge/index";
 import type { AgyAccountLease } from "../agy-acp/agy-account-leases.js";
-import { AgyAcpDriver } from "../agy-acp/agy-acp-driver.js";
+import { AgyAcpDriver, type AgyResumeTarget } from "../agy-acp/agy-acp-driver.js";
+import { restoreAgyConversation } from "../agy-acp/agy-conversation-archive.js";
 import type { AgyRequestSampleBatch } from "../agy-acp/agy-prompt-usage-reporter.js";
 import { ensureWorkerBridgeHost, type WorkerBridgeHost } from "../agy-acp/agy-bridge-host.js";
-import { hydrateAgyProfileById, hydrateSelectedAgyProfile } from "../agy-acp/agy-profile-dir.js";
-import { acquireRotationCredential } from "../agy-acp/agy-rotation.js";
 import {
-  agySessionPool,
-  computeAgyPrefixFingerprint,
-  type PooledAgyMatchCriteria,
-  type PooledAgySession
-} from "../agy-acp/agy-session-pool.js";
+  hydrateAgyProfileById,
+  hydrateSelectedAgyProfile,
+  type HydrateAgyProfileOptions,
+  type HydratedAgyProfile
+} from "../agy-acp/agy-profile-dir.js";
+import { acquireRotationCredential } from "../agy-acp/agy-rotation.js";
+import { computeAgyPrefixFingerprint } from "../agy-acp/agy-prefix-fingerprint.js";
+import { agySessionPool, type PooledAgyMatchCriteria, type PooledAgySession } from "../agy-acp/agy-session-pool.js";
+import {
+  discardKeptAgySession,
+  peekKeptAgySessionCredential,
+  takeKeptAgySession
+} from "../agy-acp/agy-session-resume.js";
+import type { AgySessionSnapshot } from "../agy-acp/agy-session-snapshots.js";
 import type { ServerRunState } from "./bootstrap.js";
 
 const AGY_CONNECT_TIMEOUT_MS = 60_000;
 const AGY_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+// The worker's bridge server runs in standard mode, where these tools are MCP tools of their own.
+const AGY_DIRECT_TOOL_NAMES = listDirectMeowbertToolNames("standard");
+
+function logAgy(message: string, input: StartAgyRuntimeInput, meta?: Record<string, unknown>): void {
+  console.info(`[agy-acp] ${message}`, { runId: input.run.job.runId, taskId: input.taskId, ...meta });
+}
 
 /** Infers which terminal tool (or notes-only end) an ACP run must use from its job and turn tools. */
 export function resolveAgyCompletionMode(run: ServerRunState, body: Record<string, unknown>): BridgeCompletionMode {
@@ -88,7 +106,7 @@ function resumePooledRuntime(parts: RuntimeParts, pooled: PooledAgySession): Act
   void pooled.driver.runFollowUpTurn({
     bridgeSession: session,
     previousInputLength: pooled.lastInputLength,
-    completionMode: input.completionMode,
+    ownedTail: pooled.ownedTail,
     onUsage: input.onUsage,
     onRequestSamples: input.onRequestSamples
   });
@@ -108,12 +126,40 @@ function resumePooledRuntime(parts: RuntimeParts, pooled: PooledAgySession): Act
   };
 }
 
-async function startFreshRuntime(parts: RuntimeParts, criteria: PooledAgyMatchCriteria): Promise<ActiveAgyRuntime> {
+function hydrateProfile(lease: AgyAccountLease | null, options: HydrateAgyProfileOptions): Promise<HydratedAgyProfile> {
+  return lease ? hydrateAgyProfileById(lease.credentialId, options) : hydrateSelectedAgyProfile(options);
+}
+
+// Rebuilds the kept session's profile at its old path, with its conversation back in place. Returns
+// null when that cannot be done, or when the account in use is not the session's.
+async function hydrateKeptSession(
+  lease: AgyAccountLease | null,
+  options: HydrateAgyProfileOptions,
+  kept: AgySessionSnapshot
+): Promise<{ profile: HydratedAgyProfile; resume: AgyResumeTarget } | null> {
+  const profile = await hydrateProfile(lease, { ...options, reuseRootDir: kept.profileRootDir }).catch(() => null);
+  if (!profile) return null;
+  const restored = profile.credentialId === kept.credentialId
+    && await restoreAgyConversation(profile.homeDir, kept.acpSessionId, kept.conversationArchive).catch(() => false);
+  if (!restored) {
+    await profile.cleanupAndSync();
+    return null;
+  }
+  return {
+    profile,
+    resume: { acpSessionId: kept.acpSessionId, previousInputLength: kept.lastInputLength, ownedTail: kept.ownedTail }
+  };
+}
+
+async function startFreshRuntime(
+  parts: RuntimeParts,
+  criteria: PooledAgyMatchCriteria,
+  kept: AgySessionSnapshot | null
+): Promise<ActiveAgyRuntime> {
   const { input, session, bridgeHost, lease } = parts;
   const profileOptions = { taskId: input.taskId, webSearch: input.webSearch };
-  const profile = lease
-    ? await hydrateAgyProfileById(lease.credentialId, profileOptions)
-    : await hydrateSelectedAgyProfile(profileOptions);
+  const reopened = kept ? await hydrateKeptSession(lease, profileOptions, kept) : null;
+  const profile = reopened?.profile ?? await hydrateProfile(lease, profileOptions);
   const handoff = bridgeHost.registry.register({ runId: input.registrationId, taskId: input.taskId, mode: "sandbox", session });
   const driver = new AgyAcpDriver({
     profile,
@@ -121,12 +167,13 @@ async function startFreshRuntime(parts: RuntimeParts, criteria: PooledAgyMatchCr
     bridgeSession: session,
     sessionCode: handoff.sessionCode,
     webSearch: input.webSearch,
-    completionMode: input.completionMode,
     agyModel: criteria.agyModel,
     agyThinkingLevel: criteria.agyThinkingLevel,
+    ...(reopened ? { resume: reopened.resume } : {}),
     keepAliveOnComplete: true,
     onUsage: input.onUsage,
-    onRequestSamples: input.onRequestSamples
+    onRequestSamples: input.onRequestSamples,
+    onLog: (message, meta) => logAgy(message, input, meta)
   });
   void driver.start();
   return {
@@ -156,15 +203,32 @@ async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatc
       allowStagedMediaRead: true,
       allowNativeFileViewing: input.run.job.executionTarget?.kind !== "local",
       allowNativeWebTools: input.webSearch,
-      completionMode: input.completionMode
+      completionMode: input.completionMode,
+      directToolNames: AGY_DIRECT_TOOL_NAMES
     }
   });
   const prefixFingerprint = computeAgyPrefixFingerprint(input.requestBody, input.currentInputLength);
   const parts: RuntimeParts = { input, session, bridgeHost, lease, prefixFingerprint };
-  const pooled = input.avoidCredentialIds.size === 0
-    ? agySessionPool.take(input.taskId, { ...criteria, ...(lease ? { credentialId: lease.credentialId } : {}) })
-    : null;
-  return pooled ? resumePooledRuntime(parts, pooled) : startFreshRuntime(parts, criteria);
+  const retrying = input.avoidCredentialIds.size > 0;
+  const accountCriteria = { ...criteria, ...(lease ? { credentialId: lease.credentialId } : {}) };
+  const taken = retrying
+    ? { session: null, missReason: "retrying after a failed session" }
+    : agySessionPool.take(input.taskId, accountCriteria);
+  if (taken.session) {
+    logAgy("Continuing on the task's parked ACP session", input, { newItems: input.currentInputLength - taken.session.lastInputLength });
+    return resumePooledRuntime(parts, taken.session);
+  }
+  // A session kept from before is used once: a retry starts clean, so the kept one is dropped.
+  const kept = retrying
+    ? { snapshot: null, missReason: "retrying after a failed session" }
+    : await takeKeptAgySession(input.taskId, accountCriteria);
+  if (retrying) await discardKeptAgySession(input.taskId);
+  logAgy(kept.snapshot ? "Reopening the task's kept ACP session" : "Starting a fresh ACP session", input, {
+    parkedSession: taken.missReason,
+    ...(kept.snapshot ? {} : { keptSession: kept.missReason }),
+    inputItems: input.currentInputLength
+  });
+  return startFreshRuntime(parts, criteria, kept.snapshot);
 }
 
 /**
@@ -183,7 +247,9 @@ export async function startAgyRuntime(input: StartAgyRuntimeInput): Promise<Acti
   };
   const lease = await acquireRotationCredential({
     model: agyConfig.agyModel,
-    preferCredentialId: input.avoidCredentialIds.size === 0 ? agySessionPool.peekCredentialId(input.taskId, criteria) : null,
+    preferCredentialId: input.avoidCredentialIds.size === 0
+      ? agySessionPool.peekCredentialId(input.taskId, criteria) ?? await peekKeptAgySessionCredential(input.taskId)
+      : null,
     avoidCredentialIds: input.avoidCredentialIds,
     signal: input.signal
   });
@@ -242,6 +308,7 @@ export function parkAgyRuntime(
           webSearch: runtime.webSearch,
           lastInputLength: runtime.lastInputLength,
           prefixFingerprint: runtime.prefixFingerprint,
+          ownedTail: runtime.session.getOwnedTail(),
           ...(input.priority ? { priority: true } : {})
         }, input.ttlMs);
       } else {

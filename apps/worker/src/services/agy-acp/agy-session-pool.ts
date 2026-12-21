@@ -1,17 +1,8 @@
-import { createHash } from "node:crypto";
+import type { BridgeOwnedTail } from "@meowbert/run-executor/bridge/index";
 import type { AgyAcpDriver } from "./agy-acp-driver.js";
+import { computeAgyPrefixFingerprint } from "./agy-prefix-fingerprint.js";
 
 const MAX_IDLE_SESSIONS = 32;
-
-export function computeAgyPrefixFingerprint(body: Record<string, unknown>, itemCount: number): string {
-  const inputItems = Array.isArray(body.input) ? body.input : [];
-  const prefix = inputItems.slice(0, Math.max(0, itemCount));
-  const hash = createHash("sha256");
-  hash.update(typeof body.instructions === "string" ? body.instructions : "");
-  hash.update("\0");
-  hash.update(JSON.stringify(prefix));
-  return hash.digest("hex");
-}
 
 export interface PooledAgySession {
   taskId: string;
@@ -23,8 +14,15 @@ export interface PooledAgySession {
   webSearch: boolean;
   lastInputLength: number;
   prefixFingerprint: string;
+  /** What the session produced in its last response, which a follow-up prompt leaves out. */
+  ownedTail: BridgeOwnedTail;
   priority?: boolean;
 }
+
+/** A parked session to continue on, or why the task has none that fits. */
+export type PooledAgyTake =
+  | { session: PooledAgySession; missReason: null }
+  | { session: null; missReason: string };
 
 export interface PooledAgyMatchCriteria {
   agyModel: string | null;
@@ -36,36 +34,48 @@ export interface PooledAgyMatchCriteria {
   credentialId?: string;
 }
 
+/** Closes a session the pool cannot hold on to, keeping it for a later run when it can. */
+export type AgySessionKeeper = (session: PooledAgySession, expiresAtMs: number) => Promise<void>;
+
 interface StoredIdleSession extends PooledAgySession {
   expiresAtMs: number;
   expiryTimer: NodeJS.Timeout;
 }
 
-function matchesCriteria(entry: StoredIdleSession, criteria: PooledAgyMatchCriteria, nowMs: number): boolean {
-  if (nowMs >= entry.expiresAtMs || !entry.driver.isAlive()) return false;
-  if (entry.agyModel !== criteria.agyModel) return false;
-  if (entry.agyThinkingLevel !== criteria.agyThinkingLevel) return false;
-  if (entry.webSearch !== criteria.webSearch) return false;
+// Why a parked session cannot serve a request, or null when it can.
+function findMismatch(entry: StoredIdleSession, criteria: PooledAgyMatchCriteria, nowMs: number): string | null {
+  if (nowMs >= entry.expiresAtMs) return "expired";
+  if (!entry.driver.isAlive()) return "process exited";
+  if (entry.agyModel !== criteria.agyModel) return "model changed";
+  if (entry.agyThinkingLevel !== criteria.agyThinkingLevel) return "thinking level changed";
+  if (entry.webSearch !== criteria.webSearch) return "web search setting changed";
   if (typeof criteria.currentInputLength === "number" && criteria.currentInputLength < entry.lastInputLength) {
-    return false;
+    return "conversation is shorter than the session's";
   }
   if (
     criteria.requestBody
     && computeAgyPrefixFingerprint(criteria.requestBody, entry.lastInputLength) !== entry.prefixFingerprint
   ) {
-    return false;
+    return "earlier conversation changed";
   }
-  if (criteria.credentialId !== undefined && entry.credentialId !== criteria.credentialId) return false;
-  return true;
+  if (criteria.credentialId !== undefined && entry.credentialId !== criteria.credentialId) return "account changed";
+  return null;
 }
 
 /**
  * Holds idle Antigravity ACP subprocesses between follow-up turns of the same task
  * until the model's configured prompt-cache TTL expires. Sends zero keepalive traffic.
+ * A session closed while its cache is still warm, because the pool is full or the worker is
+ * shutting down, goes to the keeper so a later run can reopen it.
  */
 export class AgySessionPool {
   private readonly entries = new Map<string, StoredIdleSession>();
   private readonly pendingParks = new Map<string, Promise<void>>();
+  private keeper: AgySessionKeeper | null = null;
+
+  setKeeper(keeper: AgySessionKeeper | null): void {
+    this.keeper = keeper;
+  }
 
   get size(): number {
     return this.entries.size;
@@ -102,7 +112,7 @@ export class AgySessionPool {
   has(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): boolean {
     const entry = this.entries.get(taskId);
     if (!entry) return false;
-    if (matchesCriteria(entry, criteria, nowMs)) return true;
+    if (findMismatch(entry, criteria, nowMs) === null) return true;
     if (nowMs >= entry.expiresAtMs || !entry.driver.isAlive()) {
       this.evict(taskId);
     }
@@ -114,27 +124,19 @@ export class AgySessionPool {
     return this.has(taskId, criteria, nowMs) ? this.entries.get(taskId)!.credentialId : null;
   }
 
-  take(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): PooledAgySession | null {
+  take(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): PooledAgyTake {
     const entry = this.entries.get(taskId);
-    if (!entry) return null;
-    if (!matchesCriteria(entry, criteria, nowMs)) {
+    if (!entry) return { session: null, missReason: "none parked" };
+    const mismatch = findMismatch(entry, criteria, nowMs);
+    if (mismatch !== null) {
       this.evict(taskId);
-      return null;
+      return { session: null, missReason: mismatch };
     }
     clearTimeout(entry.expiryTimer);
     entry.driver.setOnIdleExit(null);
     this.entries.delete(taskId);
-    return {
-      taskId: entry.taskId,
-      sessionCode: entry.sessionCode,
-      credentialId: entry.credentialId,
-      driver: entry.driver,
-      agyModel: entry.agyModel,
-      agyThinkingLevel: entry.agyThinkingLevel,
-      webSearch: entry.webSearch,
-      lastInputLength: entry.lastInputLength,
-      prefixFingerprint: entry.prefixFingerprint
-    };
+    const { expiresAtMs: _expiresAtMs, expiryTimer: _expiryTimer, priority: _priority, ...session } = entry;
+    return { session, missReason: null };
   }
 
   park(session: PooledAgySession, ttlMs: number, nowMs = Date.now()): boolean {
@@ -153,7 +155,7 @@ export class AgySessionPool {
       }
       evictKey ??= this.entries.keys().next().value;
       if (!evictKey) break;
-      this.evict(evictKey);
+      void this.close(evictKey, true);
     }
     const expiryTimer = setTimeout(() => this.evict(session.taskId), ttlMs);
     expiryTimer.unref?.();
@@ -179,24 +181,33 @@ export class AgySessionPool {
   }
 
   evict(taskId: string): void {
+    void this.close(taskId, false);
+  }
+
+  private close(taskId: string, keep: boolean): Promise<void> {
     const entry = this.entries.get(taskId);
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
     this.entries.delete(taskId);
     clearTimeout(entry.expiryTimer);
     entry.driver.setOnIdleExit(null);
-    void entry.driver.stop().catch(() => undefined);
+    const stop = () => entry.driver.stop().catch(() => undefined);
+    if (!keep || !this.keeper || Date.now() >= entry.expiresAtMs) return stop();
+    const { expiresAtMs, expiryTimer: _expiryTimer, ...session } = entry;
+    return this.keeper(session, expiresAtMs)
+      .catch((error) => {
+        console.warn("[agy-acp] Failed to keep a parked Antigravity session", {
+          taskId,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      })
+      .then(stop);
   }
 
+  /** Closes every parked session for a worker shutdown, keeping those whose cache is still warm. */
   async clearAll(): Promise<void> {
-    const pending: Promise<void>[] = [];
-    for (const entry of this.entries.values()) {
-      clearTimeout(entry.expiryTimer);
-      entry.driver.setOnIdleExit(null);
-      pending.push(entry.driver.stop().catch(() => undefined));
-    }
-    this.entries.clear();
+    const closing = [...this.entries.keys()].map((taskId) => this.close(taskId, true));
     this.pendingParks.clear();
-    await Promise.all(pending);
+    await Promise.all(closing);
   }
 }
 

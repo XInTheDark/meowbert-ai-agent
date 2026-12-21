@@ -1,5 +1,4 @@
 import type { ModelUsageCounts } from "@meowbert/shared";
-import type { BridgeCompletionMode } from "@meowbert/run-executor/bridge/index";
 
 export interface AcpConfigOptionChoice {
   value: string;
@@ -133,44 +132,4 @@ export function decideAcpPermission(input: {
     };
   }
   return { response: { outcome: { outcome: "cancelled" } }, allowed: false, shouldCancelTurn: true };
-}
-
-export function terminalToolLabelForMode(mode: BridgeCompletionMode): string {
-  switch (mode) {
-    case "swarm_lane": return "submit";
-    case "workflow_response": return "submit_response";
-    case "workflow_review": return "submit_review";
-    default: return "meowbert_final_response";
-  }
-}
-
-export function buildAgyContinuationNudgePrompt(options?: {
-  webSearch?: boolean;
-  completionMode?: BridgeCompletionMode;
-}): string {
-  const toolsHint = options?.webSearch === true
-    ? "the `meowbert-bridge` MCP tools (plus `read_file` for staged media and `search_web`/`read_url_content` for web lookups)"
-    : "the `meowbert-bridge` MCP tools (plus `read_file` for staged media)";
-  switch (options?.completionMode) {
-    case "swarm_lane":
-      return [
-        "The Meowbert lane session is still open because no submission was made.",
-        `Continue using ${toolsHint} and finish by calling \`submit\` via \`meowbert_call_tool\` (do not call \`meowbert_final_response\`).`
-      ].join("\n");
-    case "workflow_response":
-      return [
-        "The Meowbert workflow session is still open because no response was submitted for review.",
-        `Continue using ${toolsHint} and finish by calling \`submit_response\` via \`meowbert_call_tool\` (do not call \`meowbert_final_response\`).`
-      ].join("\n");
-    case "workflow_review":
-      return [
-        "The Meowbert review session is still open because no review was submitted.",
-        `Continue using ${toolsHint} and finish by calling \`submit_review\` via \`meowbert_call_tool\` (do not call \`meowbert_final_response\`).`
-      ].join("\n");
-    default:
-      return [
-        "The Meowbert bridge session is still open because no final response was submitted.",
-        `Continue using ${toolsHint} and finish by calling \`meowbert_final_response\` (or \`meowbert_wait\` / \`meowbert_stop_task\`).`
-      ].join("\n");
-  }
 }

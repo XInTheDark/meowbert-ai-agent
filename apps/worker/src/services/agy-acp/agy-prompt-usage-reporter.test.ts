@@ -51,6 +51,25 @@ describe("AgyPromptUsageReporter", () => {
     expect(batches[1]!.credentialId).toBe("cred-1");
   });
 
+  it("does not meter a reopened session's earlier requests again, and dates the next idle gap from them", async () => {
+    const pending: AgyRequestUsage[] = [request(1, 1_000, 6_000, 9460, 0, 267), request(3, 8_000, 12_000, 2591, 7234, 104)];
+    const source: AgyRequestUsageSource = { readNewRequests: async () => pending.splice(0) };
+    const metered: ModelUsageCounts[] = [];
+    const batches: AgyRequestSampleBatch[] = [];
+    const reporter = new AgyPromptUsageReporter("cred-1");
+    await reporter.attachResumedSource(source);
+    reporter.setSink({
+      onUsage: (counts) => { metered.push({ ...counts }); },
+      onRequestSamples: (batch) => { batches.push(batch); }
+    });
+
+    pending.push(request(5, 312_000, 315_000, 2250, 7776, 172));
+    await reporter.finishPrompt(total(10_026, 7776, 172));
+
+    expect(metered).toEqual([total(10_026, 7776, 172)]);
+    expect(batches[0]!.samples.map((sample) => sample.idleSeconds)).toEqual([300]);
+  });
+
   it("meters the part of a prompt total that the store did not cover exactly once", async () => {
     const { pending, metered, batches, reporter, meteredInput } = createHarness();
     pending.push(request(1, 1_000, 2_000, 4000, 0, 100));

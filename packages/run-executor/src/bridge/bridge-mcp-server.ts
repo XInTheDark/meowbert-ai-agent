@@ -5,9 +5,9 @@ import { Server as McpServer } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { BridgeServerStatus, BridgeToolMode } from "@meowbert/shared";
-import type { BridgeMcpToolResult } from "./bridge-mcp-translation.js";
+import type { BridgeMcpToolDefinition, BridgeMcpToolResult } from "./bridge-mcp-translation.js";
 import type { BridgeRegistry } from "./bridge-registry.js";
-import { listBridgeMcpTools, resolveCoreMeowbertToolName } from "./bridge-tool-catalog.js";
+import { listBridgeMcpTools, listDirectMeowbertToolNames, resolveCoreMeowbertToolName } from "./bridge-tool-catalog.js";
 
 export const DEFAULT_BRIDGE_MCP_PORT = 38471;
 
@@ -225,7 +225,7 @@ export class BridgeMcpServer {
   private async executeSessionToolCall(
     session: {
       claimStart: () => Promise<BridgeMcpToolResult>;
-      listAvailableTools: () => unknown;
+      listAvailableTools: () => BridgeMcpToolDefinition[];
       invokeTool: (toolName: string, args: Record<string, unknown>) => Promise<BridgeMcpToolResult>;
     },
     name: string,
@@ -235,8 +235,10 @@ export class BridgeMcpServer {
       return await session.claimStart();
     }
     if (name === "meowbert_list_tools") {
-      const tools = session.listAvailableTools();
-      return { content: [{ type: "text", text: JSON.stringify({ tools }, null, 2) }] };
+      // Tools the harness already has as MCP tools of their own are left out: it holds their schemas.
+      const direct = new Set(listDirectMeowbertToolNames(this.toolMode));
+      const tools = session.listAvailableTools().filter((tool) => !direct.has(tool.name));
+      return { content: [{ type: "text", text: JSON.stringify({ tools }) }] };
     }
     if (name === "meowbert_call_tool") {
       const toolName = typeof rawArgs.tool_name === "string" ? rawArgs.tool_name.trim() : "";

@@ -1,11 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  buildStrictProxyHeader,
-  formatInputItemForPrompt,
-  normalizeBridgeTools,
-  type BridgeMcpToolResult,
-  type BridgePromptOptions
+  BRIDGE_PROMPT_SECTION_SEPARATOR,
+  renderBridgePromptParts,
+  type BridgePromptItem,
+  type BridgePromptParts
 } from "@meowbert/run-executor/bridge/index";
 
 // agy acp (v1.5.22) silently truncates USER_INPUT at 192,000 bytes from the tail.
@@ -13,17 +12,16 @@ import {
 export const DEFAULT_AGY_PROMPT_MAX_BYTES = 140_000;
 
 const SETUP_UPDATE_PREFIX = "[Current task setup]\n";
-const SECTION_SEPARATOR = "\n\n---\n\n";
+const SECTION_SEPARATOR = BRIDGE_PROMPT_SECTION_SEPARATOR;
 const MIN_CONVERSATION_BUDGET_BYTES = 45_000;
 const MAX_INLINE_INSTRUCTIONS_BYTES = 85_000;
 const MAX_INLINE_TOOL_ITEM_BYTES = 6_000;
 const MAX_INLINE_MEDIA_POINTERS_BYTES = 8_000;
 
 export interface PrepareAgyPromptInput {
-  stagedResult: BridgeMcpToolResult;
-  requestBody: Record<string, unknown> | null;
-  promptOptions?: BridgePromptOptions;
-  previousInputLength?: number;
+  parts: BridgePromptParts;
+  /** One line per file staged for this prompt, telling the model where to read it. */
+  mediaPointers: string[];
   mediaDir: string;
   nextFileIndex: () => number;
   maxBytes?: number;
@@ -35,18 +33,11 @@ export interface PreparedAgyPrompt {
   trimmed: boolean;
 }
 
-type ConversationItemKind = "user" | "assistant" | "system" | "tool";
-
-interface FormattedItem {
+interface BudgetItem {
   index: number;
-  kind: ConversationItemKind;
+  kind: BridgePromptItem["kind"];
   text: string;
   bytes: number;
-  isSetupUpdate: boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function utf8Bytes(text: string): number {
@@ -102,86 +93,35 @@ function trimWithHeadAndTail(text: string, maxBytes: number, marker: string): st
   return tail ? `${head}${wrappedMarker}${tail}` : `${head}\n${marker}`;
 }
 
-function extractTextBlocks(result: BridgeMcpToolResult): string[] {
-  return result.content
-    .filter((block): block is { type: "text"; text: string } => block.type === "text")
-    .map((block) => block.text)
-    .filter((text) => text.trim().length > 0);
-}
-
 function formatKb(bytes: number): string {
   return Math.max(1, Math.round(bytes / 1024)).toString();
 }
 
-function classifyInputItem(item: unknown, index: number): FormattedItem | null {
-  const formatted = formatInputItemForPrompt(item);
-  if (!formatted.text || !isRecord(item)) return null;
-  const role = typeof item.role === "string" ? item.role : null;
-  let kind: ConversationItemKind = "tool";
-  let isSetupUpdate = false;
-  if (role === "user") {
-    kind = "user";
-  } else if (role === "assistant") {
-    kind = "assistant";
-  } else if (role === "developer" || role === "system") {
-    kind = "system";
-    const rawContent = typeof item.content === "string" ? item.content : "";
-    isSetupUpdate = role === "developer" && rawContent.startsWith(SETUP_UPDATE_PREFIX);
-  }
-  return {
-    index,
-    kind,
-    text: formatted.text,
-    bytes: utf8Bytes(formatted.text),
-    isSetupUpdate
-  };
+function isSetupUpdate(item: BridgePromptItem): boolean {
+  return item.role === "developer" && item.body.startsWith(SETUP_UPDATE_PREFIX);
 }
 
-function splitSetupAndConversation(
-  requestBody: Record<string, unknown>,
-  rawItems: unknown[],
-  isInitial: boolean
-): { setupSections: string[]; conversation: FormattedItem[] } {
-  const classified: FormattedItem[] = [];
-  for (let i = 0; i < rawItems.length; i += 1) {
-    const entry = classifyInputItem(rawItems[i], i);
-    if (entry) classified.push(entry);
-  }
-
-  const setupSections: string[] = [];
-  if (isInitial && typeof requestBody.instructions === "string" && requestBody.instructions.trim()) {
-    setupSections.push(`### SYSTEM INSTRUCTIONS\n${requestBody.instructions.trim()}`);
-  }
-
-  let latestSetupUpdateIdx = -1;
-  for (let i = classified.length - 1; i >= 0; i -= 1) {
-    if (classified[i].isSetupUpdate) {
-      latestSetupUpdateIdx = i;
-      break;
-    }
-  }
-
+// The setup is the system instructions plus the task's setup notes: the latest
+// [Current task setup] note when there is one, which replaces the earlier ones, or else the system
+// items an initial prompt opens with. Everything else is conversation.
+function splitSetupAndConversation(parts: BridgePromptParts): { setupSections: string[]; conversation: BudgetItem[] } {
+  const setupSections: string[] = parts.instructions ? [parts.instructions] : [];
+  const latestSetupUpdate = [...parts.items].reverse().find(isSetupUpdate);
   let firstConversationIdx = 0;
-  if (isInitial) {
-    while (firstConversationIdx < classified.length && classified[firstConversationIdx].kind === "system") {
+  if (!parts.followUp) {
+    while (firstConversationIdx < parts.items.length && parts.items[firstConversationIdx].kind === "system") {
       firstConversationIdx += 1;
     }
   }
-
-  if (latestSetupUpdateIdx >= 0) {
-    // A [Current task setup] developer item replaces the entire initial setup envelope.
-    setupSections.push(classified[latestSetupUpdateIdx].text);
-  } else if (isInitial) {
-    for (let i = 0; i < firstConversationIdx; i += 1) {
-      setupSections.push(classified[i].text);
-    }
+  if (latestSetupUpdate) {
+    setupSections.push(latestSetupUpdate.text);
+  } else {
+    setupSections.push(...parts.items.slice(0, firstConversationIdx).map((item) => item.text));
   }
-
-  const conversation: FormattedItem[] = [];
-  for (let i = firstConversationIdx; i < classified.length; i += 1) {
-    if (classified[i].isSetupUpdate) continue;
-    conversation.push(classified[i]);
-  }
+  const conversation = parts.items
+    .slice(firstConversationIdx)
+    .filter((item) => !isSetupUpdate(item))
+    .map((item) => ({ index: item.index, kind: item.kind, text: item.text, bytes: utf8Bytes(item.text) }));
   return { setupSections, conversation };
 }
 
@@ -200,7 +140,7 @@ function buildMediaPointersSection(extraBlocks: string[], budgetBytes: number): 
 }
 
 function selectConversationItems(
-  items: FormattedItem[],
+  items: BudgetItem[],
   budgetBytes: number,
   stagedPath: string
 ): Map<number, string> {
@@ -210,7 +150,7 @@ function selectConversationItems(
   const sepBytes = utf8Bytes(SECTION_SEPARATOR);
   let remaining = budgetBytes;
 
-  const trySelect = (item: FormattedItem, maxItemBytes: number): void => {
+  const trySelect = (item: BudgetItem, maxItemBytes: number): void => {
     if (selected.has(item.index) || remaining < 256) return;
     const overhead = selected.size > 0 ? sepBytes : 0;
     const allowed = Math.min(maxItemBytes, remaining - overhead);
@@ -253,7 +193,7 @@ function selectConversationItems(
 }
 
 function assembleConversationWithOmissions(
-  items: FormattedItem[],
+  items: BudgetItem[],
   selected: Map<number, string>,
   stagedPath: string
 ): string[] {
@@ -284,24 +224,8 @@ function assembleConversationWithOmissions(
   return sections;
 }
 
-function resolvePromptSlice(
-  requestBody: Record<string, unknown>,
-  previousInputLength: number | undefined,
-  extraMediaBlocks: string[]
-): { isInitial: boolean; rawItems: unknown[] } {
-  const allItems = Array.isArray(requestBody.input) ? requestBody.input : [];
-  if (typeof previousInputLength === "number" && previousInputLength >= 0 && previousInputLength < allItems.length) {
-    const delta = allItems.slice(previousInputLength);
-    const hasDeltaText = delta.some((item) => formatInputItemForPrompt(item).text !== null);
-    if (hasDeltaText || extraMediaBlocks.length > 0) {
-      return { isInitial: false, rawItems: delta };
-    }
-  }
-  return { isInitial: true, rawItems: allItems };
-}
-
 function shrinkSelectedToFit(
-  conversation: FormattedItem[],
+  conversation: BudgetItem[],
   selected: Map<number, string>,
   render: () => string,
   maxBytes: number
@@ -322,70 +246,55 @@ function shrinkSelectedToFit(
   return assembled;
 }
 
-function buildStructuredBudgetedPrompt(input: {
-  requestBody: Record<string, unknown>;
-  promptOptions?: BridgePromptOptions;
-  previousInputLength?: number;
-  extraMediaBlocks: string[];
+function buildSetupText(setupSections: string[], budgetBytes: number, stagedPath: string): string | null {
+  if (setupSections.length === 0 || budgetBytes < 512) return null;
+  const combined = setupSections.join(SECTION_SEPARATOR);
+  if (utf8Bytes(combined) <= budgetBytes) return combined;
+  const marker = `[... instructions trimmed from ${formatKb(utf8Bytes(combined))} KB; read full instructions from ${stagedPath} via read_file ...]`;
+  return trimWithHeadAndTail(combined, budgetBytes, marker);
+}
+
+function buildBudgetedPrompt(input: {
+  parts: BridgePromptParts;
+  mediaPointers: string[];
   stagedPath: string;
   rawBytes: number;
   rawLines: number;
   maxBytes: number;
 }): string {
-  const { isInitial, rawItems } = resolvePromptSlice(
-    input.requestBody,
-    input.previousInputLength,
-    input.extraMediaBlocks
-  );
-
-  const header = isInitial ? buildStrictProxyHeader(input.promptOptions) : null;
+  const { parts, stagedPath, maxBytes } = input;
   const overflowNotice = [
-    `[Full untruncated prompt (${formatKb(input.rawBytes)} KB, ${input.rawLines} lines) was staged at ${input.stagedPath} because it exceeded the inline prompt limit.]`,
+    `[Full untruncated prompt (${formatKb(input.rawBytes)} KB, ${input.rawLines} lines) was staged at ${stagedPath} because it exceeded the inline prompt limit.]`,
     "Active instructions, recent turns, and the latest request are included below. Only call `read_file` on that staged path (with `StartLine`/`EndLine`) or `view_task_history` if you need omitted older details."
   ].join("\n");
+  const mediaBudget = Math.min(MAX_INLINE_MEDIA_POINTERS_BYTES, Math.floor(maxBytes * 0.1));
+  const mediaFooter = buildMediaPointersSection(input.mediaPointers, mediaBudget);
 
-  const tools = isInitial ? normalizeBridgeTools(input.requestBody.tools) : [];
-  const toolsFooter = tools.length > 0
-    ? `### AVAILABLE MEOWBERT TOOLS\n${tools.map((tool) => tool.name).join(", ")}\nCall \`meowbert_list_tools\` to inspect full JSON schemas for any tool not directly exposed in your MCP tool list, and invoke it via \`meowbert_call_tool\`.`
-    : null;
-
-  const mediaBudget = Math.min(MAX_INLINE_MEDIA_POINTERS_BYTES, Math.floor(input.maxBytes * 0.1));
-  const mediaFooter = buildMediaPointersSection(input.extraMediaBlocks, mediaBudget);
-
-  const fixedSections = [header, overflowNotice, toolsFooter, mediaFooter].filter((s): s is string => Boolean(s));
+  const fixedSections = [parts.header, overflowNotice, parts.toolsFooter, mediaFooter].filter((s): s is string => Boolean(s));
   const sepBytes = utf8Bytes(SECTION_SEPARATOR);
   const fixedBytes = fixedSections.reduce((sum, s) => sum + utf8Bytes(s), 0) + sepBytes * (fixedSections.length + 2);
 
-  const { setupSections, conversation } = splitSetupAndConversation(input.requestBody, rawItems, isInitial);
-  const remainingAfterFixed = Math.max(0, input.maxBytes - fixedBytes);
+  const { setupSections, conversation } = splitSetupAndConversation(parts);
+  const remainingAfterFixed = Math.max(0, maxBytes - fixedBytes);
   const minConvReserve = Math.min(MIN_CONVERSATION_BUDGET_BYTES, Math.floor(remainingAfterFixed * 0.45));
-  const instructionsBudget = Math.max(0, Math.min(MAX_INLINE_INSTRUCTIONS_BYTES, remainingAfterFixed - minConvReserve));
-
-  let setupText: string | null = null;
-  if (setupSections.length > 0 && instructionsBudget >= 512) {
-    const combinedSetup = setupSections.join(SECTION_SEPARATOR);
-    if (utf8Bytes(combinedSetup) <= instructionsBudget) {
-      setupText = combinedSetup;
-    } else {
-      const marker = `[... instructions trimmed from ${formatKb(utf8Bytes(combinedSetup))} KB; read full instructions from ${input.stagedPath} via read_file ...]`;
-      setupText = trimWithHeadAndTail(combinedSetup, instructionsBudget, marker);
-    }
-  }
+  const setupBudget = Math.max(0, Math.min(MAX_INLINE_INSTRUCTIONS_BYTES, remainingAfterFixed - minConvReserve));
+  const setupText = buildSetupText(setupSections, setupBudget, stagedPath);
 
   const setupBytes = setupText ? utf8Bytes(setupText) + sepBytes : 0;
   // Reserve headroom for omission markers inserted between kept conversation items.
   const omissionReserve = Math.min(2_048, Math.floor(remainingAfterFixed * 0.05));
   const convBudget = Math.max(0, remainingAfterFixed - setupBytes - omissionReserve);
 
-  const selected = selectConversationItems(conversation, convBudget, input.stagedPath);
+  const selected = selectConversationItems(conversation, convBudget, stagedPath);
+  // The setup leads, as the system instructions do in a prompt that fits.
   const render = (): string => {
-    const convSections = assembleConversationWithOmissions(conversation, selected, input.stagedPath);
-    return [header, overflowNotice, setupText, ...convSections, toolsFooter, mediaFooter]
+    const convSections = assembleConversationWithOmissions(conversation, selected, stagedPath);
+    return [setupText, parts.header, overflowNotice, ...convSections, parts.toolsFooter, mediaFooter]
       .filter((section): section is string => Boolean(section))
       .join(SECTION_SEPARATOR);
   };
 
-  return shrinkSelectedToFit(conversation, selected, render, input.maxBytes);
+  return shrinkSelectedToFit(conversation, selected, render, maxBytes);
 }
 
 function enforceHardByteLimit(text: string, maxBytes: number, stagedPath: string): string {
@@ -408,8 +317,7 @@ async function stageFullPromptText(
 
 export async function prepareAgySessionPrompt(input: PrepareAgyPromptInput): Promise<PreparedAgyPrompt> {
   const maxBytes = input.maxBytes ?? DEFAULT_AGY_PROMPT_MAX_BYTES;
-  const textBlocks = extractTextBlocks(input.stagedResult);
-  const rawPromptText = textBlocks.join("\n\n").trim();
+  const rawPromptText = [renderBridgePromptParts(input.parts), ...input.mediaPointers].join("\n\n").trim();
   const rawBytes = utf8Bytes(rawPromptText);
 
   if (rawBytes <= maxBytes) {
@@ -417,24 +325,14 @@ export async function prepareAgySessionPrompt(input: PrepareAgyPromptInput): Pro
   }
 
   const stagedPath = await stageFullPromptText(input.mediaDir, input.nextFileIndex, rawPromptText);
-  const rawLines = rawPromptText.split("\n").length;
-
-  let budgeted: string;
-  if (input.requestBody) {
-    const extraMediaBlocks = textBlocks.slice(1);
-    budgeted = buildStructuredBudgetedPrompt({
-      requestBody: input.requestBody,
-      promptOptions: input.promptOptions,
-      previousInputLength: input.previousInputLength,
-      extraMediaBlocks,
-      stagedPath,
-      rawBytes,
-      rawLines,
-      maxBytes
-    });
-  } else {
-    budgeted = rawPromptText;
-  }
+  const budgeted = buildBudgetedPrompt({
+    parts: input.parts,
+    mediaPointers: input.mediaPointers,
+    stagedPath,
+    rawBytes,
+    rawLines: rawPromptText.split("\n").length,
+    maxBytes
+  });
 
   return {
     promptText: enforceHardByteLimit(budgeted, maxBytes, stagedPath),
