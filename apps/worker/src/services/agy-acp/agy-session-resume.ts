@@ -2,11 +2,12 @@ import { computeAgyPrefixFingerprint } from "./agy-prefix-fingerprint.js";
 import type { PooledAgyMatchCriteria, PooledAgySession } from "./agy-session-pool.js";
 import {
   deleteAgySessionSnapshot,
-  peekAgySessionSnapshotCredential,
+  peekAgySessionSnapshotMeta,
   pruneExpiredAgySessionSnapshots,
   saveAgySessionSnapshot,
   takeAgySessionSnapshot,
-  type AgySessionSnapshot
+  type AgySessionSnapshot,
+  type AgySessionSnapshotMeta
 } from "./agy-session-snapshots.js";
 
 // A kept session is useless once its prompt cache has expired, which takes minutes, so expired
@@ -49,7 +50,7 @@ export type KeptAgySessionTake =
   | { snapshot: AgySessionSnapshot; missReason: null }
   | { snapshot: null; missReason: string };
 
-function findMismatch(snapshot: AgySessionSnapshot, criteria: PooledAgyMatchCriteria): string | null {
+function findMismatch(snapshot: AgySessionSnapshotMeta, criteria: PooledAgyMatchCriteria): string | null {
   if (snapshot.agyModel !== criteria.agyModel) return "model changed";
   if (snapshot.agyThinkingLevel !== criteria.agyThinkingLevel) return "thinking level changed";
   if (snapshot.webSearch !== criteria.webSearch) return "web search setting changed";
@@ -77,8 +78,19 @@ export async function takeKeptAgySession(taskId: string, criteria: PooledAgyMatc
   return mismatch === null ? { snapshot, missReason: null } : { snapshot: null, missReason: mismatch };
 }
 
-export async function peekKeptAgySessionCredential(taskId: string): Promise<string | null> {
-  return peekAgySessionSnapshotCredential(taskId).catch(() => null);
+/** True when the task has a live kept session matching the criteria. */
+export async function hasKeptAgySession(taskId: string, criteria: PooledAgyMatchCriteria): Promise<boolean> {
+  const meta = await peekAgySessionSnapshotMeta(taskId).catch(() => null);
+  return meta !== null && findMismatch(meta, criteria) === null;
+}
+
+/** The account of the task's kept session, when that session fits the criteria. */
+export async function peekKeptAgySessionCredential(
+  taskId: string,
+  criteria: PooledAgyMatchCriteria
+): Promise<string | null> {
+  const meta = await peekAgySessionSnapshotMeta(taskId).catch(() => null);
+  return meta !== null && findMismatch(meta, criteria) === null ? meta.credentialId : null;
 }
 
 export async function discardKeptAgySession(taskId: string): Promise<void> {

@@ -50,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function buildCompletionInstruction(mode: BridgeCompletionMode): string {
+function buildCompletionInstruction(mode: BridgeCompletionMode, deliverEndingChatText: boolean): string {
   switch (mode) {
     case "swarm_lane":
       return "Text written only in your chat window is invisible to your parent. Finish by calling `submit` via `meowbert_call_tool` (do not call `meowbert_final_response`).";
@@ -61,6 +61,9 @@ function buildCompletionInstruction(mode: BridgeCompletionMode): string {
     case "notes_only":
       return "This is an internal notes-only compaction turn; nothing you write reaches the user. Use only the notes tools via `meowbert_call_tool`, then stop without calling any completion tool.";
     default:
+      if (deliverEndingChatText) {
+        return "Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`). Ending a turn with chat text posts it to the user as a message without finishing the run.";
+      }
       return "Text written only in your chat window is invisible to the Meowbert user. Use `meowbert_send_message` for interim updates and finish by calling `meowbert_final_response` (or `meowbert_wait` / `meowbert_stop_task`).";
   }
 }
@@ -90,7 +93,7 @@ export function buildStrictProxyHeader(options?: BridgePromptOptions): string {
   } else {
     lines.push("Do not use your own built-in file tools.");
   }
-  lines.push(buildCompletionInstruction(options?.completionMode ?? "default"));
+  lines.push(buildCompletionInstruction(options?.completionMode ?? "default", options?.deliverEndingChatText === true));
   return lines.join("\n");
 }
 
@@ -151,6 +154,7 @@ function formatInputItems(
       callCount += 1;
       if (call.callId) callsById.set(call.callId, { number: callCount, name: call.name });
       if (index < startIndex || (call.callId && ownCallIds.has(call.callId))) return;
+      ownTextPending = false;
       const text = `[Prior tool call #${callCount}: ${call.name}] ${call.payload}`;
       items.push({ index, kind: "tool", role: null, body: text, text });
       return;
@@ -158,6 +162,7 @@ function formatInputItems(
     if (index < startIndex) return;
     const output = readToolOutput(item);
     if (output) {
+      if (!ownCallIds.has(output.callId)) ownTextPending = false;
       const source = callsById.get(output.callId);
       const label = !source
         ? "[Prior tool output]"
@@ -173,6 +178,7 @@ function formatInputItems(
       ownTextPending = false;
       return;
     }
+    if (item.role === "user") ownTextPending = false;
     const { texts, images } = extractTextAndImagesFromContent(item.content);
     media.push(...images);
     const body = texts.join("\n").trim();

@@ -60,4 +60,34 @@ describe("AgySessionPool", () => {
     expect(pool.take("task-1", criteria)).toEqual({ session: null, missReason: "none parked" });
     void parked.driver.stop();
   });
+
+  it("tracks pool-full eviction keeps so follow-ups and clearAll wait for them to finish", async () => {
+    const pool = new AgySessionPool();
+    let releaseKeep!: () => void;
+    let keepFinished = false;
+    pool.setKeeper(async (parked) => {
+      if (parked.taskId === "task-0") {
+        await new Promise<void>((resolve) => { releaseKeep = resolve; });
+        keepFinished = true;
+      }
+    });
+
+    for (let i = 0; i < 33; i += 1) {
+      pool.park(session(`task-${i}`), 60_000);
+    }
+
+    let waited = false;
+    const waitPromise = pool.waitForPendingPark("task-0").then(() => { waited = true; });
+    let cleared = false;
+    const clearPromise = pool.clearAll().then(() => { cleared = true; });
+    await Promise.resolve();
+    expect(waited).toBe(false);
+    expect(cleared).toBe(false);
+
+    releaseKeep();
+    await Promise.all([waitPromise, clearPromise]);
+    expect(keepFinished).toBe(true);
+    expect(waited).toBe(true);
+    expect(cleared).toBe(true);
+  });
 });

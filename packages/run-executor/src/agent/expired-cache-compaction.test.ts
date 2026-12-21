@@ -21,7 +21,7 @@ function execution(input: {
   usedTokens?: number | null;
   tokens?: number;
   lane?: boolean;
-  hasLiveSession?: () => boolean;
+  hasLiveSession?: () => Promise<boolean> | boolean;
 } = {}) {
   const longText = "word ".repeat(input.tokens ?? 200_000);
   return {
@@ -59,39 +59,39 @@ describe("expired cache compaction", () => {
     vi.mocked(resetV2ContextWindow).mockClear();
   });
 
-  it("waits until the cache lifetime has passed", () => {
-    expect(shouldCompactExpiredCache(execution(), START_MS + HOUR_MS - 1)).toBe(false);
-    expect(shouldCompactExpiredCache(execution(), START_MS + HOUR_MS)).toBe(true);
+  it("waits until the cache lifetime has passed", async () => {
+    expect(await shouldCompactExpiredCache(execution(), START_MS + HOUR_MS - 1)).toBe(false);
+    expect(await shouldCompactExpiredCache(execution(), START_MS + HOUR_MS)).toBe(true);
   });
 
-  it("uses provider-measured tokens when conversation item estimation under-counts", () => {
+  it("uses provider-measured tokens when conversation item estimation under-counts", async () => {
     const run = execution({ tokens: 10_000, usedTokens: 118_000 });
-    expect(shouldCompactExpiredCache(run, START_MS + HOUR_MS)).toBe(true);
+    expect(await shouldCompactExpiredCache(run, START_MS + HOUR_MS)).toBe(true);
   });
 
-  it("measures from this run's latest request once it has made one", () => {
+  it("measures from this run's latest request once it has made one", async () => {
     const run = execution();
     run.state.lastModelRequestStartedAtMs = START_MS + HOUR_MS;
-    expect(shouldCompactExpiredCache(run, START_MS + HOUR_MS + 1000)).toBe(false);
+    expect(await shouldCompactExpiredCache(run, START_MS + HOUR_MS + 1000)).toBe(false);
   });
 
-  it("does not immediately re-clear after a mid-run window reset", () => {
+  it("does not immediately re-clear after a mid-run window reset", async () => {
     const run = execution({ usedTokens: 120_000 });
     run.state.lastModelRequestStartedAtMs = null;
-    expect(shouldCompactExpiredCache(run, START_MS + 2 * HOUR_MS)).toBe(false);
+    expect(await shouldCompactExpiredCache(run, START_MS + 2 * HOUR_MS)).toBe(false);
   });
 
-  it("clears a swarm lane whose own cache expired while leaving freshly forked lanes intact", () => {
-    expect(shouldCompactExpiredCache(execution({ lane: true, readAt: null }), START_MS + 2 * HOUR_MS)).toBe(false);
-    expect(shouldCompactExpiredCache(execution({ lane: true, tokens: 10, usedTokens: 256_000 }), START_MS + 2 * HOUR_MS)).toBe(true);
+  it("clears a swarm lane whose own cache expired while leaving freshly forked lanes intact", async () => {
+    expect(await shouldCompactExpiredCache(execution({ lane: true, readAt: null }), START_MS + 2 * HOUR_MS)).toBe(false);
+    expect(await shouldCompactExpiredCache(execution({ lane: true, tokens: 10, usedTokens: 256_000 }), START_MS + 2 * HOUR_MS)).toBe(true);
   });
 
   it.each([
     ["standard mode", { mode: "standard" }],
     ["a small conversation", { tokens: 10 }],
     ["no earlier request", { readAt: null }]
-  ])("leaves %s alone", (_label, input) => {
-    expect(shouldCompactExpiredCache(execution(input), START_MS + 2 * HOUR_MS)).toBe(false);
+  ])("leaves %s alone", async (_label, input) => {
+    expect(await shouldCompactExpiredCache(execution(input), START_MS + 2 * HOUR_MS)).toBe(false);
   });
 
   it("clears the window without sending the expired conversation again", async () => {
@@ -101,11 +101,11 @@ describe("expired cache compaction", () => {
     expect(run.maxRunSteps).toBe(50);
   });
 
-  it("rolls over immediately when a stateful provider lost its live session, even before TTL expires", () => {
-    const lost = execution({ hasLiveSession: () => false });
-    const hooked = execution({ hasLiveSession: () => true });
-    expect(shouldCompactExpiredCache(lost, START_MS + 60_000)).toBe(true);
-    expect(shouldCompactExpiredCache(hooked, START_MS + 60_000)).toBe(false);
+  it("rolls over immediately when a stateful provider lost its live session, even before TTL expires", async () => {
+    const lost = execution({ hasLiveSession: async () => false });
+    const hooked = execution({ hasLiveSession: async () => true });
+    expect(await shouldCompactExpiredCache(lost, START_MS + 60_000)).toBe(true);
+    expect(await shouldCompactExpiredCache(hooked, START_MS + 60_000)).toBe(false);
   });
 
   it("requests a mid-run rollover on lost session only in full mode when above minTokens", async () => {

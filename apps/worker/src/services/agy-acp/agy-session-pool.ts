@@ -71,6 +71,7 @@ function findMismatch(entry: StoredIdleSession, criteria: PooledAgyMatchCriteria
 export class AgySessionPool {
   private readonly entries = new Map<string, StoredIdleSession>();
   private readonly pendingParks = new Map<string, Promise<void>>();
+  private readonly pendingCloses = new Set<Promise<void>>();
   private keeper: AgySessionKeeper | null = null;
 
   setKeeper(keeper: AgySessionKeeper | null): void {
@@ -191,9 +192,21 @@ export class AgySessionPool {
     clearTimeout(entry.expiryTimer);
     entry.driver.setOnIdleExit(null);
     const stop = () => entry.driver.stop().catch(() => undefined);
-    if (!keep || !this.keeper || Date.now() >= entry.expiresAtMs) return stop();
+    const willKeep = keep && this.keeper !== null && Date.now() < entry.expiresAtMs;
+    const closing = willKeep
+      ? this.keepAndStop(taskId, entry, stop)
+      : stop();
+    const tracked = closing.finally(() => {
+      this.pendingCloses.delete(tracked);
+    });
+    this.pendingCloses.add(tracked);
+    if (willKeep) this.trackPendingPark(taskId, tracked);
+    return tracked;
+  }
+
+  private keepAndStop(taskId: string, entry: StoredIdleSession, stop: () => Promise<void>): Promise<void> {
     const { expiresAtMs, expiryTimer: _expiryTimer, ...session } = entry;
-    return this.keeper(session, expiresAtMs)
+    return this.keeper!(session, expiresAtMs)
       .catch((error) => {
         console.warn("[agy-acp] Failed to keep a parked Antigravity session", {
           taskId,
@@ -205,9 +218,11 @@ export class AgySessionPool {
 
   /** Closes every parked session for a worker shutdown, keeping those whose cache is still warm. */
   async clearAll(): Promise<void> {
+    const inFlightParks = [...this.pendingParks.values()];
+    if (inFlightParks.length > 0) await Promise.all(inFlightParks);
     const closing = [...this.entries.keys()].map((taskId) => this.close(taskId, true));
+    await Promise.all([...closing, ...this.pendingCloses]);
     this.pendingParks.clear();
-    await Promise.all(closing);
   }
 }
 

@@ -58,7 +58,7 @@ export interface ModelGateway {
   isQuotaExceeded(): Promise<boolean>;
   // Optional for stateful session-backed providers (such as agy_acp): false when no live
   // upstream session can be hooked onto, so Full idle compaction can roll over instead of replaying cold.
-  hasLiveSession?: () => boolean;
+  hasLiveSession?: () => Promise<boolean> | boolean;
   // Optional for host-backed runtimes with native read_file (such as agy_acp): stages a validated
   // workspace file into the runtime's isolated readable media directory without base64 round-tripping.
   stageNativeFile?: (input: StageNativeFileInput) => Promise<StagedNativeFile>;

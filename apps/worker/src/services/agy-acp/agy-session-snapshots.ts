@@ -79,13 +79,41 @@ export async function saveAgySessionSnapshot(snapshot: AgySessionSnapshot): Prom
   );
 }
 
-/** The account of the task's kept session, when it has not expired. */
-export async function peekAgySessionSnapshotCredential(taskId: string): Promise<string | null> {
-  const result = await query<{ credential_id: string }>(
-    "SELECT credential_id FROM antigravity_acp_sessions WHERE task_id = $1 AND expires_at > now()",
+/** Matching metadata of a kept session, loaded without its compressed conversation blob. */
+export interface AgySessionSnapshotMeta {
+  credentialId: string;
+  agyModel: string | null;
+  agyThinkingLevel: string | null;
+  webSearch: boolean;
+  lastInputLength: number;
+  prefixFingerprint: string;
+}
+
+/** Matching metadata of the task's kept session, when it has not expired. */
+export async function peekAgySessionSnapshotMeta(taskId: string): Promise<AgySessionSnapshotMeta | null> {
+  const result = await query<{
+    credential_id: string;
+    agy_model: string | null;
+    agy_thinking_level: string | null;
+    web_search: boolean;
+    last_input_length: number;
+    prefix_fingerprint: string;
+  }>(
+    `SELECT credential_id, agy_model, agy_thinking_level, web_search, last_input_length, prefix_fingerprint
+       FROM antigravity_acp_sessions
+      WHERE task_id = $1 AND expires_at > now()`,
     [taskId]
   );
-  return result.rows[0]?.credential_id ?? null;
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    credentialId: row.credential_id,
+    agyModel: row.agy_model,
+    agyThinkingLevel: row.agy_thinking_level,
+    webSearch: row.web_search,
+    lastInputLength: row.last_input_length,
+    prefixFingerprint: row.prefix_fingerprint
+  };
 }
 
 /**

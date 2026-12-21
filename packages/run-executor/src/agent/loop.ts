@@ -886,7 +886,7 @@ async function runSingleAgentStep(execution: AgentExecutionContext, step: number
   }
 
   const canCompactExpiredCache = !isBridgeMode(execution) || execution.prepared.runtimeModelType === "agy_acp";
-  if (canCompactExpiredCache && shouldCompactExpiredCache(execution, Date.now())) await clearExpiredCacheWindow(execution);
+  if (canCompactExpiredCache && await shouldCompactExpiredCache(execution, Date.now())) await clearExpiredCacheWindow(execution);
   const availability = resolveStepAvailability(execution, step);
   // An idle notes turn takes no new work: inboxes wait for the work to resume, and it has no answer to wind down to.
   if (!isNotesOnlyTurn(execution)) {

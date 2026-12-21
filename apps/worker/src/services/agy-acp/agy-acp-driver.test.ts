@@ -512,6 +512,85 @@ describe("AgyAcpDriver", () => {
     await driverDone;
   });
 
+  it("resets the consecutive plain-text turn limit after a prompt executes a Meowbert tool call", async () => {
+    const bridgeHost = await ensureWorkerBridgeHost();
+    const { profile } = await createTempProfile();
+    const script = path.join(profile.rootDir, "fake-reset-plain-acp.cjs");
+    await fs.writeFile(script, `
+      const readline = require("node:readline");
+      const rl = readline.createInterface({ input: process.stdin });
+      let mcpServer = null;
+      let prompts = 0;
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      const update = (payload) => send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s_reset", update: payload } });
+      async function callMcp(name, args) {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
+        await fetch(mcpServer.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: prompts, method: "tools/call", params: { name, arguments: args } })
+        });
+      }
+      rl.on("line", async (line) => {
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
+        else if (msg.method === "session/new") {
+          mcpServer = msg.params.mcpServers[0];
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_reset" } });
+        } else if (msg.method === "session/prompt") {
+          prompts += 1;
+          if (prompts === 1) {
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "First update" } });
+          } else if (prompts === 2) {
+            await callMcp("meowbert_exec", { code: "return 1;" });
+            update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "meowbert_exec" });
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Second update" } });
+          } else {
+            await callMcp("meowbert_final_response", { response: "All done" });
+          }
+          send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+        } else if (msg.method === "session/close") {
+          send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        }
+      });
+    `, "utf8");
+
+    const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000, coalesceWindowMs: 0 });
+    const handoff = bridgeHost.registry.register({ runId: "run-reset-plain", taskId: "task-reset-plain", mode: "sandbox", session });
+    const driver = new AgyAcpDriver({
+      command: process.execPath,
+      extraArgs: [script],
+      profile,
+      bridgeHost,
+      bridgeSession: session,
+      sessionCode: handoff.sessionCode,
+      maxPlainTextTurns: 1
+    });
+
+    const driverDone = driver.start();
+    const input: unknown[] = [{ role: "user", content: "Do the work" }];
+    const turn1 = await session.handleModelTurn({ input, tools: [] });
+    expect((turn1.output[0] as { type: string }).type).toBe("message");
+
+    input.push({ role: "assistant", content: [{ type: "output_text", text: "First update" }] }, { role: "user", content: "Continue" });
+    const turn2 = await session.handleModelTurn({ input, tools: [] });
+    const execCall = turn2.output[0] as { call_id: string; name: string };
+    expect(execCall.name).toBe("exec");
+
+    input.push(execCall, { type: "function_call_output", call_id: execCall.call_id, output: "1" });
+    const turn3 = await session.handleModelTurn({ input, tools: [] });
+    expect((turn3.output[0] as { type: string }).type).toBe("message");
+
+    input.push({ role: "assistant", content: [{ type: "output_text", text: "Second update" }] }, { role: "user", content: "Finish" });
+    const turn4 = await session.handleModelTurn({ input, tools: [] });
+    expect((turn4.output[0] as { name: string }).name).toBe("final_response");
+
+    session.onRunEnded({ status: "completed" });
+    bridgeHost.registry.unregister("run-reset-plain");
+    await driverDone;
+  });
+
   it("reopens a kept session with session/resume, and starts a new one when agy refuses", async () => {
     const bridgeHost = await ensureWorkerBridgeHost();
     const sessionId = "sess-resume-0001";

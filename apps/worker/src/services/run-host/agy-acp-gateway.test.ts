@@ -17,10 +17,21 @@ const mocks = vi.hoisted(() => ({
   hydratedIds: [] as string[],
   heldLeases: [] as string[],
   releasedLeases: [] as string[],
-  stagedLocalFiles: [] as Array<{ sessionCode: string; sourcePath: string }>
+  stagedLocalFiles: [] as Array<{ sessionCode: string; sourcePath: string }>,
+  keptSessionRows: new Map<string, Record<string, unknown>>()
 }));
 
-vi.mock("../../lib/db.js", () => ({ query: vi.fn(async () => ({ rows: [] })) }));
+vi.mock("../../lib/db.js", () => ({
+  query: vi.fn(async (sql: string, params?: unknown[]) => {
+    if (sql.includes("FROM antigravity_acp_sessions")) {
+      const taskId = typeof params?.[0] === "string" ? params[0] : "";
+      const row = mocks.keptSessionRows.get(taskId);
+      if (sql.startsWith("DELETE")) mocks.keptSessionRows.delete(taskId);
+      return { rows: row ? [row] : [] };
+    }
+    return { rows: [] };
+  })
+}));
 vi.mock("../agent-swarm/budget.js", () => ({ chargeSwarmStep: vi.fn() }));
 vi.mock("../agent-swarm/config.js", () => ({ loadSwarmRunContext: vi.fn(async () => null) }));
 vi.mock("../tasks/platform-usage.js", () => ({ platformUsageRecorder: {} }));
@@ -183,6 +194,7 @@ describe("createAgyAwareModelGateway", () => {
     mocks.heldLeases.length = 0;
     mocks.releasedLeases.length = 0;
     mocks.stagedLocalFiles.length = 0;
+    mocks.keptSessionRows.clear();
   });
 
   it("moves through every rotation account that is out of quota within one turn", async () => {
@@ -239,13 +251,13 @@ describe("createAgyAwareModelGateway", () => {
   it("parks a completed ACP session and hooks a follow-up run onto it", async () => {
     mocks.behaviors.push(callTool, callTool);
     const first = createGateway();
-    expect(first.models.hasLiveSession?.()).toBe(false);
+    expect(await first.models.hasLiveSession?.()).toBe(false);
     await first.models.create(turnRequest());
     first.onRunFinished({ status: "completed" });
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     const followUp = createGateway();
-    expect(followUp.models.hasLiveSession?.()).toBe(true);
+    expect(await followUp.models.hasLiveSession?.()).toBe(true);
     await followUp.models.create({
       purpose: "turn",
       body: {
@@ -482,7 +494,22 @@ describe("createAgyAwareModelGateway", () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(createGateway(false, { taskId: "swarm-parent" }).models.hasLiveSession?.()).toBe(true);
-    expect(createGateway(false, { taskId: "dormant-lane-0" }).models.hasLiveSession?.()).toBe(false);
+    expect(await createGateway(false, { taskId: "swarm-parent" }).models.hasLiveSession?.()).toBe(true);
+    expect(await createGateway(false, { taskId: "dormant-lane-0" }).models.hasLiveSession?.()).toBe(false);
+  });
+
+  it("reports a matching kept session in the database as a live session for Full idle compaction", async () => {
+    mocks.keptSessionRows.set("kept-task", {
+      credential_id: "selected",
+      agy_model: "gemini",
+      agy_thinking_level: null,
+      web_search: false,
+      last_input_length: 2,
+      prefix_fingerprint: "fp"
+    });
+
+    expect(await createGateway(false, { taskId: "kept-task" }).models.hasLiveSession?.()).toBe(true);
+    expect(await createGateway(true, { taskId: "kept-task" }).models.hasLiveSession?.()).toBe(false);
+    expect(await createGateway(false, { taskId: "kept-task", runtime: { model: "other" } }).models.hasLiveSession?.()).toBe(false);
   });
 });

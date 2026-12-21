@@ -302,6 +302,30 @@ describe("BridgeSession and BridgeModelGateway", () => {
     await expect(turn).rejects.toThrow("TASK_CANCELLED");
   });
 
+  it("does not drop a later unrelated assistant message when ownedTail.hasText was not persisted at the slice start", async () => {
+    const session = new BridgeSession({ coalesceWindowMs: 0 });
+    const turn = session.handleModelTurn({
+      input: [
+        { role: "user", content: "First" },
+        { role: "user", content: "Second" },
+        { role: "assistant", content: "Reply from another model" }
+      ],
+      tools: []
+    });
+
+    const claim = await session.claimPrompt({
+      previousInputLength: 1,
+      ownedTail: { callIds: [], hasText: true }
+    });
+    expect(claim.ok && claim.parts.items.map((item) => item.text)).toEqual([
+      "### USER\nSecond",
+      "### ASSISTANT\nReply from another model"
+    ]);
+
+    session.cancel();
+    await expect(turn).rejects.toThrow("TASK_CANCELLED");
+  });
+
   it("opens the initial prompt with the system instructions, ahead of the mode-specific header", async () => {
     const session = new BridgeSession({
       coalesceWindowMs: 0,

@@ -70,6 +70,35 @@ describe("AgyPromptUsageReporter", () => {
     expect(batches[0]!.samples.map((sample) => sample.idleSeconds)).toEqual([300]);
   });
 
+  it("waits briefly for a reopened session's first new request to land in the store before settling", async () => {
+    let reads = 0;
+    const source: AgyRequestUsageSource = {
+      readNewRequests: async () => {
+        reads += 1;
+        if (reads === 1) return [request(1, 1_000, 6_000, 9460, 0, 267)];
+        if (reads === 2) return [];
+        if (reads === 3) return [request(3, 126_000, 128_000, 2000, 8000, 150)];
+        return [];
+      }
+    };
+    const metered: ModelUsageCounts[] = [];
+    const batches: AgyRequestSampleBatch[] = [];
+    const reporter = new AgyPromptUsageReporter("cred-1");
+    await reporter.attachResumedSource(source);
+    reporter.setSink({
+      onUsage: (counts) => { metered.push({ ...counts }); },
+      onRequestSamples: (batch) => { batches.push(batch); }
+    });
+
+    await reporter.finishPrompt(total(10_000, 8000, 150));
+    await reporter.close();
+
+    expect(metered).toEqual([total(10_000, 8000, 150)]);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.totalsMatch).toBe(true);
+    expect(batches[0]!.samples.map((sample) => sample.idleSeconds)).toEqual([120]);
+  });
+
   it("meters the part of a prompt total that the store did not cover exactly once", async () => {
     const { pending, metered, batches, reporter, meteredInput } = createHarness();
     pending.push(request(1, 1_000, 2_000, 4000, 0, 100));

@@ -31,6 +31,8 @@ export interface BridgePromptOptions {
   completionMode?: BridgeCompletionMode;
   /** Meowbert tools the harness has as MCP tools of their own; the prompt's tool list leaves them out. */
   directToolNames?: readonly string[];
+  /** True when ending chat text is posted to the user as a message (ACP driver), rather than staying unseen. */
+  deliverEndingChatText?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

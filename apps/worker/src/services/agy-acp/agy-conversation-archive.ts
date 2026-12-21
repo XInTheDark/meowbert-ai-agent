@@ -38,6 +38,6 @@ export async function restoreAgyConversation(homeDir: string, acpSessionId: stri
   const dbPath = resolveAgyConversationDbPath(homeDir, acpSessionId);
   if (!dbPath) return false;
   await fs.mkdir(path.dirname(dbPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(dbPath, await gunzipAsync(archive), { mode: 0o600 });
+  await fs.writeFile(dbPath, await gunzipAsync(archive, { maxOutputLength: MAX_CONVERSATION_FILE_BYTES }), { mode: 0o600 });
   return true;
 }

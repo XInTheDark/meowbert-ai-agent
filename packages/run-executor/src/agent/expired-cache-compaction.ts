@@ -33,7 +33,7 @@ function measuredCacheTokens(execution: AgentExecutionContext): number {
 // With Full idle compaction, a request that would re-send a large conversation whose prompt cache has
 // expired goes to a fresh window instead, so the expired conversation is never sent again.
 // A freshly forked lane has no prior request of its own (`readAtMs === null`), so its seed stays intact.
-export function shouldCompactExpiredCache(execution: AgentExecutionContext, nowMs: number): boolean {
+export async function shouldCompactExpiredCache(execution: AgentExecutionContext, nowMs: number): Promise<boolean> {
   const { snapshot } = execution.prepared;
   if (snapshot.idle_compaction_mode !== "full") return false;
   if (isNotesOnlyTurn(execution)) return false;
@@ -42,8 +42,9 @@ export function shouldCompactExpiredCache(execution: AgentExecutionContext, nowM
   const settings = resolveIdleCompactionForModel(execution.prepared.runtimeModel, snapshot.platform_model_metadata);
   if (!settings.enabled) return false;
   const ttlExpired = nowMs >= readAtMs + settings.promptCacheTtlSeconds * 1000;
-  const lostStatefulSession = execution.state.lastModelRequestStartedAtMs === undefined
-    && execution.prepared.models.hasLiveSession?.() === false;
+  const lostStatefulSession = !ttlExpired
+    && execution.state.lastModelRequestStartedAtMs === undefined
+    && (await execution.prepared.models.hasLiveSession?.()) === false;
   if (!ttlExpired && !lostStatefulSession) return false;
   const tokens = Math.max(
     measuredCacheTokens(execution),

@@ -16,7 +16,7 @@ import { insertAgyRequestSamples } from "../agy-acp/agy-request-samples.js";
 import { recordRotationFailure } from "../agy-acp/agy-rotation.js";
 import { computeAgyPrefixFingerprint } from "../agy-acp/agy-prefix-fingerprint.js";
 import { agySessionPool } from "../agy-acp/agy-session-pool.js";
-import { discardKeptAgySession } from "../agy-acp/agy-session-resume.js";
+import { discardKeptAgySession, hasKeptAgySession } from "../agy-acp/agy-session-resume.js";
 import { platformUsageRecorder } from "../tasks/platform-usage.js";
 import {
   parkAgyRuntime,
@@ -294,20 +294,23 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
       return { response, weightedTokens: 0 };
     },
     isQuotaExceeded: () => options.directModels.isQuotaExceeded?.() ?? Promise.resolve(false),
-    hasLiveSession: () => {
+    hasLiveSession: async () => {
       const run = options.requireRun();
       if (run.bootstrap.runtime.modelType !== "agy_acp") return true;
       if (active?.driver.isAlive()) return true;
+      await agySessionPool.waitForPendingPark(options.job.taskId);
       const agyConfig = resolveAgyAcpConfigForModel(
         run.bootstrap.runtime.model,
         run.snapshot.platform_model_metadata
       );
       const webSearch = resolveRunToolOptions(run.snapshot, run.job, run.bootstrap.memoryEnabled).webSearch === true;
-      return agySessionPool.has(options.job.taskId, {
+      const criteria = {
         agyModel: agyConfig.agyModel,
         agyThinkingLevel: agyConfig.agyThinkingLevel,
         webSearch
-      });
+      };
+      return agySessionPool.has(options.job.taskId, criteria)
+        || await hasKeptAgySession(options.job.taskId, criteria);
     },
     stageNativeFile: async (input) => {
       const current = active;
@@ -321,6 +324,7 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
   async function onRunFinished(outcome: RunFinishedOutcome): Promise<void> {
     if (outcome.sessionRetention === "discard") {
       if (!active) agySessionPool.evict(options.job.taskId);
+      await agySessionPool.waitForPendingPark(options.job.taskId);
       await discardKeptAgySession(options.job.taskId);
     }
     await retireActive(outcome, true);

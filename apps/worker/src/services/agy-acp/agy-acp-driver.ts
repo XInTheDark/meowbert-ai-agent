@@ -105,6 +105,7 @@ export class AgyAcpDriver {
   private cleanupPromise: Promise<void> | null = null;
   private turnCancelled = false;
   private turnActive = false;
+  private promptSawBridgeToolCall = false;
   private stagedPromptCount = 0;
   private unsubscribeToolActivity: (() => void) | null = null;
   private unregisterMediaDir: (() => void) | null = null;
@@ -351,7 +352,10 @@ export class AgyAcpDriver {
   private async connectSession(): Promise<ConnectedSession> {
     this.unsubscribeToolActivity = this.options.bridgeHost.onSessionToolActivity(
       this.options.sessionCode,
-      (_toolName, phase) => this.watchdog.noteToolCall(phase)
+      (_toolName, phase) => {
+        if (phase === "start") this.promptSawBridgeToolCall = true;
+        this.watchdog.noteToolCall(phase);
+      }
     );
     this.unregisterMediaDir = this.options.bridgeHost.registerSessionMediaDir(
       this.options.sessionCode,
@@ -486,6 +490,7 @@ export class AgyAcpDriver {
 
   private async sendPrompt(sessionId: string, promptText: string): Promise<string> {
     this.turnCancelled = false;
+    this.promptSawBridgeToolCall = false;
     this.turnText.reset();
     this.watchdog.start();
     try {
@@ -512,19 +517,22 @@ export class AgyAcpDriver {
   private async drivePromptTurns(sessionId: string, initialPrompt: string): Promise<boolean> {
     const maxPlainTextTurns = this.options.maxPlainTextTurns ?? MAX_PLAIN_TEXT_TURNS;
     let promptText = initialPrompt;
+    let consecutivePlainTextTurns = 0;
 
-    for (let plainTextTurns = 0; ; plainTextTurns += 1) {
+    for (;;) {
       if (this.stopped || this.turnCancelled) return false;
       if (this.isBridgeTerminal()) return this.activeBridgeSession.getStatus() === "completed";
 
       const stopReason = await this.sendPrompt(sessionId, promptText);
+      if (this.promptSawBridgeToolCall) consecutivePlainTextTurns = 0;
 
       if (this.stopped || this.turnCancelled) return false;
       if (this.isBridgeTerminal()) return this.activeBridgeSession.getStatus() === "completed";
       if (stopReason === "cancelled") return this.failTurn("Antigravity ACP turn was cancelled.");
-      if (plainTextTurns >= maxPlainTextTurns) {
+      if (consecutivePlainTextTurns >= maxPlainTextTurns) {
         return this.failTurn(`Antigravity ACP ended (${stopReason}) without finishing the Meowbert run.`);
       }
+      consecutivePlainTextTurns += 1;
 
       const text = this.turnText.read();
       this.log("Antigravity ended its prompt without a completion tool; handing the turn back to the run", {

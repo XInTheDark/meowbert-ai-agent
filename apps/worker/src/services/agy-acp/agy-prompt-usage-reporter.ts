@@ -77,7 +77,9 @@ export class AgyPromptUsageReporter {
    * session closed, so they are skipped; the last of them still dates the idle gap of the next one.
    */
   async attachResumedSource(source: AgyRequestUsageSource): Promise<void> {
-    for (const request of await source.readNewRequests()) {
+    const existing = await source.readNewRequests();
+    if (existing.length > 0) this.sourceHasYieldedRequests = true;
+    for (const request of existing) {
       this.previousFinishedAtMs = Math.max(this.previousFinishedAtMs ?? 0, request.finishedAtMs);
     }
     this.source = source;

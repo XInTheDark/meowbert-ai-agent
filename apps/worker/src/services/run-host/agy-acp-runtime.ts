@@ -133,15 +133,36 @@ function hydrateProfile(lease: AgyAccountLease | null, options: HydrateAgyProfil
 // Rebuilds the kept session's profile at its old path, with its conversation back in place. Returns
 // null when that cannot be done, or when the account in use is not the session's.
 async function hydrateKeptSession(
+  input: StartAgyRuntimeInput,
   lease: AgyAccountLease | null,
   options: HydrateAgyProfileOptions,
   kept: AgySessionSnapshot
 ): Promise<{ profile: HydratedAgyProfile; resume: AgyResumeTarget } | null> {
-  const profile = await hydrateProfile(lease, { ...options, reuseRootDir: kept.profileRootDir }).catch(() => null);
-  if (!profile) return null;
-  const restored = profile.credentialId === kept.credentialId
-    && await restoreAgyConversation(profile.homeDir, kept.acpSessionId, kept.conversationArchive).catch(() => false);
-  if (!restored) {
+  let profile: HydratedAgyProfile;
+  try {
+    profile = await hydrateProfile(lease, { ...options, reuseRootDir: kept.profileRootDir });
+  } catch (error) {
+    logAgy("Could not rebuild the kept Antigravity profile; starting a fresh session", input, {
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return null;
+  }
+  if (profile.credentialId !== kept.credentialId) {
+    logAgy("Kept Antigravity session belongs to another account; starting a fresh session", input);
+    await profile.cleanupAndSync();
+    return null;
+  }
+  try {
+    const restored = await restoreAgyConversation(profile.homeDir, kept.acpSessionId, kept.conversationArchive);
+    if (!restored) {
+      logAgy("Could not place the kept Antigravity conversation; starting a fresh session", input);
+      await profile.cleanupAndSync();
+      return null;
+    }
+  } catch (error) {
+    logAgy("Could not restore the kept Antigravity conversation; starting a fresh session", input, {
+      error: error instanceof Error ? error.message : String(error)
+    });
     await profile.cleanupAndSync();
     return null;
   }
@@ -158,7 +179,7 @@ async function startFreshRuntime(
 ): Promise<ActiveAgyRuntime> {
   const { input, session, bridgeHost, lease } = parts;
   const profileOptions = { taskId: input.taskId, webSearch: input.webSearch };
-  const reopened = kept ? await hydrateKeptSession(lease, profileOptions, kept) : null;
+  const reopened = kept ? await hydrateKeptSession(input, lease, profileOptions, kept) : null;
   const profile = reopened?.profile ?? await hydrateProfile(lease, profileOptions);
   const handoff = bridgeHost.registry.register({ runId: input.registrationId, taskId: input.taskId, mode: "sandbox", session });
   const driver = new AgyAcpDriver({
@@ -196,6 +217,11 @@ async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatc
   // Under smart rotation this worker's parked sessions on the old account must not outlive a switch.
   if (lease?.switchedAccount) agySessionPool.evictOtherAccounts(lease.credentialId);
   const bridgeHost = await ensureWorkerBridgeHost();
+  const task = input.run.snapshot.task;
+  const deliverEndingChatText = input.completionMode === "default"
+    && !task.parent_task_id
+    && !task.read_only
+    && task.workflow_type !== "long_horizon";
   const session = new BridgeSession({
     connectTimeoutMs: AGY_CONNECT_TIMEOUT_MS,
     idleTimeoutMs: AGY_IDLE_TIMEOUT_MS,
@@ -204,7 +230,8 @@ async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatc
       allowNativeFileViewing: input.run.job.executionTarget?.kind !== "local",
       allowNativeWebTools: input.webSearch,
       completionMode: input.completionMode,
-      directToolNames: AGY_DIRECT_TOOL_NAMES
+      directToolNames: AGY_DIRECT_TOOL_NAMES,
+      deliverEndingChatText
     }
   });
   const prefixFingerprint = computeAgyPrefixFingerprint(input.requestBody, input.currentInputLength);
@@ -248,7 +275,7 @@ export async function startAgyRuntime(input: StartAgyRuntimeInput): Promise<Acti
   const lease = await acquireRotationCredential({
     model: agyConfig.agyModel,
     preferCredentialId: input.avoidCredentialIds.size === 0
-      ? agySessionPool.peekCredentialId(input.taskId, criteria) ?? await peekKeptAgySessionCredential(input.taskId)
+      ? agySessionPool.peekCredentialId(input.taskId, criteria) ?? await peekKeptAgySessionCredential(input.taskId, criteria)
       : null,
     avoidCredentialIds: input.avoidCredentialIds,
     signal: input.signal
