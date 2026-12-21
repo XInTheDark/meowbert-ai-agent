@@ -128,4 +128,6 @@ export interface ResponseToolAvailability {
   swarmRouter?: PlatformModelRouter | null;
   // Stateful external runtimes (such as agy_acp) cannot fork upstream sessions, so swarm lanes always start fresh.
   swarmFreshOnly?: boolean;
+  // Stateful session-backed runtimes (such as agy_acp) cannot edit earlier history in place without dropping their session.
+  allowContextReplaceCalls?: boolean;
 }

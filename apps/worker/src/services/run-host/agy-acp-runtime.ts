@@ -22,6 +22,7 @@ import { computeAgyPrefixFingerprint } from "../agy-acp/agy-prefix-fingerprint.j
 import { agySessionPool, type PooledAgyMatchCriteria, type PooledAgySession } from "../agy-acp/agy-session-pool.js";
 import {
   discardKeptAgySession,
+  discardMismatchedKeptAgySession,
   peekKeptAgySessionCredential,
   takeKeptAgySession
 } from "../agy-acp/agy-session-resume.js";
@@ -219,6 +220,41 @@ async function startFreshRuntime(
   };
 }
 
+function throwSessionLost(input: StartAgyRuntimeInput, parkedSession: string, keptSession: string): never {
+  logAgy("No ACP session holds the conversation; handing it back to the run to roll over", input, {
+    parkedSession,
+    keptSession,
+    inputItems: input.currentInputLength
+  });
+  throw new StatefulSessionLostError(
+    `No Antigravity session holds this conversation (parked: ${parkedSession}; kept: ${keptSession}).`
+  );
+}
+
+// Finds the account holding a matching session, or fails before touching rotation when a rollover
+// request already has no matching parked or kept session.
+async function resolvePreferredSessionCredential(
+  input: StartAgyRuntimeInput,
+  criteria: PooledAgyMatchCriteria
+): Promise<string | null> {
+  const retrying = input.avoidCredentialIds.size > 0;
+  if (retrying) {
+    if (input.rolloverOnSessionLoss) {
+      await discardKeptAgySession(input.taskId);
+      throwSessionLost(input, "retrying after a failed session", "retrying after a failed session");
+    }
+    return null;
+  }
+  const preferred = agySessionPool.peekCredentialId(input.taskId, criteria)
+    ?? await peekKeptAgySessionCredential(input.taskId, criteria);
+  if (preferred !== null || !input.rolloverOnSessionLoss) return preferred;
+  const parkedMiss = agySessionPool.evictMismatched(input.taskId, criteria);
+  const keptMiss = parkedMiss !== null ? await discardMismatchedKeptAgySession(input.taskId, criteria) : null;
+  if (parkedMiss !== null && keptMiss !== null) throwSessionLost(input, parkedMiss, keptMiss);
+  return agySessionPool.peekCredentialId(input.taskId, criteria)
+    ?? await peekKeptAgySessionCredential(input.taskId, criteria);
+}
+
 async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatchCriteria, lease: AgyAccountLease | null) {
   // Under smart rotation this worker's parked sessions on the old account must not outlive a switch.
   if (lease?.switchedAccount) agySessionPool.evictOtherAccounts(lease.credentialId);
@@ -257,14 +293,7 @@ async function buildRuntime(input: StartAgyRuntimeInput, criteria: PooledAgyMatc
     : await takeKeptAgySession(input.taskId, accountCriteria);
   if (retrying) await discardKeptAgySession(input.taskId);
   if (!kept.snapshot && input.rolloverOnSessionLoss) {
-    logAgy("No ACP session holds the conversation; handing it back to the run to roll over", input, {
-      parkedSession: taken.missReason,
-      keptSession: kept.missReason,
-      inputItems: input.currentInputLength
-    });
-    throw new StatefulSessionLostError(
-      `No Antigravity session holds this conversation (parked: ${taken.missReason}; kept: ${kept.missReason}).`
-    );
+    throwSessionLost(input, taken.missReason, kept.missReason);
   }
   logAgy(kept.snapshot ? "Reopening the task's kept ACP session" : "Starting a fresh ACP session", input, {
     parkedSession: taken.missReason,
@@ -288,11 +317,10 @@ export async function startAgyRuntime(input: StartAgyRuntimeInput): Promise<Acti
     currentInputLength: input.currentInputLength,
     requestBody: input.requestBody
   };
+  const preferCredentialId = await resolvePreferredSessionCredential(input, criteria);
   const lease = await acquireRotationCredential({
     model: agyConfig.agyModel,
-    preferCredentialId: input.avoidCredentialIds.size === 0
-      ? agySessionPool.peekCredentialId(input.taskId, criteria) ?? await peekKeptAgySessionCredential(input.taskId, criteria)
-      : null,
+    preferCredentialId,
     avoidCredentialIds: input.avoidCredentialIds,
     signal: input.signal
   });

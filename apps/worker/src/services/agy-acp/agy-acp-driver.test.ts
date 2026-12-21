@@ -671,8 +671,10 @@ describe("AgyAcpDriver", () => {
         { role: "user", content: "Follow-up question" }
       ]
     };
+    let lastCleanupSync: ReturnType<typeof vi.fn> | null = null;
     const reopen = async (runId: string, required = false) => {
       const next = await createTempProfile();
+      lastCleanupSync = next.cleanupSync;
       const script = path.join(next.profile.rootDir, "fake-resume-acp.cjs");
       await fs.writeFile(script, resumeScript, "utf8");
       expect(await restoreAgyConversation(next.profile.homeDir, sessionId, closed!.conversationArchive)).toBe(true);
@@ -710,8 +712,9 @@ describe("AgyAcpDriver", () => {
       expect(freshPrompt).toContain("### SYSTEM INSTRUCTIONS");
       expect(freshPrompt).toContain("Follow-up question");
 
-      // Refused when the reopen is required: the session fails and the conversation is not sent again.
+      // Refused when the reopen is required: the session fails without marking the credential broken.
       await expect(reopen("run-refused-required", true)).rejects.toThrow(/could not reopen the kept session/);
+      expect(lastCleanupSync).toHaveBeenCalledWith(expect.objectContaining({ lastError: null }));
     } finally {
       delete process.env.FAKE_ACP_REFUSE_RESUME;
     }

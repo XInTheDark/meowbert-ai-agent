@@ -128,6 +128,9 @@ export async function handleContextManagementV2Tool(
       output = "A new context window will start without summarizing conversation history.";
       break;
     case CONTEXT_REPLACE_CALLS_TOOL_NAME:
+      if (ctx.modelType === "agy_acp") {
+        throw new Error("context_replace_calls is not available on Antigravity ACP runs.");
+      }
       output = queueContextEdit(call, raw, ctx, state);
       break;
     case HISTORY_SEARCH_TOOL_NAME:

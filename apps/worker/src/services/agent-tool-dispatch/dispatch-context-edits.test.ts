@@ -80,4 +80,14 @@ describe("context edits through dispatch", () => {
     expect(await applyPendingContextEdits(execution)).toBe(false);
     expect(state.conversationItems).toHaveLength(5);
   });
+
+  it("refuses context_replace_calls on Antigravity ACP runs without queueing edits", async () => {
+    const { state, ctx, execution } = setup();
+    ctx.modelType = "agy_acp";
+
+    await dispatchResponseOutput([editCall({ from_call_number: 7, to_call_number: 7 })], ctx, state);
+
+    expect((state.conversationItems.at(-1) as { output: string }).output).toContain("not available on Antigravity ACP runs");
+    expect(await applyPendingContextEdits(execution)).toBe(false);
+  });
 });

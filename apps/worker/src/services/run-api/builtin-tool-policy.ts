@@ -62,6 +62,7 @@ export function builtinRunTools(state: ServerRunState, consent: DeviceToolConsen
       useClaudeWebSearch: bootstrap.runtime.modelType === "claude" || isBridgeTaskExecutionTarget(job.executionTarget),
       nativeExternalWebSearch: bootstrap.runtime.modelType === "agy_acp",
       nativeFileViewing: !local && bootstrap.runtime.modelType === "agy_acp",
+      allowContextReplaceCalls: bootstrap.runtime.modelType !== "agy_acp",
       ...(swarm ? { swarmTools: swarm.set, swarmRouter: swarm.router, swarmFreshOnly: bootstrap.runtime.modelType === "agy_acp" } : {})
     });
     tools.push(...ordinary, ...buildResponseTools(options, [], { quickModeActive: true, newMessageOrganizationEnabled: organization }),

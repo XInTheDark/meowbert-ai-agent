@@ -464,7 +464,8 @@ async function requestModelTurn(input: {
       nativeFileViewing: execution.prepared.runtimeModelType === "agy_acp" && Boolean(execution.prepared.models.stageNativeFile),
       swarmTools: execution.swarm ? (execution.swarm.lane?.kind === "check" ? "check" : "all") : undefined,
       swarmRouter: execution.swarm?.router ?? null,
-      swarmFreshOnly: execution.prepared.runtimeModelType === "agy_acp"
+      swarmFreshOnly: execution.prepared.runtimeModelType === "agy_acp",
+      allowContextReplaceCalls: execution.prepared.runtimeModelType !== "agy_acp"
     },
     codeMode: isCodeModeEnabled(execution),
     loadableCapabilities: execution.onDemandCapabilities

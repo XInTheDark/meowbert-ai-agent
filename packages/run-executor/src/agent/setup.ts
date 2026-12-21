@@ -403,7 +403,8 @@ async function buildRunPromptEnvelope(input: {
     { role: "developer", content: buildContextWindowGuidance({
       historySearch: prepared.historySearchEnabled,
       historyFiles: prepared.isProjectMaster !== true,
-      clearAfterPauseSeconds: resolveLongPauseClearSeconds(prepared)
+      clearAfterPauseSeconds: resolveLongPauseClearSeconds(prepared),
+      replaceCalls: prepared.runtimeModelType !== "agy_acp"
     }) }
   );
   if (workflowPrompt?.liveState) {

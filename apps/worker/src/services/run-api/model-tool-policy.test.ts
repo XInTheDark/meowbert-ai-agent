@@ -127,7 +127,7 @@ it("accepts the installed host-browser catalog only with consent and rejects for
   } finally { await client.close(); await server.close(); }
 });
 
-it("accepts fresh-only swarm split and view_image (not view_file_native) on local agy_acp runs", async () => {
+it("accepts fresh-only swarm split and view_image (not view_file_native or context_replace_calls) on local agy_acp runs", async () => {
   const run = state();
   run.bootstrap.runtime.modelType = "agy_acp";
   const validate = createModelToolPolicy(run, control, {}, { set: "all", router: null });
@@ -135,6 +135,7 @@ it("accepts fresh-only swarm split and view_image (not view_file_native) on loca
     runShellMaxTimeoutSeconds: 180,
     nativeExternalWebSearch: true,
     nativeFileViewing: false,
+    allowContextReplaceCalls: false,
     swarmTools: "all",
     swarmFreshOnly: true
   });
@@ -142,9 +143,14 @@ it("accepts fresh-only swarm split and view_image (not view_file_native) on loca
   const viewImage = tools.find((tool) => tool.type === "function" && tool.name === "view_image");
   expect(split).toBeDefined();
   expect(viewImage).toBeDefined();
+  expect(tools.some((tool) => tool.type === "function" && tool.name === "context_replace_calls")).toBe(false);
   await expect(validate([split!, viewImage!], "turn")).resolves.toBeUndefined();
 
   const nativeView = buildResponseTools(options, [], { nativeFileViewing: true })
     .find((tool) => tool.type === "function" && tool.name === "view_file_native")!;
   await expect(validate([nativeView], "turn")).rejects.toMatchObject({ code: "invalid_request" });
+
+  const replaceCalls = buildResponseTools(options, [])
+    .find((tool) => tool.type === "function" && tool.name === "context_replace_calls")!;
+  await expect(validate([replaceCalls], "turn")).rejects.toMatchObject({ code: "invalid_request" });
 });

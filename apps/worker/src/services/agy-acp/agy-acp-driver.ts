@@ -84,6 +84,9 @@ export interface AgyFollowUpTurnInput {
   onRequestSamples?: (batch: AgyRequestSampleBatch) => Promise<void> | void;
 }
 
+// Thrown when a kept session cannot be reopened and cold replay is disallowed; not a credential fault.
+class RequiredResumeRefusedError extends Error {}
+
 /** The ACP session a turn runs on, and the part of the conversation it already holds, if any. */
 interface ConnectedSession {
   sessionId: string;
@@ -344,7 +347,7 @@ export class AgyAcpDriver {
         return { result: { ...result, sessionId: resume.acpSessionId }, resumed: true };
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        if (resume.required) throw new Error(`Antigravity could not reopen the kept session: ${reason}`);
+        if (resume.required) throw new RequiredResumeRefusedError(`Antigravity could not reopen the kept session: ${reason}`);
         this.log("Could not resume the kept Antigravity session; starting a new one", { error: reason });
       }
     }
@@ -403,7 +406,7 @@ export class AgyAcpDriver {
       clean = await this.runClaimedTurn(sessionId, followUp);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.lastError = message;
+      if (!(error instanceof RequiredResumeRefusedError)) this.lastError = message;
       if (!this.stopped) this.activeBridgeSession.fail(message);
     } finally {
       this.watchdog.stop();

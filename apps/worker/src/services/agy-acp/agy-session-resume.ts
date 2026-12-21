@@ -93,6 +93,22 @@ export async function peekKeptAgySessionCredential(
   return meta !== null && findMismatch(meta, criteria) === null ? meta.credentialId : null;
 }
 
+/** Deletes a kept session that does not fit `criteria` and returns why, or null if one fits. */
+export async function discardMismatchedKeptAgySession(
+  taskId: string,
+  criteria: PooledAgyMatchCriteria
+): Promise<string | null> {
+  const meta = await peekAgySessionSnapshotMeta(taskId).catch((error) => {
+    warn("load", taskId, error);
+    return null;
+  });
+  if (!meta) return "none kept";
+  const mismatch = findMismatch(meta, criteria);
+  if (mismatch === null) return null;
+  await discardKeptAgySession(taskId);
+  return mismatch;
+}
+
 export async function discardKeptAgySession(taskId: string): Promise<void> {
   await deleteAgySessionSnapshot(taskId).catch((error) => warn("discard", taskId, error));
 }

@@ -125,6 +125,16 @@ export class AgySessionPool {
     return this.has(taskId, criteria, nowMs) ? this.entries.get(taskId)!.credentialId : null;
   }
 
+  /** Evicts a parked session that does not fit `criteria` and returns why, or null if one fits. */
+  evictMismatched(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): string | null {
+    const entry = this.entries.get(taskId);
+    if (!entry) return "none parked";
+    const mismatch = findMismatch(entry, criteria, nowMs);
+    if (mismatch === null) return null;
+    this.evict(taskId);
+    return mismatch;
+  }
+
   take(taskId: string, criteria: PooledAgyMatchCriteria, nowMs = Date.now()): PooledAgyTake {
     const entry = this.entries.get(taskId);
     if (!entry) return { session: null, missReason: "none parked" };

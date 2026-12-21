@@ -88,9 +88,12 @@ function isToolEnabled(
     return availability.allowProjectMasterTools === true;
   }
 
+  if (tool.name === CONTEXT_REPLACE_CALLS_TOOL_NAME) {
+    return availability.allowContextReplaceCalls !== false;
+  }
+
   if ([
     NEW_CONTEXT_TOOL_NAME,
-    CONTEXT_REPLACE_CALLS_TOOL_NAME,
     NOTES_LIST_FILES_BY_PREFIX_TOOL_NAME,
     NOTES_READ_FILE_TOOL_NAME,
     NOTES_SEARCH_CONTENTS_TOOL_NAME,

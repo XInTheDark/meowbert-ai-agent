@@ -254,14 +254,18 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         if (switchedForQuota && quotaSwitches < MAX_QUOTA_SWITCHES_PER_TURN) quotaSwitches += 1;
         else if (restarts < MAX_ACP_SESSION_RESTARTS_PER_TURN) restarts += 1;
         else throw error;
+        if (request.rolloverOnSessionLoss) {
+          console.warn("[agy-acp] Antigravity ACP session failed; handing it back to the run to roll over", {
+            runId: options.job.runId,
+            error: failure
+          });
+          throw new StatefulSessionLostError(failure);
+        }
         console.warn("[agy-acp] Antigravity ACP session failed; restarting in a fresh session", {
           runId: options.job.runId,
           attempt: restarts + quotaSwitches,
           error: failure
         });
-        if (request.rolloverOnSessionLoss) {
-          throw new StatefulSessionLostError(failure);
-        }
       }
     }
   }

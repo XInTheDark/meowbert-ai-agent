@@ -362,8 +362,8 @@ describe("createAgyAwareModelGateway", () => {
     expect(mocks.heldLeases).toEqual(["b"]);
   });
 
-  it("reports a lost session instead of starting one for a conversation no session holds", async () => {
-    mocks.rotation = { accounts: ["a"], outOfQuota: new Set() };
+  it("reports a lost session without leasing a rotation account when no session holds the conversation", async () => {
+    mocks.rotation = { accounts: ["a"], outOfQuota: new Set(["a"]) };
     mocks.behaviors.push(callTool);
     const { models } = createGateway();
 
@@ -371,8 +371,10 @@ describe("createAgyAwareModelGateway", () => {
       .rejects.toBeInstanceOf(StatefulSessionLostError);
     expect(mocks.hydratedIds).toEqual([]);
     expect(mocks.heldLeases).toEqual([]);
+    expect(mocks.releasedLeases).toEqual([]);
 
-    // Once the window is rolled over, the request is sent without the flag, and a session starts.
+    // Once the window is rolled over, the request is sent without the flag, and rotation leases an account.
+    mocks.rotation.outOfQuota.clear();
     const retried = await models.create(turnRequest());
     expect(retried.response).toBeDefined();
     expect(mocks.hydratedIds).toEqual(["a"]);

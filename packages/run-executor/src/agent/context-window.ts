@@ -76,7 +76,8 @@ export async function resetV2ContextWindow(
     { role: "developer", content: buildContextWindowGuidance({
       historySearch: execution.prepared.historySearchEnabled,
       historyFiles: execution.prepared.isProjectMaster !== true,
-      clearAfterPauseSeconds: resolveLongPauseClearSeconds(execution.prepared)
+      clearAfterPauseSeconds: resolveLongPauseClearSeconds(execution.prepared),
+      replaceCalls: execution.prepared.runtimeModelType !== "agy_acp"
     }) },
     ...seedItems
   );
