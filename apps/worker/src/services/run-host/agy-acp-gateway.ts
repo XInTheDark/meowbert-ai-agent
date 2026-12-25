@@ -27,7 +27,8 @@ import {
 } from "./agy-acp-runtime.js";
 import type { ServerRunState } from "./bootstrap.js";
 
-const GRACEFUL_USAGE_WAIT_MS = 5_000;
+const GRACEFUL_USAGE_WAIT_MS = 10_000;
+const GRACEFUL_PARK_WAIT_MS = 30_000;
 const MAX_ACP_SESSION_RESTARTS_PER_TURN = 2;
 const MAX_QUOTA_SWITCHES_PER_TURN = 20;
 
@@ -120,7 +121,6 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
     if (!current) return Promise.resolve();
     current.session.onRunEnded(outcome);
     current.bridgeHost.registry.unregister(current.registrationId);
-    const gracefulPromptWaitMs = outcome.status === "completed" ? GRACEFUL_USAGE_WAIT_MS : 0;
     const ttlMs = allowPark && outcome.status === "completed" && outcome.sessionRetention !== "discard"
       ? idlePoolTtlMs()
       : 0;
@@ -129,10 +129,11 @@ export function createAgyAwareModelGateway(options: AgyAwareModelGatewayOptions)
         taskId: options.job.taskId,
         runId: options.job.runId,
         ttlMs,
-        gracefulPromptWaitMs,
+        gracefulPromptWaitMs: GRACEFUL_PARK_WAIT_MS,
         priority: outcome.sessionRetention === "priority"
       });
     }
+    const gracefulPromptWaitMs = outcome.status === "completed" ? GRACEFUL_USAGE_WAIT_MS : 0;
     return stopAgyRuntime(current, options.job.runId, gracefulPromptWaitMs, options.job.taskId);
   }
 

@@ -177,24 +177,30 @@ export class AgyAcpDriver {
     return this.runPromise;
   }
 
-  async waitForTurnIdle(waitMs: number): Promise<boolean> {
-    if (this.runPromise && waitMs > 0) {
+  private async waitForRunPromise(waitMs: number): Promise<void> {
+    if (!this.runPromise || waitMs <= 0) return;
+    let timer: NodeJS.Timeout | null = null;
+    try {
       await Promise.race([
         this.runPromise.catch(() => undefined),
-        new Promise<void>((resolve) => setTimeout(resolve, waitMs))
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, waitMs);
+          timer.unref?.();
+        })
       ]);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
+  }
+
+  async waitForTurnIdle(waitMs: number): Promise<boolean> {
+    await this.waitForRunPromise(waitMs);
     return !this.turnActive && this.isAlive();
   }
 
   async stop(options?: { gracefulPromptWaitMs?: number }): Promise<void> {
     const waitMs = options?.gracefulPromptWaitMs ?? 0;
-    if (waitMs > 0 && this.runPromise && !this.stopped) {
-      await Promise.race([
-        this.runPromise.catch(() => undefined),
-        new Promise<void>((resolve) => setTimeout(resolve, waitMs))
-      ]);
-    }
+    if (!this.stopped) await this.waitForRunPromise(waitMs);
     const promptRunning = this.turnActive;
     this.stopped = true;
     this.turnCancelled = true;

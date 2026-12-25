@@ -383,6 +383,12 @@ export function parkAgyRuntime(
           ...(input.priority ? { priority: true } : {})
         }, input.ttlMs);
       } else {
+        console.warn("[agy-acp] ACP session did not go idle in time to park; stopping it", {
+          taskId: input.taskId,
+          runId: input.runId,
+          waitMs: input.gracefulPromptWaitMs,
+          alive: runtime.driver.isAlive()
+        });
         await runtime.driver.stop({ gracefulPromptWaitMs: 0 });
       }
     } catch (error) {

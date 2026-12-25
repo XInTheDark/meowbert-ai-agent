@@ -75,6 +75,17 @@ describe("agy session resume", () => {
       ...matching,
       requestBody: { ...requestBody, instructions: "Changed" }
     })).toBeNull();
+    // Reordered keys (e.g. after PostgreSQL jsonb round-trip) must still match the stored fingerprint.
+    expect(await peekKeptAgySessionCredential("task-1", {
+      ...matching,
+      requestBody: {
+        instructions: "Workspace rules",
+        input: [
+          { content: "Hello", role: "user" },
+          { content: "Follow-up", role: "user" }
+        ]
+      }
+    })).toBe("cred-1");
   });
 
   it("returns the snapshot when criteria fit and reports the miss reason otherwise", async () => {

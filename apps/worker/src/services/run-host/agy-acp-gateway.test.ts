@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   hydrateCalls: 0,
   hydrateOptions: [] as Array<{ taskId?: string; webSearch?: boolean } | undefined>,
   driverOptions: [] as Array<{ webSearch?: boolean }>,
+  waitForTurnIdleArgs: [] as number[],
   followUpCalls: [] as Array<{ previousInputLength: number; ownedCalls: number }>,
   // The first prompt each started session was given.
   prompts: [] as string[],
@@ -95,7 +96,8 @@ vi.mock("../agy-acp/agy-acp-driver.js", () => ({
     getLatestContextUsage() { return null; }
     isAlive() { return this.alive; }
     setOnIdleExit() { /* noop */ }
-    async waitForTurnIdle() {
+    async waitForTurnIdle(waitMs: number) {
+      mocks.waitForTurnIdleArgs.push(waitMs);
       if (mocks.parkDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, mocks.parkDelayMs));
       return this.alive;
     }
@@ -194,6 +196,7 @@ describe("createAgyAwareModelGateway", () => {
     mocks.hydrateCalls = 0;
     mocks.hydrateOptions.length = 0;
     mocks.driverOptions.length = 0;
+    mocks.waitForTurnIdleArgs.length = 0;
     mocks.prompts.length = 0;
     mocks.followUpCalls.length = 0;
     mocks.parkDelayMs = 0;
@@ -423,6 +426,7 @@ describe("createAgyAwareModelGateway", () => {
     } as never)).rejects.toThrow(/cannot reuse an active Antigravity ACP session/i);
 
     mocks.driverOptions.length = 0;
+    mocks.waitForTurnIdleArgs.length = 0;
     mocks.prompts.length = 0;
     mocks.behaviors.push(callTool, callTool, callTool);
     await createGateway(false, { taskId: "lh-1" }).models.create({
@@ -574,5 +578,42 @@ describe("createAgyAwareModelGateway", () => {
     expect(await createGateway(false, { taskId: "kept-task" }).models.hasLiveSession?.()).toBe(true);
     expect(await createGateway(true, { taskId: "kept-task" }).models.hasLiveSession?.()).toBe(false);
     expect(await createGateway(false, { taskId: "kept-task", runtime: { model: "other" } }).models.hasLiveSession?.()).toBe(false);
+  });
+
+  it("reuses a parked session when earlier tool items return with reordered JSONB keys and waits generously to park", async () => {
+    mocks.behaviors.push(callTool, callTool);
+    const first = createGateway(false, { taskId: "jsonb-order" });
+    await first.models.create({
+      purpose: "turn",
+      body: {
+        input: [
+          { role: "user", content: "hello" },
+          { type: "function_call", call_id: "c1", name: "exec", arguments: "{\"code\":\"1\"}", status: "completed", extra: undefined },
+          { type: "function_call_output", call_id: "c1", output: "{\"ok\":true}" }
+        ],
+        tools: []
+      }
+    } as never);
+    await first.onRunFinished({ status: "completed" });
+    expect(mocks.waitForTurnIdleArgs).toEqual([30_000]);
+
+    // PostgreSQL jsonb returns object keys sorted by length then lexicographically, without undefined fields.
+    const second = createGateway(false, { taskId: "jsonb-order" });
+    await second.models.create({
+      purpose: "turn",
+      rolloverOnSessionLoss: true,
+      body: {
+        input: [
+          { content: "hello", role: "user" },
+          { name: "exec", type: "function_call", status: "completed", call_id: "c1", arguments: "{\"code\":\"1\"}" },
+          { type: "function_call_output", output: "{\"ok\":true}", call_id: "c1" },
+          { role: "user", content: "follow up" }
+        ],
+        tools: []
+      }
+    } as never);
+
+    expect(mocks.hydrateCalls).toBe(1);
+    expect(mocks.followUpCalls).toEqual([{ previousInputLength: 3, ownedCalls: 1 }]);
   });
 });

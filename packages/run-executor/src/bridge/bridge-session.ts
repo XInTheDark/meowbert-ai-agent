@@ -407,7 +407,7 @@ export class BridgeSession {
       return;
     }
     const finalMessage = outcome.message ?? (outcome.status === "completed"
-      ? "Meowbert run finalized. You may stop here."
+      ? "Meowbert run finalized. Reply briefly (e.g. \"Done.\") without calling any tools to end this turn."
       : "Meowbert run ended with an error.");
     if (!this.isClosed()) {
       this.closedReason = finalMessage;
