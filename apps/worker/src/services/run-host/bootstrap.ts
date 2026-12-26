@@ -22,7 +22,7 @@ import {
   normalizeAgentSwarmSettings,
   resolveCompatibilityModesForModel,
   resolveEffectiveEnvironmentJsonPayload,
-  resolveFastModel,
+  resolveFastModelConfig,
   resolveModelTypeForModel,
   resolvePlatformAgentPresetMode,
   type PlatformAgentPreset,
@@ -460,9 +460,14 @@ function buildRunRuntimeRoute(input: {
   quickMode: boolean;
 }): RunRuntimeRoute {
   const { byo, runtimeModel, runtimeProvider, snapshot } = input;
-  const runtimeQuickModel = byo.usingByoProvider
-    ? runtimeModel
-    : resolveFastModel({ specializedModels: snapshot.platform_specialized_models, fallbackModel: runtimeModel });
+  const resolvedQuickModel = byo.usingByoProvider
+    ? { model: runtimeModel, modelPayload: {} }
+    : resolveFastModelConfig({
+        specializedModels: snapshot.platform_specialized_models,
+        fallbackModel: runtimeModel,
+        agentPresets: snapshot.platform_agent_presets
+      });
+  const runtimeQuickModel = resolvedQuickModel.model;
   return {
     providerKind: byo.usingCustomByo ? "byo" : byo.usingChatGptByo ? "chatgpt" : "platform",
     providerBaseUrl: runtimeProvider.baseUrl,
@@ -478,6 +483,7 @@ function buildRunRuntimeRoute(input: {
     environmentPayload: input.runtimeEnvironmentPayload,
     modelPayload: extractModelRequestPayload(input.runtimeEnvironmentPayload),
     quickModel: runtimeQuickModel,
+    quickModelPayload: resolvedQuickModel.modelPayload,
     quickModelCompatibilityModes: resolveCompatibilityModesForModel(
       runtimeQuickModel,
       snapshot.platform_model_metadata

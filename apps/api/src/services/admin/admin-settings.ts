@@ -11,7 +11,8 @@ import {
   normalizeTaskSchedulerSettings,
   normalizeUsageRateMultiplier,
   normalizeCachebeatSettings,
-  resolveInternalModel,
+  resolveInternalModelConfig,
+  type ResolvedSpecializedModel,
   type TaskSchedulerSettings,
   type CachebeatSettings,
   type PlatformAgentPreset,
@@ -247,9 +248,17 @@ export async function getDebugMode(): Promise<boolean> {
   return inFlightDebugMode;
 }
 
-export async function getInternalModel(): Promise<string> {
+export async function getInternalModelConfig(): Promise<ResolvedSpecializedModel> {
   const settings = await getAdminSettings();
-  return resolveInternalModel({ specializedModels: settings.specializedModels, fallbackModel: config.openai.defaultModel });
+  return resolveInternalModelConfig({
+    specializedModels: settings.specializedModels,
+    fallbackModel: config.openai.defaultModel,
+    agentPresets: settings.agentPresets
+  });
+}
+
+export async function getInternalModel(): Promise<string> {
+  return (await getInternalModelConfig()).model;
 }
 
 export async function getRegistrationAvailability(client?: PoolClient): Promise<RegistrationAvailability> {

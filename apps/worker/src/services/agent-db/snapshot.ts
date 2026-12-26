@@ -19,6 +19,7 @@ import {
   normalizePlatformModelRouters,
   normalizePlatformSpecializedModels,
   resolveInternalModel,
+  type PlatformAgentPreset,
   type PlatformSpecializedModels
 } from "@meowbert/shared";
 import { getNewestLeafMessageId, loadBranchPathMessages } from "./messages.js";
@@ -307,10 +308,14 @@ async function loadEffectiveBranchMessages(taskId: string, branchMessageId?: str
   return { effectiveBranchLeaf, messages };
 }
 
-function resolveSnapshotRuntimeSettings(modelDefaults: Record<string, unknown>, specializedModels: PlatformSpecializedModels) {
+function resolveSnapshotRuntimeSettings(
+  modelDefaults: Record<string, unknown>,
+  specializedModels: PlatformSpecializedModels,
+  agentPresets: PlatformAgentPreset[]
+) {
   const workspaceModel = typeof modelDefaults.defaultModel === "string" ? modelDefaults.defaultModel : null;
   return {
-    model: workspaceModel ?? resolveInternalModel({ specializedModels, fallbackModel: config.openai.defaultModel }),
+    model: workspaceModel ?? resolveInternalModel({ specializedModels, fallbackModel: config.openai.defaultModel, agentPresets }),
     model_request_timeout_ms: resolveWorkspaceModelRequestTimeoutMs(modelDefaults),
     shell_tool_max_timeout_ms: resolveWorkspaceShellToolMaxTimeoutMs(modelDefaults),
     mcp_timeout_ms: resolveWorkspaceMcpTimeoutMs(modelDefaults),
@@ -324,8 +329,9 @@ export async function getTaskSnapshot(taskId: string, branchMessageId?: string |
     loadTaskSnapshotBase(taskId),
     loadEffectiveBranchMessages(taskId, branchMessageId)
   ]);
+  const platformAgentPresets = normalizePlatformAgentPresets(base.platformSettings?.agent_presets_json ?? null);
   const specializedModels = normalizePlatformSpecializedModels(base.platformSettings?.specialized_models_json ?? null);
-  const runtimeSettings = resolveSnapshotRuntimeSettings(base.modelDefaults, specializedModels);
+  const runtimeSettings = resolveSnapshotRuntimeSettings(base.modelDefaults, specializedModels, platformAgentPresets);
 
   const interactiveCanvas = base.task.interactive_canvas_id
     ? (await query<{
@@ -363,7 +369,7 @@ export async function getTaskSnapshot(taskId: string, branchMessageId?: string |
     enable_prompt_caching: base.platformSettings?.enable_prompt_caching ?? true,
     idle_compaction_mode: normalizeIdleCompactionMode(base.platformSettings?.idle_compaction_mode),
     code_mode_enabled: resolveWorkspaceCodeModeEnabled(base.modelDefaults),
-    platform_agent_presets: normalizePlatformAgentPresets(base.platformSettings?.agent_presets_json ?? null),
+    platform_agent_presets: platformAgentPresets,
     platform_model_metadata: normalizePlatformModelMetadata(base.platformSettings?.model_metadata_json ?? null),
     platform_model_routers: normalizePlatformModelRouters(base.platformSettings?.model_routers_json ?? null),
     platform_specialized_models: specializedModels,

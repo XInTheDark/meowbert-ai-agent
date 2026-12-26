@@ -80,6 +80,7 @@ export interface RunRuntimeRoute {
   environmentPayload: Record<string, unknown>;
   modelPayload: Record<string, unknown>;
   quickModel: string;
+  quickModelPayload?: Record<string, unknown>;
   quickModelCompatibilityModes: PlatformModelCompatibilityMode[];
   maxContextTokens: number;
   quickMode: boolean;

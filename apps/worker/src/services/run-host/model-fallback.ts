@@ -2,6 +2,7 @@ import {
   resolveCompatibilityModesForModel,
   resolveContextWindowForModel,
   resolveFallbackModelsForModel,
+  resolveFastModelConfig,
   resolveModelTypeForModel
 } from "@meowbert/shared";
 import type { ServerRunState } from "./bootstrap.js";
@@ -21,17 +22,22 @@ export function createModelFallbackActivator(requireRun: () => ServerRunState) {
     const model = candidates.find((candidate) => !attempted.has(candidate));
     if (!model) return null;
     attempted.add(model);
-    const quickModel = runtime.providerKind === "platform"
-      ? run.snapshot.platform_specialized_models?.fastModel ?? model
-      : model;
+    const resolvedQuickModel = runtime.providerKind === "platform" && run.snapshot.platform_specialized_models
+      ? resolveFastModelConfig({
+          specializedModels: run.snapshot.platform_specialized_models,
+          fallbackModel: model,
+          agentPresets: run.snapshot.platform_agent_presets
+        })
+      : { model, modelPayload: {} };
     const next = {
       ...runtime,
       model,
       modelType: resolveModelTypeForModel(model, metadata),
       compatibilityModes: resolveCompatibilityModesForModel(model, metadata),
       maxContextTokens: resolveContextWindowForModel(model, metadata),
-      quickModel,
-      quickModelCompatibilityModes: resolveCompatibilityModesForModel(quickModel, metadata)
+      quickModel: resolvedQuickModel.model,
+      quickModelPayload: resolvedQuickModel.modelPayload,
+      quickModelCompatibilityModes: resolveCompatibilityModesForModel(resolvedQuickModel.model, metadata)
     };
     run.bootstrap.runtime = next;
     return next;

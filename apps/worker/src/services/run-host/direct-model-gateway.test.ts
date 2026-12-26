@@ -149,4 +149,62 @@ describe("createDirectModelGateway", () => {
     await expect(gateway.isQuotaExceeded()).resolves.toBe(true);
     expect(getUserMonthlySubscriptionQuotaStatus).toHaveBeenCalledTimes(2);
   });
+
+  it("merges quickModelPayload on title requests without overriding explicit request fields", async () => {
+    const create = respondWith({});
+    const state = createTestServerRunState({ model: "gpt-main", quickModel: "gpt-6.2-sol" });
+    state.bootstrap.runtime.quickModelPayload = {
+      reasoning: { effort: "low", summary: "detailed" },
+      store: true
+    };
+    const gateway = createDirectModelGateway({ requireRun: () => state, reportTurnUsageError: vi.fn() });
+
+    await gateway.create({ purpose: "title", body: { input: [], store: false }, timeoutMs: 1000 });
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      model: "gpt-6.2-sol",
+      reasoning: { effort: "low", summary: "detailed" },
+      store: false
+    }), expect.anything());
+  });
+
+  it("resolves an Agent Preset internalModel for agy_acp auxiliary title calls", async () => {
+    const create = respondWith({});
+    const state = createTestServerRunState({
+      model: "agy-4-neon-medium",
+      quickModel: "agy-4-neon-medium",
+      snapshot: {
+        platform_model_metadata: {
+          "agy-4-neon-medium": { type: "agy_acp", agy_model: "gemini-4-neon" }
+        },
+        platform_specialized_models: {
+          internalModel: "internal-mini",
+          fastModel: null,
+          memorySynthesisAgent: null,
+          reviewerAgent: null,
+          subagentFastAgent: null
+        },
+        platform_agent_presets: [
+          {
+            id: "internal-mini",
+            name: "internal-mini",
+            description: "Internal mini",
+            requiresSuperAdmin: false,
+            hidden: true,
+            payload: { model: "gpt-6.2-sol", responses: { reasoning: { effort: "low" } } }
+          }
+        ]
+      }
+    });
+    state.bootstrap.runtime.modelType = "agy_acp";
+    const gateway = createDirectModelGateway({ requireRun: () => state, reportTurnUsageError: vi.fn() });
+
+    await gateway.create({ purpose: "title", body: { input: [], store: false }, timeoutMs: 1000 });
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      model: "gpt-6.2-sol",
+      reasoning: { effort: "low", summary: "detailed" },
+      store: false
+    }), expect.anything());
+  });
 });

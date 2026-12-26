@@ -872,8 +872,12 @@ describe("createModelResponse", () => {
       }
     });
 
-    const request = createMock.mock.calls[0]?.[0] as { input?: Array<{ role?: string; content?: string }> };
+    const request = createMock.mock.calls[0]?.[0] as {
+      input?: Array<{ role?: string; content?: string }>;
+      max_output_tokens?: number;
+    };
     const titlePrompt = request.input?.[1]?.content ?? "";
+    expect("max_output_tokens" in request).toBe(false);
     expect(titlePrompt).toContain("Please review this architecture carefully.");
     expect(titlePrompt).toContain("Focus on router context.");
     expect(titlePrompt).toContain("Workspace memory mentions title generation.");

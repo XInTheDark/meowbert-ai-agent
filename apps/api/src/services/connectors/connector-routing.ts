@@ -1,5 +1,5 @@
 import { getPlatformAiClient } from "../platform/ai-provider-client.js";
-import { getInternalModel } from "../admin/admin-settings.js";
+import { getInternalModelConfig } from "../admin/admin-settings.js";
 import { extractObjectWithToolCall } from "../../lib/openai-tool-output.js";
 import { platformUsageRecorder } from "../billing/platform-usage.js";
 import type { PlatformUsageBilling } from "@meowbert/shared";
@@ -94,7 +94,7 @@ export async function decideEnvironmentRoute(input: {
   };
 
   try {
-    const routingModel = await getInternalModel();
+    const { model: routingModel, modelPayload } = await getInternalModelConfig();
     const extraction = await extractObjectWithToolCall<{
       environmentId?: unknown;
       reason?: unknown;
@@ -102,6 +102,7 @@ export async function decideEnvironmentRoute(input: {
     }>({
       client: openai,
       model: routingModel,
+      modelPayload,
       toolName: "select_environment_route",
       toolDescription: "Select the best project id for an incoming connector message.",
       schema: environmentRouteSchema,

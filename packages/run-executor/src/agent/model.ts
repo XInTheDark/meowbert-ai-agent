@@ -445,7 +445,6 @@ export async function maybeAutoGenerateTaskTitle(input: {
           name: TASK_TITLE_TOOL_NAME
         },
         parallel_tool_calls: false,
-        max_output_tokens: 32,
         store: false
       },
       sessionId: input.taskId,
@@ -453,6 +452,10 @@ export async function maybeAutoGenerateTaskTitle(input: {
       signal: input.abortSignal
     });
     if (titleResponse.error) {
+      console.warn("[task-title] Title model returned an error", {
+        taskId: input.taskId,
+        error: titleResponse.error.message
+      });
       return;
     }
 
@@ -480,7 +483,13 @@ export async function maybeAutoGenerateTaskTitle(input: {
     }
 
     await input.control.setGeneratedTitle(taggedTitle);
-  } catch {
+  } catch (error) {
     // Title generation is a best-effort enhancement and should never fail the run.
+    if (!input.abortSignal?.aborted) {
+      console.warn("[task-title] Failed to generate task title", {
+        taskId: input.taskId,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
   }
 }

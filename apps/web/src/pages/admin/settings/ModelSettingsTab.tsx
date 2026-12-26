@@ -79,7 +79,7 @@ export function ModelSettingsTab(props: ModelSettingsTabProps) {
           rows={5}
         />
         <p className="hint-text" style={{ marginTop: 0 }}>
-          Use <code>internalModel</code> for background work like task titles and connector routing, <code>fastModel</code> for quick task work, <code>memorySynthesisAgent</code> for Memory refresh tasks, <code>reviewerAgent</code> for Quality control reviewers, and <code>subagentFastAgent</code> for Fast subagents. The agent settings are Agent Preset IDs and apply the preset's full payload. Leave <code>subagentFastAgent</code> null until configured; other null values use their defaults.
+          Use <code>fastModel</code> for task titles and quick/auxiliary work, <code>internalModel</code> for connector routing and fallback defaults, <code>memorySynthesisAgent</code> for Memory refresh tasks, <code>reviewerAgent</code> for Quality control reviewers, and <code>subagentFastAgent</code> for Fast subagents. <code>fastModel</code> and <code>internalModel</code> accept either a model ID or an Agent Preset ID (applying the preset's payload); the agent settings are Agent Preset IDs. Leave <code>subagentFastAgent</code> null until configured; other null values use their defaults.
         </p>
       </label>
 

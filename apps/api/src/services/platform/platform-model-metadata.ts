@@ -1,5 +1,6 @@
 import {
   findPlatformModelRouterById,
+  normalizePlatformAgentPresets,
   normalizePlatformModelRouters,
   resolveContextWindowForModel,
   normalizePlatformSpecializedModels,
@@ -17,8 +18,14 @@ export async function resolveContextWindowTokensForWorkspace(workspaceId: string
         WHERE workspace_id = $1`,
       [workspaceId]
     ),
-    query<{ model_metadata_json: unknown; model_routers_json: unknown; specialized_models_json: unknown }>(
-      `SELECT model_metadata_json,
+    query<{
+      agent_presets_json: unknown;
+      model_metadata_json: unknown;
+      model_routers_json: unknown;
+      specialized_models_json: unknown;
+    }>(
+      `SELECT agent_presets_json,
+              model_metadata_json,
               model_routers_json,
               specialized_models_json
          FROM platform_settings
@@ -37,7 +44,8 @@ export async function resolveContextWindowTokensForWorkspace(workspaceId: string
   return resolveContextWindowForModel(
     workspaceModel || resolveInternalModel({
       specializedModels: normalizePlatformSpecializedModels(platformSettingsResult.rows[0]?.specialized_models_json ?? null),
-      fallbackModel: config.openai.defaultModel
+      fallbackModel: config.openai.defaultModel,
+      agentPresets: normalizePlatformAgentPresets(platformSettingsResult.rows[0]?.agent_presets_json ?? null)
     }),
     platformSettingsResult.rows[0]?.model_metadata_json ?? null
   );
