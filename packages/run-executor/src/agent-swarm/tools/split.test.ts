@@ -281,7 +281,7 @@ describe("handleSplit context option", () => {
       call_id: "call-diverge-fresh",
       name: "diverge",
       arguments: JSON.stringify({
-        question: "Propose distinct directions based on brief.md.",
+        question: "Propose distinct directions based on /task/brief.md.",
         lanes: [
           { title: "Subtract", direction: "Solve by removing steps.", context: "fresh" },
           { title: "Reframe", direction: "Move one layer upstream.", context: "fresh" }

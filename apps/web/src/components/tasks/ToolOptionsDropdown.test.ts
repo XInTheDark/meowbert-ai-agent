@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { isValidElement } from "react";
+import { Lightbulb, Sparkles } from "lucide-react";
 import {
   matchesToolsMenuQuery,
   partitionToolsMenuSkills,
+  renderSkillIcon,
   type SkillSummary
 } from "./ToolOptionsDropdown";
 
@@ -70,5 +73,16 @@ describe("matchesToolsMenuQuery", () => {
   it("matches query against any candidate value", () => {
     expect(matchesToolsMenuQuery("doc", "DOCX Studio", "Word templates", "docx-studio")).toBe(true);
     expect(matchesToolsMenuQuery("pdf", "DOCX Studio", "Word templates", "docx-studio")).toBe(false);
+  });
+});
+
+describe("renderSkillIcon", () => {
+  it("renders a dedicated lightbulb icon for the ideate skill", () => {
+    const ideateIcon = renderSkillIcon("ideate");
+    const fallbackIcon = renderSkillIcon("unknown-skill");
+    expect(isValidElement(ideateIcon)).toBe(true);
+    expect(isValidElement(fallbackIcon)).toBe(true);
+    expect(isValidElement(ideateIcon) && ideateIcon.type).toBe(Lightbulb);
+    expect(isValidElement(fallbackIcon) && fallbackIcon.type).toBe(Sparkles);
   });
 });

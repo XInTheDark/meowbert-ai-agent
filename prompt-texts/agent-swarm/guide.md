@@ -31,7 +31,7 @@ The swarm's board is its Memory records with scope `swarm`: shared by you and ev
 
 `diverge` forks lanes that each answer the same question alone; they never see each other's work. Give a few lanes an angle you can name, or none. Their answers come back anonymized and in random order, each with its key decisions. Like `split`, it pauses you until they answer unless you pass `wait: false`.
 
-- Pass `context: "fresh"` on lanes that should answer without carrying your conversation (put everything they need in `question` or named files); omit it or pass `"fork"` when they need your history and cache. When every lane you pass is fresh, the undirected lane starts fresh too.
+- Pass `context: "fresh"` on lanes that should answer without carrying your conversation (put everything they need in `question` or full file paths, since each lane runs in its own task directory); omit it or pass `"fork"` when they need your history and cache. When every lane you pass is fresh, the undirected lane starts fresh too.
 - Where they agree, you can be confident. Where they disagree is the most useful part: it shows where the answer is uncertain. Ideas only one lane had are worth keeping.
 - Build from the best whole answer, then add the unique ideas and settle the disagreements. Do not blend everything.
 - Settle a disagreement with a focused `split` lane that works it out, never with another `diverge`.

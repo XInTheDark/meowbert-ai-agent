@@ -7,6 +7,7 @@ import {
   GitBranch,
   Globe,
   Image,
+  Lightbulb,
   Monitor,
   Palette,
   Presentation,
@@ -63,6 +64,8 @@ export function renderSkillIcon(skillId: string): ReactNode {
       return <Search size={14} />;
     case "browser-use":
       return <Compass size={14} />;
+    case "ideate":
+      return <Lightbulb size={14} />;
     default:
       return <Sparkles size={14} />;
   }
