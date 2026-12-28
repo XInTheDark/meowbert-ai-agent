@@ -53,9 +53,31 @@ export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): stri
   ].join("\n") + "\n";
 }
 
+export function buildBridgeMcpConfigJson(input: {
+  serverName: string;
+  endpointUrl: string;
+  bearerToken: string;
+  sessionCode: string;
+  timeoutSeconds?: number;
+}): string {
+  return JSON.stringify({
+    mcpServers: {
+      [input.serverName]: {
+        serverUrl: input.endpointUrl,
+        headers: {
+          Authorization: `Bearer ${input.bearerToken}`,
+          "X-Meowbert-Session-Code": input.sessionCode
+        },
+        timeoutSeconds: input.timeoutSeconds ?? -1
+      }
+    }
+  }, null, 2);
+}
+
 export function buildIsolatedSettingsJson(input: {
   mediaDir: string;
   brainDir?: string;
+  mcpConfigPath?: string;
   tokenPath: string;
   cacheDir: string;
   webSearch: boolean;
@@ -73,6 +95,7 @@ export function buildIsolatedSettingsJson(input: {
     ...(input.webSearch ? [] : ["read_url(*)"]),
     `read_file(${input.tokenPath})`,
     `read_file(${input.cacheDir})`,
+    ...(input.mcpConfigPath ? [`read_file(${input.mcpConfigPath})`] : []),
     "read_file(/app/config)",
     "read_file(/etc)",
     "read_file(/proc)"
@@ -156,7 +179,9 @@ async function hydrateAgyProfileRow(
   const cliDir = path.join(homeDir, ".gemini", "antigravity-cli");
   const brainDir = path.join(cliDir, "brain");
   const cacheDir = path.join(cliDir, "cache");
-  const agentsDir = path.join(homeDir, ".gemini", "config", "agents");
+  const configDir = path.join(homeDir, ".gemini", "config");
+  const agentsDir = path.join(configDir, "agents");
+  const mcpConfigPath = path.join(configDir, "mcp_config.json");
   const tokenPath = path.join(cliDir, "antigravity-oauth-token");
 
   await Promise.all([
@@ -171,7 +196,7 @@ async function hydrateAgyProfileRow(
     fs.writeFile(path.join(cacheDir, "acp-auth-state.json"), acpAuthStateJson, { mode: 0o600 }),
     fs.writeFile(
       path.join(cliDir, "settings.json"),
-      buildIsolatedSettingsJson({ mediaDir, brainDir, tokenPath, cacheDir, webSearch }),
+      buildIsolatedSettingsJson({ mediaDir, brainDir, mcpConfigPath, tokenPath, cacheDir, webSearch }),
       { mode: 0o600 }
     ),
     fs.writeFile(

@@ -17,7 +17,19 @@ import {
   type HydratedAgyProfile
 } from "./agy-profile-dir.js";
 
+const LOAD_MCP_CONFIG_JS = `
+const fs = require("node:fs");
+const path = require("node:path");
+function loadBridgeMcpServer() {
+  const raw = JSON.parse(fs.readFileSync(path.join(process.env.HOME, ".gemini", "config", "mcp_config.json"), "utf8"));
+  const entry = raw.mcpServers["meowbert-bridge"];
+  if (!entry || entry.timeoutSeconds !== -1) throw new Error("Expected meowbert-bridge in mcp_config.json with timeoutSeconds=-1");
+  return entry;
+}
+`;
+
 const FAKE_ACP_SERVER_SCRIPT = `
+${LOAD_MCP_CONFIG_JS}
 const readline = require("node:readline");
 const rl = readline.createInterface({ input: process.stdin });
 let mcpServer = null;
@@ -30,9 +42,8 @@ function send(obj) {
 }
 
 async function callMcpTool(name, args) {
-  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-  for (const h of mcpServer.headers || []) headers[h.name] = h.value;
-  const res = await fetch(mcpServer.url, {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(mcpServer.headers || {}) };
+  const res = await fetch(mcpServer.serverUrl, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -76,7 +87,10 @@ rl.on("line", async (line) => {
   if (msg.method === "initialize") {
     send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
   } else if (msg.method === "session/new") {
-    mcpServer = msg.params.mcpServers[0];
+    if (!Array.isArray(msg.params.mcpServers) || msg.params.mcpServers.length !== 0) {
+      throw new Error("Expected session/new mcpServers to be empty when configured via mcp_config.json");
+    }
+    mcpServer = loadBridgeMcpServer();
     const eager = msg.params._meta?.antigravity?.eagerMcpServers;
     if (!Array.isArray(eager) || !eager.includes("meowbert-bridge")) {
       throw new Error("Expected _meta.antigravity.eagerMcpServers to include meowbert-bridge");
@@ -246,6 +260,7 @@ describe("agy-acp protocol helpers", () => {
     const offSettings = JSON.parse(buildIsolatedSettingsJson({
       mediaDir: "/tmp/run/media",
       brainDir: "/tmp/run/home/.gemini/antigravity-cli/brain",
+      mcpConfigPath: "/tmp/run/home/.gemini/config/mcp_config.json",
       tokenPath: "/tmp/run/home/token",
       cacheDir: "/tmp/run/home/cache",
       webSearch: false
@@ -256,6 +271,7 @@ describe("agy-acp protocol helpers", () => {
     expect(offSettings.permissions.allow).toContain("read_file(/tmp/run/home/.gemini/antigravity-cli/brain)");
     expect(offSettings.permissions.deny).toContain("read_url(*)");
     expect(offSettings.permissions.deny).toContain("read_file(/tmp/run/home/token)");
+    expect(offSettings.permissions.deny).toContain("read_file(/tmp/run/home/.gemini/config/mcp_config.json)");
     expect(offSettings.permissions.deny).not.toContain("read_file(*)");
 
     const onSettings = JSON.parse(buildIsolatedSettingsJson({
@@ -463,6 +479,7 @@ describe("AgyAcpDriver", () => {
     const { profile } = await createTempProfile();
     const chatScript = path.join(profile.rootDir, "fake-chat-acp.cjs");
     await fs.writeFile(chatScript, `
+      ${LOAD_MCP_CONFIG_JS}
       const readline = require("node:readline");
       const rl = readline.createInterface({ input: process.stdin });
       let mcpServer = null;
@@ -470,9 +487,8 @@ describe("AgyAcpDriver", () => {
       const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
       const update = (payload) => send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s_chat", update: payload } });
       async function callMcp(name, args) {
-        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
-        const res = await fetch(mcpServer.url, {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(mcpServer.headers || {}) };
+        const res = await fetch(mcpServer.serverUrl, {
           method: "POST",
           headers,
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
@@ -483,7 +499,7 @@ describe("AgyAcpDriver", () => {
         const msg = JSON.parse(line);
         if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
         else if (msg.method === "session/new") {
-          mcpServer = msg.params.mcpServers[0];
+          mcpServer = loadBridgeMcpServer();
           send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_chat" } });
         } else if (msg.method === "session/prompt") {
           prompts += 1;
@@ -543,6 +559,7 @@ describe("AgyAcpDriver", () => {
     const { profile } = await createTempProfile();
     const script = path.join(profile.rootDir, "fake-reset-plain-acp.cjs");
     await fs.writeFile(script, `
+      ${LOAD_MCP_CONFIG_JS}
       const readline = require("node:readline");
       const rl = readline.createInterface({ input: process.stdin });
       let mcpServer = null;
@@ -550,9 +567,8 @@ describe("AgyAcpDriver", () => {
       const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
       const update = (payload) => send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s_reset", update: payload } });
       async function callMcp(name, args) {
-        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
-        await fetch(mcpServer.url, {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(mcpServer.headers || {}) };
+        await fetch(mcpServer.serverUrl, {
           method: "POST",
           headers,
           body: JSON.stringify({ jsonrpc: "2.0", id: prompts, method: "tools/call", params: { name, arguments: args } })
@@ -562,7 +578,7 @@ describe("AgyAcpDriver", () => {
         const msg = JSON.parse(line);
         if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
         else if (msg.method === "session/new") {
-          mcpServer = msg.params.mcpServers[0];
+          mcpServer = loadBridgeMcpServer();
           send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_reset" } });
         } else if (msg.method === "session/prompt") {
           prompts += 1;
@@ -621,14 +637,15 @@ describe("AgyAcpDriver", () => {
     const bridgeHost = await ensureWorkerBridgeHost();
     const sessionId = "sess-resume-0001";
     const resumeScript = `
+      ${LOAD_MCP_CONFIG_JS}
       const readline = require("node:readline");
       const rl = readline.createInterface({ input: process.stdin });
       let mcpServer = null;
+      let systemPromptAppend = null;
       const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
       async function callMcp(name, args) {
-        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
-        await fetch(mcpServer.url, {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(mcpServer.headers || {}) };
+        await fetch(mcpServer.serverUrl, {
           method: "POST",
           headers,
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
@@ -642,13 +659,15 @@ describe("AgyAcpDriver", () => {
             send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "unknown session" } });
             return;
           }
-          mcpServer = msg.params.mcpServers[0];
+          mcpServer = loadBridgeMcpServer();
+          systemPromptAppend = msg.params._meta?.antigravity?.systemPrompt?.append ?? null;
           send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: msg.params.sessionId } });
         } else if (msg.method === "session/new") {
-          mcpServer = msg.params.mcpServers[0];
+          mcpServer = loadBridgeMcpServer();
+          systemPromptAppend = msg.params._meta?.antigravity?.systemPrompt?.append ?? null;
           send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "${sessionId}" } });
         } else if (msg.method === "session/prompt") {
-          await callMcp("meowbert_final_response", { response: msg.params.prompt[0].text });
+          await callMcp("meowbert_final_response", { response: JSON.stringify({ text: msg.params.prompt[0].text, systemPromptAppend }) });
           send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
         } else if (msg.method === "session/close") {
           send({ jsonrpc: "2.0", id: msg.id, result: {} });
@@ -656,8 +675,11 @@ describe("AgyAcpDriver", () => {
       });
     `;
     const firstBody = { instructions: "Test task", input: [{ role: "user", content: "Hello" }], tools: [] };
-    const promptOf = (turn: { output: unknown[] }) =>
-      (JSON.parse((turn.output[0] as { arguments: string }).arguments) as { response: string }).response;
+    const resultOf = (turn: { output: unknown[] }) =>
+      JSON.parse((JSON.parse((turn.output[0] as { arguments: string }).arguments) as { response: string }).response) as {
+        text: string;
+        systemPromptAppend: string | null;
+      };
 
     // First process: one run, then the session is closed and kept.
     const first = await createTempProfile();
@@ -672,11 +694,15 @@ describe("AgyAcpDriver", () => {
       bridgeHost,
       bridgeSession: firstSession,
       sessionCode: firstHandoff.sessionCode,
+      systemPromptAppend: firstBody.instructions,
       keepAliveOnComplete: true
     });
     const firstDone = firstDriver.start();
     const firstTurn = await firstSession.handleModelTurn(firstBody);
-    expect(promptOf(firstTurn)).toContain("### SYSTEM INSTRUCTIONS");
+    const firstResult = resultOf(firstTurn);
+    expect(firstResult.systemPromptAppend).toBe("Test task");
+    expect(firstResult.text).not.toContain("### SYSTEM INSTRUCTIONS");
+    expect(firstResult.text).toContain("Hello");
     const ownedTail = firstSession.getOwnedTail();
     firstSession.onRunEnded({ status: "completed" });
     bridgeHost.registry.unregister("run-keep");
@@ -713,11 +739,12 @@ describe("AgyAcpDriver", () => {
         bridgeHost,
         bridgeSession: session,
         sessionCode: handoff.sessionCode,
+        systemPromptAppend: followUpBody.instructions,
         resume: { acpSessionId: sessionId, previousInputLength: 1, ownedTail, required }
       });
       const done = driver.start();
       try {
-        return promptOf(await session.handleModelTurn(followUpBody));
+        return resultOf(await session.handleModelTurn(followUpBody));
       } finally {
         session.onRunEnded({ status: "completed" });
         bridgeHost.registry.unregister(runId);
@@ -725,18 +752,22 @@ describe("AgyAcpDriver", () => {
       }
     };
 
-    // Reopened: the session already holds the earlier conversation, so only the new part is sent.
-    const resumedPrompt = await reopen("run-resume");
-    expect(resumedPrompt).toContain("Follow-up question");
-    expect(resumedPrompt).not.toContain("### SYSTEM INSTRUCTIONS");
-    expect(resumedPrompt).not.toContain("[Prior tool call");
+    // Reopened: the session already holds the earlier conversation, so only the new part is sent,
+    // while _meta.antigravity.systemPrompt.append restores the session system prompt overlay.
+    const resumed = await reopen("run-resume");
+    expect(resumed.systemPromptAppend).toBe("Test task");
+    expect(resumed.text).toContain("Follow-up question");
+    expect(resumed.text).not.toContain("### SYSTEM INSTRUCTIONS");
+    expect(resumed.text).not.toContain("[Prior tool call");
 
-    // Refused: a new session gets the whole conversation.
+    // Refused: a new session gets the whole conversation, with instructions still in systemPrompt.append.
     process.env.FAKE_ACP_REFUSE_RESUME = "1";
     try {
-      const freshPrompt = await reopen("run-refused");
-      expect(freshPrompt).toContain("### SYSTEM INSTRUCTIONS");
-      expect(freshPrompt).toContain("Follow-up question");
+      const fresh = await reopen("run-refused");
+      expect(fresh.systemPromptAppend).toBe("Test task");
+      expect(fresh.text).not.toContain("### SYSTEM INSTRUCTIONS");
+      expect(fresh.text).toContain("Hello");
+      expect(fresh.text).toContain("Follow-up question");
 
       // Refused when the reopen is required: the session fails without marking the credential broken.
       await expect(reopen("run-refused-required", true)).rejects.toThrow(/could not reopen the kept session/);
@@ -751,15 +782,15 @@ describe("AgyAcpDriver", () => {
     const { profile } = await createTempProfile();
     const multiStepScript = path.join(profile.rootDir, "fake-multistep-acp.cjs");
     await fs.writeFile(multiStepScript, `
+      ${LOAD_MCP_CONFIG_JS}
       const readline = require("node:readline");
       const rl = readline.createInterface({ input: process.stdin });
       let mcpServer = null;
       const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       async function callMcp(name, args) {
-        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
-        const res = await fetch(mcpServer.url, {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(mcpServer.headers || {}) };
+        const res = await fetch(mcpServer.serverUrl, {
           method: "POST",
           headers,
           body: JSON.stringify({ jsonrpc: "2.0", id: Math.floor(Math.random() * 100000), method: "tools/call", params: { name, arguments: args } })
@@ -770,7 +801,7 @@ describe("AgyAcpDriver", () => {
         const msg = JSON.parse(line);
         if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
         else if (msg.method === "session/new") {
-          mcpServer = msg.params.mcpServers[0];
+          mcpServer = loadBridgeMcpServer();
           send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_multi" } });
         } else if (msg.method === "session/prompt") {
           await wait(120);
@@ -879,14 +910,14 @@ describe("AgyAcpDriver", () => {
     const { profile } = await createTempProfile();
     const inspectScript = path.join(profile.rootDir, "fake-budget-acp.cjs");
     await fs.writeFile(inspectScript, `
+      ${LOAD_MCP_CONFIG_JS}
       const readline = require("node:readline");
       const rl = readline.createInterface({ input: process.stdin });
       let mcpServer = null;
       const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
       async function callMcp(name, args) {
-        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-        for (const h of mcpServer.headers || []) headers[h.name] = h.value;
-        const res = await fetch(mcpServer.url, {
+        const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...(mcpServer.headers || {}) };
+        const res = await fetch(mcpServer.serverUrl, {
           method: "POST",
           headers,
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
@@ -897,7 +928,7 @@ describe("AgyAcpDriver", () => {
         const msg = JSON.parse(line);
         if (msg.method === "initialize") send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
         else if (msg.method === "session/new") {
-          mcpServer = msg.params.mcpServers[0];
+          mcpServer = loadBridgeMcpServer();
           send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s_budget" } });
         } else if (msg.method === "session/prompt") {
           const text = msg.params.prompt[0].text;

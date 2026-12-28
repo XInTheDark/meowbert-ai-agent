@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import type { ModelUsageCounts } from "@meowbert/shared";
 import type {
   BridgeFollowUpSlice,
@@ -23,7 +25,7 @@ import {
   getAllowedAgyBridgeToolNames,
   type WorkerBridgeHost
 } from "./agy-bridge-host.js";
-import type { HydratedAgyProfile } from "./agy-profile-dir.js";
+import { buildBridgeMcpConfigJson, type HydratedAgyProfile } from "./agy-profile-dir.js";
 import { AgyTurnText } from "./agy-turn-text.js";
 import { AgyTurnWatchdog } from "./agy-turn-watchdog.js";
 
@@ -60,6 +62,8 @@ export interface AgyAcpDriverOptions {
   webSearch?: boolean;
   agyModel?: string | null;
   agyThinkingLevel?: string | null;
+  /** Stable task instructions appended to Antigravity's system prompt instead of USER_INPUT. */
+  systemPromptAppend?: string | null;
   handshakeTimeoutMs?: number;
   inactivityTimeoutMs?: number;
   hardTurnTimeoutMs?: number;
@@ -331,21 +335,18 @@ export class AgyAcpDriver {
 
   // Reopens the kept session when there is one, and starts a new one when there is not or agy refuses.
   private async openSession(timeoutMs: number): Promise<{ result: Record<string, unknown>; resumed: boolean }> {
+    const antigravityMeta: Record<string, unknown> = {
+      eagerMcpServers: [AGY_BRIDGE_MCP_SERVER_NAME]
+    };
+    const systemPromptAppend = this.options.systemPromptAppend?.trim();
+    if (systemPromptAppend) {
+      antigravityMeta.systemPrompt = { append: systemPromptAppend };
+    }
     const params = {
       cwd: this.options.profile.cwdDir,
-      mcpServers: [{
-        type: "http",
-        name: AGY_BRIDGE_MCP_SERVER_NAME,
-        url: this.options.bridgeHost.endpointUrl,
-        headers: [
-          { name: "Authorization", value: `Bearer ${this.options.bridgeHost.bearerToken}` },
-          { name: "X-Meowbert-Session-Code", value: this.options.sessionCode }
-        ]
-      }],
+      mcpServers: [],
       _meta: {
-        antigravity: {
-          eagerMcpServers: [AGY_BRIDGE_MCP_SERVER_NAME]
-        }
+        antigravity: antigravityMeta
       }
     };
     const resume = this.options.resume;
@@ -366,6 +367,22 @@ export class AgyAcpDriver {
     return { result: await this.client!.request<Record<string, unknown>>("session/new", params, timeoutMs), resumed: false };
   }
 
+  private async writeBridgeMcpConfig(): Promise<void> {
+    const configDir = path.join(this.options.profile.homeDir, ".gemini", "config");
+    await fs.mkdir(configDir, { recursive: true, mode: 0o700 });
+    await fs.writeFile(
+      path.join(configDir, "mcp_config.json"),
+      buildBridgeMcpConfigJson({
+        serverName: AGY_BRIDGE_MCP_SERVER_NAME,
+        endpointUrl: this.options.bridgeHost.endpointUrl,
+        bearerToken: this.options.bridgeHost.bearerToken,
+        sessionCode: this.options.sessionCode,
+        timeoutSeconds: -1
+      }),
+      { mode: 0o600 }
+    );
+  }
+
   private async connectSession(): Promise<ConnectedSession> {
     this.unsubscribeToolActivity = this.options.bridgeHost.onSessionToolActivity(
       this.options.sessionCode,
@@ -378,6 +395,7 @@ export class AgyAcpDriver {
       this.options.sessionCode,
       this.options.profile.mediaDir
     );
+    await this.writeBridgeMcpConfig();
     this.client = this.spawnClient();
 
     const handshakeTimeout = this.options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
@@ -442,9 +460,12 @@ export class AgyAcpDriver {
 
   // Attachments are staged as files agy reads natively, and a prompt over agy's inline limit is trimmed.
   private async preparePromptText(parts: BridgePromptParts): Promise<string> {
-    const staged = await this.options.bridgeHost.stageResultMedia(this.options.sessionCode, { content: parts.media });
+    const effectiveParts = !parts.followUp && this.options.systemPromptAppend?.trim()
+      ? { ...parts, instructions: null }
+      : parts;
+    const staged = await this.options.bridgeHost.stageResultMedia(this.options.sessionCode, { content: effectiveParts.media });
     const prepared = await prepareAgySessionPrompt({
-      parts,
+      parts: effectiveParts,
       mediaPointers: staged.content.flatMap((block) => (block.type === "text" ? [block.text] : [])),
       mediaDir: this.options.profile.mediaDir,
       nextFileIndex: () => {
@@ -454,7 +475,7 @@ export class AgyAcpDriver {
       maxBytes: this.options.maxPromptBytes
     });
     if (prepared.trimmed) {
-      this.log("Antigravity prompt was over the inline limit and was trimmed", { followUp: parts.followUp });
+      this.log("Antigravity prompt was over the inline limit and was trimmed", { followUp: effectiveParts.followUp });
     }
     return prepared.promptText;
   }

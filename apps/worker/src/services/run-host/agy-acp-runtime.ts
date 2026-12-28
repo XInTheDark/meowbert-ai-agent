@@ -189,6 +189,10 @@ async function startFreshRuntime(
   }
   const profile = reopened?.profile ?? await hydrateProfile(lease, profileOptions);
   const handoff = bridgeHost.registry.register({ runId: input.registrationId, taskId: input.taskId, mode: "sandbox", session });
+  const systemPromptAppend = typeof input.requestBody.instructions === "string"
+    && input.requestBody.instructions.trim()
+    ? input.requestBody.instructions.trim()
+    : null;
   const driver = new AgyAcpDriver({
     profile,
     bridgeHost,
@@ -197,6 +201,7 @@ async function startFreshRuntime(
     webSearch: input.webSearch,
     agyModel: criteria.agyModel,
     agyThinkingLevel: criteria.agyThinkingLevel,
+    systemPromptAppend,
     ...(reopened ? { resume: { ...reopened.resume, required: input.rolloverOnSessionLoss } } : {}),
     keepAliveOnComplete: true,
     onUsage: input.onUsage,
