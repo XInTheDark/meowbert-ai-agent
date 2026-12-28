@@ -15,7 +15,7 @@ describe("swarm preset editor drafts", () => {
 
   it("writes an edited preset back in place, keeping fields the editor does not show", () => {
     const [form] = listSwarmPresetForms(presets);
-    const result = applySwarmPresetForm(presets, { ...form, routerId: "router-v1", tokenBudget: "" }, "research");
+    const result = applySwarmPresetForm(presets, { ...form, routerId: "router-v1", tokenBudget: "0" }, "research");
     const records = JSON.parse(result.json!) as Array<Record<string, unknown>>;
     expect(records).toHaveLength(2);
     expect(records[1]).toMatchObject({ id: "research", requiresSuperAdmin: true, routerId: "router-v1", mode: "agent_swarm" });

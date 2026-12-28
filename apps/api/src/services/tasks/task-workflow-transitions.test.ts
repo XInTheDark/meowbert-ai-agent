@@ -76,7 +76,7 @@ describe("applyWorkflowTransitionInTx", () => {
     const swarmInsert = query.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO task_swarms"));
     expect(JSON.parse(swarmInsert?.[1][1])).toMatchObject({
       budgetsEnabled: true,
-      tokenBudget: 10_000_000,
+      tokenBudget: null,
       advanced: { maxDepth: 1, maxLanesPerParent: 8 }
     });
     expect(query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO tasks"))).toBe(false);

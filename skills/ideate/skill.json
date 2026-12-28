@@ -1,0 +1,15 @@
+{
+  "id": "ideate",
+  "name": "Ideate",
+  "description": "Generate non-obvious, stress-tested ideas and directions for open-ended problems through grounding, structured divergence, and adversarial falsification.",
+  "catalogGroup": "core",
+  "mcp": {
+    "transport": "stdio",
+    "command": "node",
+    "args": [
+      "server.mjs"
+    ],
+    "cwd": "{{SKILL_DIR}}"
+  },
+  "host": "supported"
+}

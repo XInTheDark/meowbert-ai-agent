@@ -217,7 +217,8 @@ const workflowFields = {
   routerId: z.string().min(1).max(240).nullable().optional(),
   spawnEffort: z.number().int().min(AGENT_SWARM_SPAWN_EFFORT_MIN).max(AGENT_SWARM_SPAWN_EFFORT_MAX).optional(),
   budgetsEnabled: z.boolean().optional(),
-  tokenBudget: z.number().int().positive().max(AGENT_SWARM_MAX_TOKEN_BUDGET).nullable().optional(),
+  tokenBudget: z.number().int().min(0).max(AGENT_SWARM_MAX_TOKEN_BUDGET).nullable().optional()
+    .transform((value) => (value === 0 ? null : value)),
   timeBudgetMinutes: z.number().int().positive().max(AGENT_SWARM_MAX_TIME_BUDGET_MINUTES).nullable().optional(),
   advanced: agentSwarmAdvancedSchema.nullable().optional(),
   // Sent by clients from before Long Horizon's Clarify stage was removed; ignored.

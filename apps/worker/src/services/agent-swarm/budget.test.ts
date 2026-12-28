@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { allocateLaneShares, MINIMUM_LANE_SHARE_TOKENS } from "./budget-shares.js";
+import { describe, expect, it, vi } from "vitest";
+import { normalizeAgentSwarmSettings } from "@meowbert/shared";
+import { addResumeShareInTx, allocateForkSharesInTx, allocateLaneShares, MINIMUM_LANE_SHARE_TOKENS } from "./budget-shares.js";
 import { judgeBudget, LANE_SHARE_SPENT_REASON, SWARM_BUDGET_SPENT_REASON, SWARM_DEADLINE_REASON } from "./budget.js";
 import { SwarmToolError } from "@meowbert/run-executor/agent-swarm/tool-error";
 
@@ -27,6 +28,19 @@ describe("lane shares", () => {
   it("refuses lanes that would not get enough for a few steps", () => {
     expect(() => allocateLaneShares(MINIMUM_LANE_SHARE_TOKENS * 3 - 1, [1, 1, 1])).toThrow(SwarmToolError);
     expect(() => allocateLaneShares(-5, [1])).toThrow(/not enough for 1 lane/);
+  });
+
+  it("skips token share allocation when only a time budget is active", async () => {
+    const client = { query: vi.fn() } as never;
+    const swarm = {
+      swarmTaskId: "root",
+      lane: null,
+      settings: normalizeAgentSwarmSettings({ budgetsEnabled: true, tokenBudget: null, timeBudgetMinutes: 30 })
+    } as never;
+
+    expect(await allocateForkSharesInTx(client, swarm, "root", [1, 1])).toEqual([null, null]);
+    await addResumeShareInTx(client, swarm, "root", "lane-1", null);
+    expect((client as { query: ReturnType<typeof vi.fn> }).query).not.toHaveBeenCalled();
   });
 });
 

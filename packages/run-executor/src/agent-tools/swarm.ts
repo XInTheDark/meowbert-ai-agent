@@ -63,6 +63,7 @@ export const divergeArgumentsSchema = z.object({
   lanes: z.array(z.object({
     title: laneTitle,
     direction: z.string().trim().min(1).max(4_000).nullable(),
+    context: z.enum(SPLIT_LANE_CONTEXT_MODES).nullable().optional(),
     ...laneModel
   })).min(1),
   wait: z.boolean().nullable().optional()
@@ -184,7 +185,7 @@ function buildSplitTool(router: PlatformModelRouter | null, freshOnly = false): 
 function buildDivergeTool(router: PlatformModelRouter | null, freshOnly = false): FunctionTool {
   const description = freshOnly
     ? "Start lanes that each answer the same question independently in a fresh context (they do not inherit your conversation or see each other), then compare their answers. Put all necessary background and file paths in question. For judgment calls worth about three times the cost; at least one lane is always undirected. Must be your last tool call. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they answer."
-    : "Fork lanes that each answer the same question independently and cannot see each other, then compare their answers. For judgment calls worth about three times the cost; at least one lane is always undirected. Must be your last tool call. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they answer.";
+    : "Fork lanes that each answer the same question independently and cannot see each other, then compare their answers. By default (context \"fork\" or null) each lane inherits your conversation and cache; pass context \"fresh\" for an unanchored lane that sees only question and any files named in it. For judgment calls worth about three times the cost; at least one lane is always undirected. Must be your last tool call. By default (wait true or null) your turn ends and you resume once all lanes submit; pass wait false to keep working while they answer.";
   return tool(DIVERGE_TOOL_NAME, description, {
     question: { type: "string", description: "The question every lane answers, with what a full answer contains." },
     lanes: {
@@ -193,6 +194,13 @@ function buildDivergeTool(router: PlatformModelRouter | null, freshOnly = false)
       items: strictObject({
         title: { type: "string", description: "A short name for this answer." },
         direction: { type: ["string", "null"], description: "An angle to take, or null to answer with no steer." },
+        ...(freshOnly ? {} : {
+          context: {
+            type: ["string", "null"],
+            enum: [...SPLIT_LANE_CONTEXT_MODES, null],
+            description: "How this lane starts: \"fork\" (default when null) inherits your conversation and cache; \"fresh\" starts an empty conversation from only question and any files named in it — useful for unanchored exploration or a different model."
+          }
+        }),
         ...modelChoiceProperties(router, freshOnly)
       })
     },

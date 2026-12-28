@@ -32,9 +32,19 @@ describe("agent preset draft", () => {
     });
   });
 
+  it("accepts tokenBudget 0 or null to disable the token budget on a swarm preset", () => {
+    const [zero] = parseAgentPresetsDraft(swarmDraft({ budgetsEnabled: true, tokenBudget: 0, timeBudgetMinutes: 30 }));
+    const [cleared] = parseAgentPresetsDraft(swarmDraft({ budgetsEnabled: true, tokenBudget: null, timeBudgetMinutes: 30 }));
+
+    expect(zero).toMatchObject({ budgetsEnabled: true, timeBudgetMinutes: 30 });
+    expect(zero).not.toHaveProperty("tokenBudget");
+    expect(cleared).not.toHaveProperty("tokenBudget");
+  });
+
   it("rejects swarm fields the API would refuse", () => {
     expect(() => parseAgentPresetsDraft(swarmDraft({ leaderAgentId: undefined }))).toThrow(/leaderAgentId/);
     expect(() => parseAgentPresetsDraft(swarmDraft({ spawnEffort: 6 }))).toThrow(/spawnEffort/);
+    expect(() => parseAgentPresetsDraft(swarmDraft({ tokenBudget: -1 }))).toThrow(/tokenBudget/);
     expect(() => parseAgentPresetsDraft(swarmDraft({ advanced: { maxDepth: 9 } }))).toThrow(/maxDepth/);
     expect(() => parseAgentPresetsDraft(swarmDraft({ advanced: { workerCount: 3 } }))).toThrow(/unknown advanced field/);
   });

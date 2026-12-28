@@ -83,7 +83,7 @@ export function AgentSwarmPresetEditor(props: AgentSwarmPresetEditorProps) {
       {form.budgetsEnabled ? (
         <>
           <label className="task-parameters-field"><span>Token budget</span>
-            <input type="number" value={form.tokenBudget} onChange={(event) => set("tokenBudget", event.target.value)} placeholder="10000000" /></label>
+            <input type="number" min="0" value={form.tokenBudget} onChange={(event) => set("tokenBudget", event.target.value)} placeholder="0 (disabled)" /></label>
           <label className="task-parameters-field"><span>Time budget (minutes)</span>
             <input type="number" value={form.timeBudgetMinutes} onChange={(event) => set("timeBudgetMinutes", event.target.value)} placeholder="No deadline" /></label>
         </>

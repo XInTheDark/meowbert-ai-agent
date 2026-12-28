@@ -79,15 +79,16 @@ function formatCheckLane(lane: MergedLane): string {
 
 export function buildMergeMessage(
   lanes: MergedLane[],
-  settings: Pick<AgentSwarmSettings, "advanced" | "budgetsEnabled">,
+  settings: Pick<AgentSwarmSettings, "advanced" | "budgetsEnabled" | "tokenBudget">,
   random: () => number = Math.random
 ): string {
+  const showTokenCost = settings.budgetsEnabled && settings.tokenBudget !== null;
   const diverged = lanes.filter((lane) => lane.kind === "diverge");
   const sections = [
-    ...lanes.filter((lane) => lane.kind === "split").map((lane) => formatSplitLane(lane, settings.budgetsEnabled)),
+    ...lanes.filter((lane) => lane.kind === "split").map((lane) => formatSplitLane(lane, showTokenCost)),
     ...(diverged.length > 0
       ? ["These answers were worked out independently. Compare their decisions: what they agree on, where they disagree, and ideas only one had. Build from the best whole answer.",
-        ...formatDivergedAnswers(diverged, settings.budgetsEnabled, random)]
+        ...formatDivergedAnswers(diverged, showTokenCost, random)]
       : []),
     ...lanes.filter((lane) => lane.kind === "check").map(formatCheckLane)
   ];

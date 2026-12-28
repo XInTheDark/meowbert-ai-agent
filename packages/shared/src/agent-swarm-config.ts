@@ -169,7 +169,7 @@ export function normalizeAgentSwarmAdvancedSettings(
   return advanced;
 }
 
-// Budgets apply only when switched on; a budgeted swarm without a token figure gets the default.
+// Budgets apply only when switched on; token budget stays disabled (null) unless set to a positive figure.
 export function normalizeAgentSwarmSettings(raw: unknown): AgentSwarmSettings {
   const source = isRecord(raw) ? raw : {};
   const budgetsEnabled = source.budgetsEnabled === true;
@@ -178,9 +178,7 @@ export function normalizeAgentSwarmSettings(raw: unknown): AgentSwarmSettings {
     routerId: normalizeId(source.routerId),
     spawnEffort: normalizeAgentSwarmSpawnEffort(source.spawnEffort),
     budgetsEnabled,
-    tokenBudget: budgetsEnabled
-      ? normalizeAgentSwarmTokenBudget(source.tokenBudget) ?? AGENT_SWARM_DEFAULT_TOKEN_BUDGET
-      : null,
+    tokenBudget: budgetsEnabled ? normalizeAgentSwarmTokenBudget(source.tokenBudget) : null,
     timeBudgetMinutes: budgetsEnabled ? normalizeAgentSwarmTimeBudgetMinutes(source.timeBudgetMinutes) : null,
     advanced: normalizeAgentSwarmAdvancedSettings(source.advanced)
   };

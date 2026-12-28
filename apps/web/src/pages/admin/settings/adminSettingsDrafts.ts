@@ -243,14 +243,16 @@ export function parseAgentPresetsDraft(raw: string): AgentPresetDraft[] {
 // Mirrors the admin preset schema on the API, so a bad swarm field fails here before saving.
 function parseSwarmFields(id: string, record: Record<string, unknown>): Pick<
   AgentPresetDraft,
-  "routerId" | "budgetsEnabled" | "tokenBudget" | "timeBudgetMinutes" | "advanced"
+  "routerId" | "spawnEffort" | "budgetsEnabled" | "tokenBudget" | "timeBudgetMinutes" | "advanced"
 > {
-  const budgetMaxima = { tokenBudget: AGENT_SWARM_MAX_TOKEN_BUDGET, timeBudgetMinutes: AGENT_SWARM_MAX_TIME_BUDGET_MINUTES };
-  for (const key of ["tokenBudget", "timeBudgetMinutes"] as const) {
-    const value = record[key];
-    if (value !== undefined && (!isWholeNumber(value) || value <= 0 || value > budgetMaxima[key])) {
-      throw new Error(`Agent preset ${id} ${key} must be a whole number from 1 to ${budgetMaxima[key]} when provided.`);
-    }
+  const tokenBudget = record.tokenBudget;
+  if (tokenBudget !== undefined && tokenBudget !== null
+    && (!isWholeNumber(tokenBudget) || tokenBudget < 0 || tokenBudget > AGENT_SWARM_MAX_TOKEN_BUDGET)) {
+    throw new Error(`Agent preset ${id} tokenBudget must be 0 (disabled) or a whole number up to ${AGENT_SWARM_MAX_TOKEN_BUDGET} when provided.`);
+  }
+  const timeBudget = record.timeBudgetMinutes;
+  if (timeBudget !== undefined && (!isWholeNumber(timeBudget) || timeBudget <= 0 || timeBudget > AGENT_SWARM_MAX_TIME_BUDGET_MINUTES)) {
+    throw new Error(`Agent preset ${id} timeBudgetMinutes must be a whole number from 1 to ${AGENT_SWARM_MAX_TIME_BUDGET_MINUTES} when provided.`);
   }
   if (record.routerId !== undefined && record.routerId !== null && typeof record.routerId !== "string") {
     throw new Error(`Agent preset ${id} routerId must be a string or null when provided.`);
@@ -267,8 +269,8 @@ function parseSwarmFields(id: string, record: Record<string, unknown>): Pick<
     ...(routerId !== undefined ? { routerId } : {}),
     ...(typeof record.budgetsEnabled === "boolean" ? { budgetsEnabled: record.budgetsEnabled } : {}),
     ...(record.spawnEffort !== undefined ? { spawnEffort: normalizeAgentSwarmSpawnEffort(record.spawnEffort) } : {}),
-    ...(typeof record.tokenBudget === "number" ? { tokenBudget: record.tokenBudget } : {}),
-    ...(typeof record.timeBudgetMinutes === "number" ? { timeBudgetMinutes: record.timeBudgetMinutes } : {}),
+    ...(typeof tokenBudget === "number" && tokenBudget > 0 ? { tokenBudget } : {}),
+    ...(typeof timeBudget === "number" ? { timeBudgetMinutes: timeBudget } : {}),
     ...(record.advanced !== undefined ? { advanced: parseSwarmAdvanced(id, record.advanced) } : {})
   };
 }

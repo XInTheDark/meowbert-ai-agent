@@ -42,7 +42,7 @@ import { resolveRunDeadline } from "./run-deadline.js";
 import { resolvePersistentRuntimeEnabled, type PreparedAgentRunContext } from "./runtime.js";
 import type { TaskDebugLogger } from "./run-debug-logger.js";
 import type { SwarmRunContext } from "../agent-swarm/run-context.js";
-import { loadCheckPrompt, loadSwarmGuide, SWARM_FRESH_ONLY_NOTE } from "../agent-swarm/prompt.js";
+import { buildSwarmGuidePrompt, loadCheckPrompt } from "../agent-swarm/prompt.js";
 import { resolveLaneMaxSteps } from "../agent-swarm/forced-submit.js";
 import type { ContextManagementState } from "../context-management-v2/types.js";
 import { reportForceIncludeIssues } from "./force-include-issues.js";
@@ -388,9 +388,7 @@ async function buildRunPromptEnvelope(input: {
   const guide = input.swarm
     ? input.swarm.lane?.kind === "check"
       ? loadCheckPrompt(input.swarm.lane.review_effort ?? "standard")
-      : prepared.runtimeModelType === "agy_acp"
-        ? `${loadSwarmGuide()}\n\n${SWARM_FRESH_ONLY_NOTE}`
-        : loadSwarmGuide()
+      : buildSwarmGuidePrompt(input.swarm.settings, { freshOnly: prepared.runtimeModelType === "agy_acp" })
     : workflowPrompt?.guide;
   if (guide) {
     appendPromptEnvelopeDelta(promptEnvelope, { reason: "workflow-guide", role: "developer", content: guide });

@@ -289,4 +289,59 @@ describe("TaskParametersDropdown", () => {
       advanced: expect.objectContaining({ maxDepth: 1 })
     }));
   });
+
+  it("allows disabling Agent Swarm token budget with 0 and leaves it empty by default", async () => {
+    const onWorkflowChange = vi.fn();
+    await act(async () => {
+      root.render(
+        <TaskParametersDropdown
+          taskParameters={buildDefaultTaskParameters()}
+          onChange={vi.fn()}
+          mode="create"
+          workflowConfig={{ type: "agent_swarm", routerId: null, budgetsEnabled: true,
+            tokenBudget: null, timeBudgetMinutes: 30 }}
+          onWorkflowChange={onWorkflowChange}
+        />
+      );
+    });
+
+    await act(async () => click(container.querySelector('[title="Task parameters"]')));
+    expect(container.textContent).toContain("Agent Swarm, 30m");
+    expect(container.textContent).not.toContain("tokens");
+    const swarmButton = Array.from(container.querySelectorAll(".chat-tools-item"))
+      .find((element) => element.textContent?.includes("Agent Swarm"));
+    await act(async () => click(swarmButton ?? null));
+
+    const fields = Array.from(container.querySelectorAll(".task-parameters-field"));
+    const tokenInput = fields.find((field) => field.textContent?.includes("Token budget"))?.querySelector("input") as HTMLInputElement;
+    expect(tokenInput.value).toBe("");
+
+    await act(async () => {
+      root.render(
+        <TaskParametersDropdown
+          taskParameters={buildDefaultTaskParameters()}
+          onChange={vi.fn()}
+          mode="create"
+          workflowConfig={{ type: "agent_swarm", routerId: null, budgetsEnabled: true,
+            tokenBudget: 80_000, timeBudgetMinutes: 30 }}
+          onWorkflowChange={onWorkflowChange}
+        />
+      );
+    });
+    const updatedTokenInput = Array.from(container.querySelectorAll(".task-parameters-field"))
+      .find((field) => field.textContent?.includes("Token budget"))?.querySelector("input") as HTMLInputElement;
+    expect(updatedTokenInput.value).toBe("80000");
+
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setValue.call(updatedTokenInput, "0");
+      updatedTokenInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => updatedTokenInput.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(onWorkflowChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      budgetsEnabled: true,
+      tokenBudget: null,
+      timeBudgetMinutes: 30
+    }));
+  });
 });

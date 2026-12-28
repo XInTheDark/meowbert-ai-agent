@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AGENT_SWARM_DEFAULT_TOKEN_BUDGET,
   AGENT_SWARM_MAX_TIME_BUDGET_MINUTES,
   AGENT_SWARM_MAX_TOKEN_BUDGET,
   normalizeAgentSwarmTimeBudgetMinutes,
@@ -117,10 +116,10 @@ function buildWorkflowSummary(config: TaskWorkflowComposerConfig | undefined): s
   }
   if (!config.budgetsEnabled) return "Agent Swarm";
   const budgetParts = [
-    normalizeAgentSwarmTokenBudget(config.tokenBudget) ?? AGENT_SWARM_DEFAULT_TOKEN_BUDGET,
+    normalizeAgentSwarmTokenBudget(config.tokenBudget),
     normalizeAgentSwarmTimeBudgetMinutes(config.timeBudgetMinutes)
   ].flatMap((value, index) => value === null ? [] : [index === 0 ? `${formatTokenBudgetCompact(value)} tokens` : `${value}m`]);
-  return `Agent Swarm, ${budgetParts.join(", ")}`;
+  return budgetParts.length > 0 ? `Agent Swarm, ${budgetParts.join(", ")}` : "Agent Swarm";
 }
 
 // Returns an error message for an invalid swarm budget, or null when the value can be applied.
@@ -130,9 +129,9 @@ export function validateAgentSwarmBudget(key: "tokenBudget" | "timeBudgetMinutes
       ? null
       : `Time budget must be a whole number from 1 to ${MAX_AGENT_SWARM_TIME_BUDGET_MINUTES.toLocaleString()} minutes.`;
   }
-  return Number.isInteger(value) && value > 0 && value <= MAX_AGENT_SWARM_TOKEN_BUDGET
+  return Number.isInteger(value) && value >= 0 && value <= MAX_AGENT_SWARM_TOKEN_BUDGET
     ? null
-    : `Token budget must be a whole number from 1 to ${MAX_AGENT_SWARM_TOKEN_BUDGET.toLocaleString()}.`;
+    : `Token budget must be 0 (disabled) or a whole number up to ${MAX_AGENT_SWARM_TOKEN_BUDGET.toLocaleString()}.`;
 }
 
 function useTaskParameterDraft(resolved: TaskParameters) {
@@ -199,8 +198,8 @@ function useDraftSynchronization(
     draft.setAgentSwarmSpawnEffort(normalizeAgentSwarmSpawnEffort(
       props.workflowConfig?.type === "agent_swarm" ? props.workflowConfig.spawnEffort : undefined
     ));
-    draft.setAgentSwarmTokenBudget(String(props.workflowConfig?.type === "agent_swarm" && props.workflowConfig.tokenBudget
-      ? props.workflowConfig.tokenBudget : AGENT_SWARM_DEFAULT_TOKEN_BUDGET));
+    draft.setAgentSwarmTokenBudget(props.workflowConfig?.type === "agent_swarm" && props.workflowConfig.tokenBudget
+      ? String(props.workflowConfig.tokenBudget) : "");
     draft.setAgentSwarmTimeBudgetMinutes(props.workflowConfig?.type === "agent_swarm" && props.workflowConfig.timeBudgetMinutes
       ? String(props.workflowConfig.timeBudgetMinutes) : "");
     draft.setAgentSwarmAdvanced(formatAgentSwarmAdvancedDraft(props.workflowConfig?.type === "agent_swarm" ? props.workflowConfig.advanced : undefined));
@@ -483,13 +482,14 @@ export function useTaskParametersDropdown(props: TaskParametersDropdownProps) {
     },
     applySwarmBudget(key: "tokenBudget" | "timeBudgetMinutes", rawValue: string) {
       const trimmed = rawValue.trim();
-      const value = trimmed ? Number(trimmed) : null;
-      if ((props.workflowConfig?.[key] ?? null) === value) return;
-      const error = value === null ? null : validateAgentSwarmBudget(key, value);
+      const parsed = trimmed ? Number(trimmed) : null;
+      const error = parsed === null ? null : validateAgentSwarmBudget(key, parsed);
       if (error) {
         setApplyError(error);
         return;
       }
+      const value = key === "tokenBudget" && parsed === 0 ? null : parsed;
+      if ((props.workflowConfig?.[key] ?? null) === value) return;
       applySwarmUpdate({ [key]: value });
     }
   };

@@ -44,8 +44,21 @@ describe("resolveAgentSwarmSettings", () => {
     expect(settings).toMatchObject({
       leaderAgentId: null,
       routerId: null,
-      tokenBudget: 10_000_000,
+      tokenBudget: null,
       advanced: { maxLanesPerParent: 16, laneWrapUpPercent: 50, laneMaxSteps: 500, maxDepth: 2 }
+    });
+  });
+
+  it("disables a preset token budget when the request sets it to 0 or null", () => {
+    expect(resolveAgentSwarmSettings({ tokenBudget: 0 }, preset)).toMatchObject({
+      budgetsEnabled: true,
+      tokenBudget: null,
+      timeBudgetMinutes: 90
+    });
+    expect(resolveAgentSwarmSettings({ tokenBudget: null }, preset)).toMatchObject({
+      budgetsEnabled: true,
+      tokenBudget: null,
+      timeBudgetMinutes: 90
     });
   });
 

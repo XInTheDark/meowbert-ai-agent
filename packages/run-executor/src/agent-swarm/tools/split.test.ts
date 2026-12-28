@@ -6,6 +6,7 @@ import type { ToolDispatchContext, ToolDispatchState } from "../../agent-tool-di
 import { createSwarmActivity } from "../activity.js";
 import type { SwarmBackend } from "../backend.js";
 import { buildSwarmFunctionTools } from "../../agent-tools/swarm.js";
+import { buildSwarmBudgetSummary } from "../prompt.js";
 import { prepareLaneRun } from "../lane-run.js";
 import { handleDiverge } from "./diverge.js";
 import { handleSplit } from "./split.js";
@@ -250,5 +251,88 @@ describe("handleSplit context option", () => {
     const laneSchema = ((splitTool.parameters as { properties: { lanes: { items: { properties: Record<string, unknown>; required: string[] } } } }).properties.lanes.items);
     expect(laneSchema.properties).not.toHaveProperty("context");
     expect(laneSchema.required).not.toContain("context");
+    const divergeTool = buildSwarmFunctionTools("all", null, { freshOnly: true }).find((t) => t.name === "diverge")!;
+    const divergeLaneSchema = ((divergeTool.parameters as { properties: { lanes: { items: { properties: Record<string, unknown>; required: string[] } } } }).properties.lanes.items);
+    expect(divergeLaneSchema.properties).not.toHaveProperty("context");
+    expect(divergeLaneSchema.required).not.toContain("context");
+
+    // Diverge also rejects explicit context: "fork" in agy_acp mode.
+    const badDivergeCall: ResponseFunctionToolCall = {
+      id: "item-3",
+      type: "function_call",
+      call_id: "call-diverge-bad",
+      name: "diverge",
+      arguments: JSON.stringify({
+        question: "Which architecture fits best?",
+        lanes: [{ title: "Option A", direction: "Event-driven", context: "fork" }]
+      })
+    };
+    state.conversationItems = [{ role: "user", content: "long prior turn" }, badDivergeCall];
+    expect(await handleDiverge(backend as unknown as SwarmBackend, badDivergeCall, ctx, state)).toMatchObject({
+      output: { error: expect.stringContaining("Forked lane context is disabled") }
+    });
+  });
+
+  it("supports fresh and mixed contexts on diverge and keeps the undirected lane fresh when all requested lanes are fresh", async () => {
+    const { backend, ctx, state } = setup();
+    const divergeCall: ResponseFunctionToolCall = {
+      id: "item-fresh-diverge",
+      type: "function_call",
+      call_id: "call-diverge-fresh",
+      name: "diverge",
+      arguments: JSON.stringify({
+        question: "Propose distinct directions based on brief.md.",
+        lanes: [
+          { title: "Subtract", direction: "Solve by removing steps.", context: "fresh" },
+          { title: "Reframe", direction: "Move one layer upstream.", context: "fresh" }
+        ]
+      })
+    };
+    state.contextUsage = { usedTokens: 250_000, maxContextTokens: 400_000, percent: 63 };
+    state.conversationItems = [{ role: "user", content: "long prior turn" }, divergeCall];
+
+    await handleDiverge(backend as unknown as SwarmBackend, divergeCall, ctx, state);
+    const forkCall = backend.forkLanes.mock.calls[0]![1];
+    expect(ctx.swarm!.compactForFork).not.toHaveBeenCalled();
+    expect(forkCall.seed.items).toEqual([]);
+    expect(forkCall.seed.capabilities.fresh).toBe(true);
+    expect(forkCall.lanes).toHaveLength(3);
+    expect(forkCall.lanes.every((lane: { fresh?: boolean }) => lane.fresh === true)).toBe(true);
+    expect(forkCall.lanes[2].brief).toContain("fresh context");
+
+    // Mixed fork and fresh lanes keep the auto-added undirected lane forked.
+    const mixedCall: ResponseFunctionToolCall = {
+      ...divergeCall,
+      call_id: "call-diverge-mixed",
+      arguments: JSON.stringify({
+        question: "Compare approaches.",
+        lanes: [
+          { title: "Grounded", direction: "Build from current findings.", context: "fork" },
+          { title: "Outside", direction: "Borrow from another field.", context: "fresh" }
+        ]
+      })
+    };
+    state.conversationItems = [{ role: "user", content: "parent context" }, mixedCall];
+    await handleDiverge(backend as unknown as SwarmBackend, mixedCall, ctx, state);
+    const mixedFork = backend.forkLanes.mock.calls[1]![1];
+    expect(mixedFork.seed.items).toHaveLength(2);
+    expect(mixedFork.lanes[0].fresh).toBeUndefined();
+    expect(mixedFork.lanes[1].fresh).toBe(true);
+    expect(mixedFork.lanes[2].fresh).toBeUndefined();
+
+    // Non-freshOnly diverge tool schema exposes the context field.
+    const divergeTool = buildSwarmFunctionTools("all", null).find((t) => t.name === "diverge")!;
+    const divergeLaneSchema = ((divergeTool.parameters as { properties: { lanes: { items: { properties: Record<string, unknown>; required: string[] } } } }).properties.lanes.items);
+    expect(divergeLaneSchema.properties).toHaveProperty("context");
+    expect(divergeLaneSchema.required).toContain("context");
+  });
+
+  it("summarizes configured swarm budgets only when enabled with at least one cap", () => {
+    expect(buildSwarmBudgetSummary(normalizeAgentSwarmSettings({ budgetsEnabled: false, timeBudgetMinutes: 30 }))).toBeNull();
+    expect(buildSwarmBudgetSummary(normalizeAgentSwarmSettings({ budgetsEnabled: true }))).toBeNull();
+    expect(buildSwarmBudgetSummary(normalizeAgentSwarmSettings({ budgetsEnabled: true, timeBudgetMinutes: 30 })))
+      .toContain("30 minutes");
+    expect(buildSwarmBudgetSummary(normalizeAgentSwarmSettings({ budgetsEnabled: true, tokenBudget: 500_000, timeBudgetMinutes: 15 })))
+      .toContain("500,000 weighted tokens");
   });
 });

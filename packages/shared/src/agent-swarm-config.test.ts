@@ -47,4 +47,16 @@ describe("Agent Swarm spawn effort", () => {
 
     expect(resolveAgentSwarmSpawnLimits(settings).reconNudgeSteps).toBe(0);
   });
+
+  it("leaves token budget disabled by default and treats 0 as disabled", () => {
+    expect(normalizeAgentSwarmSettings({ budgetsEnabled: true, timeBudgetMinutes: 30 })).toMatchObject({
+      budgetsEnabled: true,
+      tokenBudget: null,
+      timeBudgetMinutes: 30
+    });
+    expect(normalizeAgentSwarmSettings({ budgetsEnabled: true, tokenBudget: 0 })).toMatchObject({
+      budgetsEnabled: true,
+      tokenBudget: null
+    });
+  });
 });

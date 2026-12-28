@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { AGENT_SWARM_DEFAULT_TOKEN_BUDGET } from "@meowbert/shared/agent-swarm-config";
 import { AgentSwarmAdvancedFields } from "./AgentSwarmAdvancedFields";
 import { AgentSwarmEffortSlider } from "./AgentSwarmEffortSlider";
 import {
@@ -45,11 +44,11 @@ function SwarmBudgetFields({ controller }: ControllerProps) {
         <>
           <label className="task-parameters-field">
             <span>Token budget</span>
-            <input type="number" min="1" max={MAX_AGENT_SWARM_TOKEN_BUDGET} step="1000"
+            <input type="number" min="0" max={MAX_AGENT_SWARM_TOKEN_BUDGET} step="1000"
               value={controller.draft.agentSwarmTokenBudget}
               onChange={(event) => controller.draft.setAgentSwarmTokenBudget(event.target.value)}
               onBlur={() => controller.applySwarmBudget("tokenBudget", controller.draft.agentSwarmTokenBudget)}
-              placeholder={String(AGENT_SWARM_DEFAULT_TOKEN_BUDGET)} disabled={controller.isApplying} />
+              placeholder="0 (disabled)" disabled={controller.isApplying} />
           </label>
           <label className="task-parameters-field">
             <span>Time budget (minutes)</span>

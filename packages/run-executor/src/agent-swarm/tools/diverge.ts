@@ -19,19 +19,29 @@ export async function handleDiverge(backend: SwarmBackend, call: ResponseFunctio
   return runSwarmToolCall(call, ctx, divergeArgumentsSchema, async (args) => {
     const positionError = checkForkCallPosition(call, ctx, state);
     if (positionError) return toolErrorResult(positionError);
-    const requested = withUndirectedLane(args.lanes, { title: "Undirected answer", direction: null, model: null, effort: null });
+    const freshOnly = isFreshOnlySwarmContext(ctx);
+    if (freshOnly && args.lanes.some((lane) => lane.context === "fork")) {
+      return toolErrorResult("Forked lane context is disabled for this model. Omit context (or pass \"fresh\") and put everything each lane needs in question or files.");
+    }
+    const allRequestedFresh = args.lanes.every((lane) => lane.context === "fresh");
+    const requested = withUndirectedLane(args.lanes, {
+      title: "Undirected answer",
+      direction: null,
+      context: allRequestedFresh ? "fresh" : null,
+      model: null,
+      effort: null
+    });
     const maxLanes = resolveAgentSwarmSpawnLimits(ctx.swarm!.run.settings).maxLanesPerParent;
     if (requested.length > maxLanes) {
       return toolErrorResult(`Diverge into at most ${maxLanes} lanes, counting the undirected lane that is always included.`);
     }
 
-    const freshOnly = isFreshOnlySwarmContext(ctx);
     const lanes: NewLane[] = requested.map((lane, index) => ({
       label: laneLabel(index),
       title: lane.title,
       direction: lane.direction,
       weight: 1,
-      context: freshOnly ? "fresh" : "fork",
+      context: freshOnly || lane.context === "fresh" ? "fresh" : "fork",
       modelRoute: buildLaneModelRoute(ctx.swarm!.run.router, lane.model, lane.effort)
     }));
     const question = args.question;

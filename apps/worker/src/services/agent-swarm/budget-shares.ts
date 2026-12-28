@@ -52,14 +52,14 @@ export async function loadGivableTokensInTx(client: PoolClient, swarm: SwarmRunC
   return Number(row.token_budget) - Number(row.reserve_tokens) - Number(row.spent_tokens) - Number(row.held);
 }
 
-// Shares for the lanes of one split or diverge, or nulls when budgets are off. Caller holds the swarm lock.
+// Shares for the lanes of one split or diverge, or nulls when token budgets are off. Caller holds the swarm lock.
 export async function allocateForkSharesInTx(
   client: PoolClient,
   swarm: SwarmRunContext,
   parentTaskId: string,
   weights: number[]
 ): Promise<Array<number | null>> {
-  if (!swarm.settings.budgetsEnabled) return weights.map(() => null);
+  if (!swarm.settings.budgetsEnabled || swarm.settings.tokenBudget === null) return weights.map(() => null);
   return allocateLaneShares(await loadGivableTokensInTx(client, swarm, parentTaskId), weights);
 }
 
@@ -72,7 +72,7 @@ export async function addResumeShareInTx(
   laneTaskId: string,
   extraTokens: number | null
 ): Promise<void> {
-  if (!swarm.settings.budgetsEnabled) return;
+  if (!swarm.settings.budgetsEnabled || swarm.settings.tokenBudget === null) return;
   const givable = await loadGivableTokensInTx(client, swarm, parentTaskId);
   const lane = await client.query<{ unused: string }>(
     "SELECT GREATEST(share_tokens - spent_tokens, 0)::text AS unused FROM task_swarm_lanes WHERE task_id = $1",

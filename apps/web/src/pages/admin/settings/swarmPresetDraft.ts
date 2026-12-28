@@ -76,17 +76,21 @@ export function listRouterIds(routersJson: string): string[] {
   return (readPresetRecords(routersJson) ?? []).flatMap((router) => typeof router.id === "string" ? [router.id] : []);
 }
 
-function parseBudget(raw: string, max: number, label: string): number | null | string {
+function parseBudget(raw: string, max: number, label: string, allowZero = false): number | null | string {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const value = Number(trimmed);
-  return Number.isInteger(value) && value > 0 && value <= max ? value : `${label} must be a whole number from 1 to ${max.toLocaleString()}.`;
+  if (allowZero && value === 0) return null;
+  if (Number.isInteger(value) && value > 0 && value <= max) return value;
+  return allowZero
+    ? `${label} must be 0 (disabled) or a whole number up to ${max.toLocaleString()}.`
+    : `${label} must be a whole number from 1 to ${max.toLocaleString()}.`;
 }
 
 function buildPresetRecord(form: SwarmPresetForm, existing: PresetRecord | undefined): PresetRecord | string {
   if (!form.id.trim()) return "Give the preset an ID.";
   if (!form.leaderAgentId) return "Pick a leader agent.";
-  const tokenBudget = parseBudget(form.tokenBudget, AGENT_SWARM_MAX_TOKEN_BUDGET, "Token budget");
+  const tokenBudget = parseBudget(form.tokenBudget, AGENT_SWARM_MAX_TOKEN_BUDGET, "Token budget", true);
   if (typeof tokenBudget === "string") return tokenBudget;
   const timeBudgetMinutes = parseBudget(form.timeBudgetMinutes, AGENT_SWARM_MAX_TIME_BUDGET_MINUTES, "Time budget");
   if (typeof timeBudgetMinutes === "string") return timeBudgetMinutes;

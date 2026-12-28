@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReviewEffort } from "@meowbert/shared";
+import type { AgentSwarmSettings, ReviewEffort } from "@meowbert/shared";
 import { buildQualityReviewPrompt } from "../quality-review-prompt.js";
 import { REVIEW_PRIORITY_GUIDANCE } from "../review-priority-guidance.js";
 import type { ParentShareNote, SwarmNote } from "./lane-types.js";
@@ -23,9 +23,35 @@ function loadPrompt(name: string): string {
 export const SWARM_FRESH_ONLY_NOTE = "In this runtime, every `split` and `diverge` lane starts with a fresh context and does not inherit your conversation. Include everything a lane needs in its `direction` (or `question`), `spine_path`, board records, or files.";
 
 // In the prefix of every forked swarm agent; it covers both the parent and the lane role so lanes
-// inherit the leader's prefix unchanged.
+// inherit the leader's prefix unchanged. Static configured budgets stay here too so every run can
+// pace its depth without breaking prompt caching.
 export function loadSwarmGuide(): string {
   return loadPrompt("guide.md");
+}
+
+export function buildSwarmBudgetSummary(settings: Pick<AgentSwarmSettings, "budgetsEnabled" | "tokenBudget" | "timeBudgetMinutes">): string | null {
+  if (!settings.budgetsEnabled) return null;
+  const parts: string[] = [];
+  if (settings.timeBudgetMinutes !== null) {
+    parts.push(`${settings.timeBudgetMinutes} minute${settings.timeBudgetMinutes === 1 ? "" : "s"}`);
+  }
+  if (settings.tokenBudget !== null) {
+    parts.push(`${settings.tokenBudget.toLocaleString("en-US")} weighted tokens`);
+  }
+  if (parts.length === 0) return null;
+  return `Configured swarm budget: ${parts.join(", ")}. Pace your depth, fan-out, and review rounds to fit within it.`;
+}
+
+export function buildSwarmGuidePrompt(
+  settings: Pick<AgentSwarmSettings, "budgetsEnabled" | "tokenBudget" | "timeBudgetMinutes">,
+  options?: { freshOnly?: boolean }
+): string {
+  const budgetSummary = buildSwarmBudgetSummary(settings);
+  return [
+    loadSwarmGuide(),
+    budgetSummary,
+    options?.freshOnly ? SWARM_FRESH_ONLY_NOTE : null
+  ].filter((part): part is string => part !== null).join("\n\n");
 }
 
 // Check lanes are fresh reviewers, not forks, so they get their own prompt instead of the guide.
