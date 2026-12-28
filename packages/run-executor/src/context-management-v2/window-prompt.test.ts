@@ -70,7 +70,12 @@ describe("window opening prompt", () => {
     const conversationItems: ResponseInputItem[] = [...resumed];
     const recordItems = vi.fn(async () => {});
     const execution = {
-      maxRunSteps: 800, prepared: { control: { context: { recordItems } } },
+      maxRunSteps: 800,
+      prepared: {
+        control: { context: { recordItems } },
+        snapshot: { idle_compaction_mode: "standard" },
+        models: {}
+      },
       state: { contextManagement: state, dispatchState: { conversationItems, runPersistedItems: [] } }
     } as unknown as AgentExecutionContext;
     await runIdleCompaction(execution, async () => {

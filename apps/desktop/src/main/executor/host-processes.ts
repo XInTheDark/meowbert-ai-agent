@@ -115,6 +115,11 @@ export class HostProcesses {
         ...(process.platform === "win32" ? { MEOWBERT_HOST_COMMAND: JSON.stringify(input.command) } : {}) },
       stdio: ["pipe", "pipe", "pipe", "pipe", "pipe"]
     });
+    const childExited = new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
+      child.once("exit", () => resolve());
+      child.once("error", () => resolve());
+    });
     const exited = new Promise<number | null>((resolve, reject) => {
       child.once("error", reject);
       child.once("exit", (code) => resolve(code));
@@ -136,9 +141,10 @@ export class HostProcesses {
       await this.persist();
       if (this.stopped) throw new Error("The host run has been fenced.");
       (child.stdio[3] as Writable).end("1");
-    } catch (error) { await killHostProcessGroup(owned); throw error; }
+    } catch (error) { await killHostProcessGroup(owned); await childExited; throw error; }
     let closing: Promise<void> | null = null;
     const close = () => closing ??= killHostProcessGroup(owned).then(async () => {
+      await childExited;
       this.pids.delete(pid);
       await this.persist();
     });

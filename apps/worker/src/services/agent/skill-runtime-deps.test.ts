@@ -53,7 +53,10 @@ describe("skill runtime dependencies", () => {
           }
 
           const packageName = normalizePackageName(specifier);
-          if (runtimeDeps.has(packageName) || (packageName === "playwright-core" && runtimeDeps.has("playwright"))) {
+          if (
+            runtimeDeps.has(packageName) ||
+            ((packageName === "playwright" || packageName === "playwright-core") && runtimeDeps.has("@playwright/mcp"))
+          ) {
             continue;
           }
 

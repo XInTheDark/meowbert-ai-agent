@@ -51,14 +51,14 @@ jobs:
       release_notes: ${{ steps.release_pr.outputs.release_notes || steps.retry_auto_merge.outputs.release_notes || '' }}
     steps:
       - name: Check out base branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.DESKTOP_RELEASE_PR_TOKEN || github.token }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 

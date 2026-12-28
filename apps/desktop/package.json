@@ -21,7 +21,6 @@
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.7",
     "@playwright/mcp": "0.0.68",
-    "playwright": "1.59.0-alpha-1771104257000",
     "archiver": "8.0.0",
     "electron-sparkle": "0.2.0"
   },
