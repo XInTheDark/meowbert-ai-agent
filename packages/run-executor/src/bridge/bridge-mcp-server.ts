@@ -17,6 +17,8 @@ export interface BridgeMcpServerOptions {
   toolMode?: BridgeToolMode;
   omitSessionCode?: boolean;
   omitStartTool?: boolean;
+  /** Attach `_meta["antigravity/alwaysLoad"] = true` on listed tools so Antigravity loads them eagerly. */
+  alwaysLoadTools?: boolean;
   preferredPort?: number;
   onToolActivity?: (sessionCode: string, toolName: string, phase: "start" | "end") => void;
   transformToolResult?: (
@@ -82,6 +84,7 @@ export class BridgeMcpServer {
   private toolMode: BridgeToolMode;
   private readonly omitSessionCode: boolean;
   private readonly omitStartTool: boolean;
+  private readonly alwaysLoadTools: boolean;
   private preferredPort: number;
   private lastError: string | null = null;
 
@@ -93,6 +96,7 @@ export class BridgeMcpServer {
     this.toolMode = options.toolMode ?? "standard";
     this.omitSessionCode = options.omitSessionCode === true;
     this.omitStartTool = options.omitStartTool === true;
+    this.alwaysLoadTools = options.alwaysLoadTools === true;
     this.preferredPort = options.preferredPort ?? DEFAULT_BRIDGE_MCP_PORT;
   }
 
@@ -181,7 +185,8 @@ export class BridgeMcpServer {
       }).map((spec) => ({
         name: spec.mcpName,
         description: spec.description,
-        inputSchema: spec.inputSchema
+        inputSchema: spec.inputSchema,
+        ...(this.alwaysLoadTools ? { _meta: { "antigravity/alwaysLoad": true } } : {})
       }))
     }));
 

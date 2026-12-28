@@ -43,7 +43,12 @@ function runUsageCommand(homeDir: string, cwdDir: string): Promise<string> {
       cwd: cwdDir,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, HOME: homeDir, AGY_CLI_DISABLE_AUTO_UPDATE: "true" }
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
+      }
     });
     let stdout = "";
     let stderr = "";

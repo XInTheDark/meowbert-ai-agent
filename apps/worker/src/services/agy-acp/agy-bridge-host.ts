@@ -114,6 +114,7 @@ export async function ensureWorkerBridgeHost(): Promise<WorkerBridgeHost> {
         toolMode: "standard",
         omitSessionCode: true,
         omitStartTool: true,
+        alwaysLoadTools: true,
         preferredPort: 0,
         onToolActivity: notifyToolActivity,
         transformToolResult: transformSessionToolResult

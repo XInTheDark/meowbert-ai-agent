@@ -310,7 +310,8 @@ export class AgyAcpDriver {
       env: {
         ...process.env,
         HOME: this.options.profile.homeDir,
-        AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+        AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
       },
       onRequest: async (request) => this.handleAgentRequest(request.method, request.params),
       onNotification: (notification) => {
@@ -340,7 +341,12 @@ export class AgyAcpDriver {
           { name: "Authorization", value: `Bearer ${this.options.bridgeHost.bearerToken}` },
           { name: "X-Meowbert-Session-Code", value: this.options.sessionCode }
         ]
-      }]
+      }],
+      _meta: {
+        antigravity: {
+          eagerMcpServers: [AGY_BRIDGE_MCP_SERVER_NAME]
+        }
+      }
     };
     const resume = this.options.resume;
     if (resume) {

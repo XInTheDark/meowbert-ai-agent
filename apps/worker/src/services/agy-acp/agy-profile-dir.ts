@@ -55,12 +55,14 @@ export function buildMcpOnlyAgentMarkdown(options: { webSearch: boolean }): stri
 
 export function buildIsolatedSettingsJson(input: {
   mediaDir: string;
+  brainDir?: string;
   tokenPath: string;
   cacheDir: string;
   webSearch: boolean;
 }): string {
   const allow = [
     `read_file(${input.mediaDir})`,
+    ...(input.brainDir ? [`read_file(${input.brainDir})`] : []),
     "mcp(meowbert-bridge/*)",
     ...(input.webSearch ? ["read_url(*)"] : [])
   ];
@@ -76,6 +78,8 @@ export function buildIsolatedSettingsJson(input: {
     "read_file(/proc)"
   ];
   return JSON.stringify({
+    agentMode: "",
+    artifactReviewPolicy: "always-proceed",
     allowNonWorkspaceAccess: false,
     permissions: { allow, deny }
   }, null, 2);
@@ -150,6 +154,7 @@ async function hydrateAgyProfileRow(
     : path.join(rootDir, "cwd");
   const logFilePath = path.join(rootDir, "acp.log");
   const cliDir = path.join(homeDir, ".gemini", "antigravity-cli");
+  const brainDir = path.join(cliDir, "brain");
   const cacheDir = path.join(cliDir, "cache");
   const agentsDir = path.join(homeDir, ".gemini", "config", "agents");
   const tokenPath = path.join(cliDir, "antigravity-oauth-token");
@@ -166,7 +171,7 @@ async function hydrateAgyProfileRow(
     fs.writeFile(path.join(cacheDir, "acp-auth-state.json"), acpAuthStateJson, { mode: 0o600 }),
     fs.writeFile(
       path.join(cliDir, "settings.json"),
-      buildIsolatedSettingsJson({ mediaDir, tokenPath, cacheDir, webSearch }),
+      buildIsolatedSettingsJson({ mediaDir, brainDir, tokenPath, cacheDir, webSearch }),
       { mode: 0o600 }
     ),
     fs.writeFile(

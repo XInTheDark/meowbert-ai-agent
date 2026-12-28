@@ -119,7 +119,8 @@ export async function startAntigravityLogin(ownerUserId: string, label?: string)
     env: {
       ...process.env,
       HOME: tempHome,
-      AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
     }
   });
 

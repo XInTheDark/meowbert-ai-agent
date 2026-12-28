@@ -77,6 +77,13 @@ rl.on("line", async (line) => {
     send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } });
   } else if (msg.method === "session/new") {
     mcpServer = msg.params.mcpServers[0];
+    const eager = msg.params._meta?.antigravity?.eagerMcpServers;
+    if (!Array.isArray(eager) || !eager.includes("meowbert-bridge")) {
+      throw new Error("Expected _meta.antigravity.eagerMcpServers to include meowbert-bridge");
+    }
+    if (process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE !== "1") {
+      throw new Error("Expected AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1");
+    }
     send({
       jsonrpc: "2.0",
       id: msg.id,
@@ -238,17 +245,22 @@ describe("agy-acp protocol helpers", () => {
 
     const offSettings = JSON.parse(buildIsolatedSettingsJson({
       mediaDir: "/tmp/run/media",
+      brainDir: "/tmp/run/home/.gemini/antigravity-cli/brain",
       tokenPath: "/tmp/run/home/token",
       cacheDir: "/tmp/run/home/cache",
       webSearch: false
-    })) as { permissions: { allow: string[]; deny: string[] } };
+    })) as { agentMode: string; artifactReviewPolicy: string; permissions: { allow: string[]; deny: string[] } };
+    expect(offSettings.agentMode).toBe("");
+    expect(offSettings.artifactReviewPolicy).toBe("always-proceed");
     expect(offSettings.permissions.allow).toContain("read_file(/tmp/run/media)");
+    expect(offSettings.permissions.allow).toContain("read_file(/tmp/run/home/.gemini/antigravity-cli/brain)");
     expect(offSettings.permissions.deny).toContain("read_url(*)");
     expect(offSettings.permissions.deny).toContain("read_file(/tmp/run/home/token)");
     expect(offSettings.permissions.deny).not.toContain("read_file(*)");
 
     const onSettings = JSON.parse(buildIsolatedSettingsJson({
       mediaDir: "/tmp/run/media",
+      brainDir: "/tmp/run/home/.gemini/antigravity-cli/brain",
       tokenPath: "/tmp/run/home/token",
       cacheDir: "/tmp/run/home/cache",
       webSearch: true
@@ -271,6 +283,20 @@ describe("agy-acp protocol helpers", () => {
 describe("AgyAcpDriver", () => {
   it("drives a full Bridge MCP round-trip, enforces permissions, and reports token usage", async () => {
     const bridgeHost = await ensureWorkerBridgeHost();
+    const listRes = await fetch(bridgeHost.endpointUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${bridgeHost.bearerToken}`
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })
+    });
+    const listPayload = await listRes.json() as { result: { tools: Array<{ name: string; _meta?: Record<string, unknown> }> } };
+    expect(listPayload.result.tools.length).toBeGreaterThan(0);
+    for (const tool of listPayload.result.tools) {
+      expect(tool._meta).toEqual({ "antigravity/alwaysLoad": true });
+    }
     const { profile, scriptPath, cleanupSync } = await createTempProfile();
     const session = new BridgeSession({ connectTimeoutMs: 10_000, idleTimeoutMs: 10_000 });
     const handoff = bridgeHost.registry.register({ runId: "run-1", taskId: "task-1", mode: "sandbox", session });

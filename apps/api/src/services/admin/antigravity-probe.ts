@@ -46,7 +46,12 @@ export async function probeAntigravityCredentialModels(credentialId: string): Pr
       cwd: cwdDir,
       shell: false,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, HOME: homeDir, AGY_CLI_DISABLE_AUTO_UPDATE: "true" }
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1"
+      }
     });
     let stdout = "";
     let stderr = "";
