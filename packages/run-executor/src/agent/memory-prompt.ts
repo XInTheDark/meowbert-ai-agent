@@ -6,8 +6,9 @@ import {
   WORKSPACE_MEMORY_THINKING_FILENAME
 } from "@meowbert/shared";
 import { CONTINUITY_NOTE_PATH, LOG_NOTE_PATH } from "../context-management-v2/note-paths.js";
+import { buildMemoryDirectorySection } from "./memory-directory-prompt.js";
 import { buildPinnedRecordsSection } from "./memory-records-prompt.js";
-import type { RunMemoryRecords } from "./ports/run-bootstrap.js";
+import type { RunMemoryDirectory, RunMemoryRecords } from "./ports/run-bootstrap.js";
 
 // The Memory section of the system prompt: one map of everything that carries over between runs and
 // context windows, what each part is for, and the files every run loads.
@@ -24,6 +25,7 @@ export interface MemoryPromptOptions {
   projectMemoryMainFileContent: string | null;
   projectMemoryMainFileTruncated: boolean;
   memoryRecords: RunMemoryRecords | null;
+  memoryDirectory?: RunMemoryDirectory | null;
   // Read-only tasks and the Project Master can query records but not change them.
   memoryRecordsWritable: boolean;
   fileIndexSection: string;
@@ -149,6 +151,7 @@ function buildLoadedFiles(options: MemoryPromptOptions): string[] {
       empty: "The project `MEMORY.md` is currently empty — use it for an overview of this project and links to its topic files.",
       truncated: options.projectMemoryMainFileTruncated ? "**Note:** project `MEMORY.md` was too long to include in full and has been truncated. Try to keep it concise and focused on what matters most." : null
     }),
+    ...buildMemoryDirectorySection(options.memoryDirectory ?? null),
     ...buildPinnedRecordsSection(options.memoryRecords)
   ];
 }

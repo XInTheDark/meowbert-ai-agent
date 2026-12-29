@@ -85,6 +85,7 @@ import { loadRunHarnessState } from "../harness-settings/run-state.js";
 import { config } from "../../lib/config.js";
 import { createExecutorSnapshot } from "./executor-snapshot.js";
 import { loadRunPinnedMemoryRecords } from "../memory-records/run-records.js";
+import { loadRunMemoryDirectory } from "../memory-history/directory.js";
 import { saveMemoryHistoryBeforeRun } from "../memory-history/run-steps.js";
 
 type WorkspaceMemoryMainFile = Awaited<ReturnType<typeof readWorkspaceMemoryMainFile>>;
@@ -893,6 +894,14 @@ export async function loadServerRunState(
   }));
   const memoryEnabled = snapshot.environment.workspace_memory_enabled === true;
   const subscriptionUserId = runtime.hasPlatformInitiator ? snapshot.task.initiator_user_id : null;
+  const [memoryRecords, memoryDirectory] = await Promise.all([
+    loadRunPinnedMemoryRecords({
+      workspaceId: snapshot.task.workspace_id, projectId: snapshot.task.environment_id, taskId: job.taskId, memoryEnabled
+    }),
+    loadRunMemoryDirectory({
+      workspaceId: snapshot.task.workspace_id, projectId: snapshot.task.environment_id, memoryEnabled
+    })
+  ]);
 
   return {
     job,
@@ -917,9 +926,8 @@ export async function loadServerRunState(
         : await resolveDriveStorageSearch(roots.storageBackendId),
       runtime: runtime.route,
       memoryEnabled,
-      memoryRecords: await loadRunPinnedMemoryRecords({
-        workspaceId: snapshot.task.workspace_id, projectId: snapshot.task.environment_id, taskId: job.taskId, memoryEnabled
-      }),
+      memoryRecords,
+      memoryDirectory,
       embeddingFeatures,
       thoughtPersistenceEnabled: memoryEnabled && snapshot.thought_persistence_enabled === true,
       github,

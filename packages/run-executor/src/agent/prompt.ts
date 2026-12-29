@@ -6,7 +6,7 @@ import {
   type TaskSource
 } from "@meowbert/shared";
 import { buildMemorySection } from "./memory-prompt.js";
-import type { RunMemoryRecords } from "./ports/run-bootstrap.js";
+import type { RunMemoryDirectory, RunMemoryRecords } from "./ports/run-bootstrap.js";
 import { resolveEnvironmentPersonality } from "./personality-prompts.js";
 import { resolveTaskInputDir } from "../tasks/task-paths.js";
 import { QUALITY_REVIEW_CORE_GUIDANCE, QUALITY_REVIEW_TASTE_GUIDANCE, WRITING_REVIEW_GUIDANCE } from "../quality-review-guidance.js";
@@ -48,6 +48,7 @@ export interface SystemPromptRuntimeOptions {
   projectMemoryMainFileContent?: string | null;
   projectMemoryMainFileTruncated?: boolean;
   memoryRecords?: RunMemoryRecords | null;
+  memoryDirectory?: RunMemoryDirectory | null;
   // Read-only tasks and the Project Master can query records but not change them.
   allowMemoryRecordWrites?: boolean;
   // Context windows with private task notes; they take the place of the .thinking checkpoint log.
@@ -610,6 +611,7 @@ export function buildSystemPrompt(
           projectMemoryMainFileContent: options.projectMemoryMainFileContent ?? null,
           projectMemoryMainFileTruncated: options.projectMemoryMainFileTruncated === true,
           memoryRecords: options.memoryRecords ?? null,
+          memoryDirectory: options.memoryDirectory ?? null,
           memoryRecordsWritable: options.allowMemoryRecordWrites === true,
           fileIndexSection: buildFileIndexSection(options)
         })

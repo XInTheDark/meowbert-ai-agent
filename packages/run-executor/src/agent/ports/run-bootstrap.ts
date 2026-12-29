@@ -24,6 +24,8 @@ export interface RunBootstrap {
   memoryEnabled: boolean;
   // Pinned Memory records this run can see. Older control planes omit it.
   memoryRecords?: RunMemoryRecords | null;
+  // Topic files in .memory for this workspace and project, read from Memory history. Older control planes omit it.
+  memoryDirectory?: RunMemoryDirectory | null;
   // Admin switches for Memory search and session history search; older control planes omit them.
   embeddingFeatures?: import("@meowbert/shared").EmbeddingFeatures;
   thoughtPersistenceEnabled: boolean;
@@ -50,6 +52,19 @@ export interface RunBootstrap {
 
 export interface RunMemoryRecords {
   pinned: import("@meowbert/shared").MemoryRecord[];
+}
+
+export interface MemoryDirectoryEntry {
+  // Path relative to .memory (workspace) or .memory/projects/<projectId> (project).
+  path: string;
+  summary: string | null;
+}
+
+export interface RunMemoryDirectory {
+  workspace: MemoryDirectoryEntry[];
+  project: MemoryDirectoryEntry[];
+  omittedWorkspace?: number;
+  omittedProject?: number;
 }
 
 // Absolute workspace and project roots as the executor sees them.

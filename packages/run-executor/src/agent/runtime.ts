@@ -104,6 +104,8 @@ export interface PreparedAgentRunContext {
   projectMemoryMainFile: ProjectMemoryMainFile | null;
   // Pinned Memory records for the prompt; null when Memory is off.
   memoryRecords: RunMemoryRecords | null;
+  // Topic files directory for the prompt; null when Memory or history is off.
+  memoryDirectory?: import("./ports/run-bootstrap.js").RunMemoryDirectory | null;
   runtimeModelPayload: Record<string, unknown>;
   runtimeQuickModel: string;
   runtimeQuickModelCompatibilityModes: PlatformModelCompatibilityMode[];
@@ -577,6 +579,7 @@ function assemblePreparedContext(
     memoryMainFile: state.memoryFiles.memoryMainFile,
     projectMemoryMainFile: state.memoryFiles.projectMemoryMainFile,
     memoryRecords: bootstrap.memoryRecords ?? null,
+    memoryDirectory: bootstrap.memoryDirectory ?? null,
     runtimeModelPayload: runtime.modelPayload,
     runtimeQuickModel: runtime.quickModel,
     runtimeQuickModelCompatibilityModes: runtime.quickModelCompatibilityModes,
