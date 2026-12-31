@@ -1,7 +1,9 @@
 import { PanelLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { normalizeWorkspaceType } from "@meowbert/shared/workspace-type";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import type { ThemeMode } from "../../lib/types";
+import { useOptionalAppRuntime, useWorkspaceCodeFolders } from "../../task/useWorkspaceCodeFolders";
 import { WorkspaceSwitcher } from "../workspaceSwitcher/WorkspaceSwitcher";
 import { saveLastWorkspaceId } from "../../pages/workspace/layout/utils";
 import { SidebarBrandHeader } from "./SidebarBrandHeader";
@@ -28,6 +30,10 @@ export function Sidebar({ themeMode, setThemeMode, onLogout, mobileOpen, onMobil
     activeWorkspaceId,
     activeEnvironmentId
   } = useWorkspaceApp();
+  const { capabilities } = useOptionalAppRuntime();
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
+  const isCodeWorkspace = normalizeWorkspaceType(activeWorkspace?.workspaceType) === "code";
+  const codeFolders = useWorkspaceCodeFolders(isCodeWorkspace && capabilities.isDesktop);
 
   const {
     recentEnvironments,
@@ -91,6 +97,10 @@ export function Sidebar({ themeMode, setThemeMode, onLogout, mobileOpen, onMobil
           activeWorkspaceId={activeWorkspaceId}
           prefetchProject={prefetchProject}
           onMobileClose={onMobileClose}
+          isCodeWorkspace={isCodeWorkspace}
+          codeFoldersByProjectId={isCodeWorkspace ? codeFolders.foldersByProjectId : undefined}
+          onOpenCodeFolder={isCodeWorkspace && capabilities.isDesktop ? () => { onMobileClose(); void codeFolders.openFolder(); } : undefined}
+          isOpeningCodeFolder={codeFolders.isBusy}
         />
 
         <SidebarFooter

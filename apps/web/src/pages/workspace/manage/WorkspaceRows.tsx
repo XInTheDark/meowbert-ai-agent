@@ -1,10 +1,14 @@
+import { useState } from "react";
 import { workspaceFileFeatures } from "@meowbert/shared/workspace-file-features";
 import { normalizeWorkspaceFileHost } from "@meowbert/shared/workspace-file-host";
-import { DeviceWorkspaceRelinkButton } from "../../../components/workspace/DeviceWorkspaceRelinkButton";
-import { Check, Edit2, ExternalLink, Trash2, UserMinus, Users, X } from "lucide-react";
+import { normalizeWorkspaceType, type WorkspaceType } from "@meowbert/shared/workspace-type";
 import type { WorkspaceIconKey } from "@meowbert/shared/workspace-icons";
+import { Check, Laptop, Terminal, X } from "lucide-react";
+import { DeviceWorkspaceRelinkButton } from "../../../components/workspace/DeviceWorkspaceRelinkButton";
 import { WorkspaceIcon, WORKSPACE_ICON_OPTIONS } from "../../../components/workspaceIcon/WorkspaceIcon";
-import { formatDateTime } from "../../../lib/utils";
+import { formatRelative } from "../../../lib/utils";
+import { DropdownDivider, DropdownItem } from "../../environment/overview/ProjectOverviewDropdown";
+import { TaskActionsMenu } from "../../environment/overview/TaskActionsMenu";
 import { formatActor } from "./workspaceManageFormat";
 import type { WorkspaceListItem, WorkspaceManageState } from "./workspaceManageTypes";
 import { WorkspaceMembersPanel } from "./WorkspaceMembersPanel";
@@ -17,6 +21,7 @@ interface WorkspaceRowsProps {
     | "editingId"
     | "editIconKey"
     | "editName"
+    | "editWorkspaceType"
     | "expandedWorkspaceIds"
     | "leavingWorkspaceId"
     | "workspaceMembersById"
@@ -26,6 +31,7 @@ interface WorkspaceRowsProps {
   onOpen: (workspaceId: string) => void;
   onEditNameChange: (value: string) => void;
   onEditIconChange: (value: WorkspaceIconKey) => void;
+  onEditWorkspaceTypeChange: (value: WorkspaceType) => void;
   onSetEditingWorkspace: (workspace: WorkspaceListItem | null) => void;
   onUpdate: (workspaceId: string) => void;
   onDelete: (workspaceId: string, name: string) => void;
@@ -34,116 +40,181 @@ interface WorkspaceRowsProps {
   onRefreshMembers: (workspaceId: string) => void;
 }
 
+function WorkspaceCardEditForm(props: {
+  workspaceId: string;
+  editName: string;
+  editIconKey: WorkspaceIconKey;
+  editWorkspaceType: WorkspaceType;
+  onEditNameChange: (value: string) => void;
+  onEditIconChange: (value: WorkspaceIconKey) => void;
+  onEditWorkspaceTypeChange: (value: WorkspaceType) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="workspace-card-edit">
+      <input
+        autoFocus
+        aria-label="Workspace name"
+        value={props.editName}
+        onChange={(event) => props.onEditNameChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") props.onSave();
+          if (event.key === "Escape") props.onCancel();
+        }}
+      />
+      <div className="workspace-card-edit-row">
+        <div className="segmented-control compact" role="radiogroup" aria-label="Workspace type">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={props.editWorkspaceType === "standard"}
+            className={props.editWorkspaceType === "standard" ? "active" : ""}
+            onClick={() => props.onEditWorkspaceTypeChange("standard")}
+          >
+            Standard
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={props.editWorkspaceType === "code"}
+            className={props.editWorkspaceType === "code" ? "active" : ""}
+            onClick={() => props.onEditWorkspaceTypeChange("code")}
+          >
+            <Terminal size={13} /> Code
+          </button>
+        </div>
+        <div className="workspace-card-edit-actions">
+          <button className="btn primary compact" type="button" onClick={props.onSave}>
+            <Check size={14} /> Save
+          </button>
+          <button className="btn ghost compact" type="button" onClick={props.onCancel}>
+            <X size={14} /> Cancel
+          </button>
+        </div>
+      </div>
+      <div className="workspace-icon-picker" role="radiogroup" aria-label="Workspace icon">
+        {WORKSPACE_ICON_OPTIONS.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            className={props.editIconKey === option.key ? "selected" : ""}
+            onClick={() => props.onEditIconChange(option.key)}
+            role="radio"
+            aria-checked={props.editIconKey === option.key}
+            title={option.label}
+          >
+            <WorkspaceIcon iconKey={option.key} size={15} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function WorkspaceRows(props: WorkspaceRowsProps) {
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
   if (props.workspaces.length === 0) {
-    return <div className="workspace-manage-empty">No workspaces match your search.</div>;
+    return (
+      <article className="workbench-empty">
+        <h4>No matching workspaces</h4>
+        <p>Try a different search or create a new workspace.</p>
+      </article>
+    );
   }
 
   return (
-    <div className="workspace-row-list">
+    <div className="workspace-card-grid">
       {props.workspaces.map((workspace) => {
         const isCurrent = workspace.id === props.activeWorkspaceId;
         const isEditing = props.state.editingId === workspace.id;
         const isExpanded = props.state.expandedWorkspaceIds[workspace.id] === true;
-        const memberCount = workspace.memberCount;
-        const features = workspaceFileFeatures(normalizeWorkspaceFileHost(workspace.fileHost));
+        const fileHost = normalizeWorkspaceFileHost(workspace.fileHost);
+        const features = workspaceFileFeatures(fileHost);
+        const workspaceType = normalizeWorkspaceType(workspace.workspaceType);
+        const isCode = workspaceType === "code";
+        const isDevice = fileHost.kind === "device";
+        const runMenuAction = (action: () => void) => {
+          setOpenMenuId(null);
+          action();
+        };
 
         return (
-          <div key={workspace.id} className={`workspace-row${isCurrent ? " current" : ""}`}>
-            <div className="workspace-row-main">
-              <div className="workspace-row-title">
-                {isEditing ? (
-                  <div className="workspace-row-edit">
-                    <input
-                      autoFocus
-                      value={props.state.editName}
-                      onChange={(event) => props.onEditNameChange(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          props.onUpdate(workspace.id);
-                        }
-                        if (event.key === "Escape") {
-                          props.onSetEditingWorkspace(null);
-                        }
-                      }}
-                    />
-                    <div className="workspace-icon-picker" role="radiogroup" aria-label="Workspace icon">
-                      {WORKSPACE_ICON_OPTIONS.map((option) => (
-                        <button
-                          key={option.key}
-                          type="button"
-                          className={props.state.editIconKey === option.key ? "selected" : ""}
-                          onClick={() => props.onEditIconChange(option.key)}
-                          role="radio"
-                          aria-checked={props.state.editIconKey === option.key}
-                          title={option.label}
-                        >
-                          <WorkspaceIcon iconKey={option.key} size={16} />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <span className="workspace-row-icon" aria-hidden="true">
-                      <WorkspaceIcon iconKey={workspace.iconKey} size={16} />
-                    </span>
-                    <strong>{workspace.name}</strong>
-                    {isCurrent ? <span className="badge good">Current</span> : null}
-                    <span className="badge">{workspace.role}</span>
-                  </>
-                )}
-              </div>
-
-              <div className="workspace-row-meta">
-                <span>Owner {formatActor(workspace.owner)}</span>
-                <span>{workspace.projectCount} project{workspace.projectCount === 1 ? "" : "s"}</span>
-                <span>{memberCount} member{memberCount === 1 ? "" : "s"}</span>
-                <span>Updated {formatDateTime(workspace.updatedAt)}</span>
-              </div>
-            </div>
-
-            <div className="workspace-row-actions">
-              {isEditing ? (
-                <>
-                  <button className="btn ghost compact" type="button" onClick={() => props.onUpdate(workspace.id)}>
-                    <Check size={14} /> Save
-                  </button>
-                  <button className="btn ghost compact" type="button" onClick={() => props.onSetEditingWorkspace(null)}>
-                    <X size={14} /> Cancel
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button className="btn primary compact" type="button" onClick={() => props.onOpen(workspace.id)}>
-                    <ExternalLink size={14} /> Open
-                  </button>
-                  {features.members ? <button className="btn ghost compact" type="button" onClick={() => props.onToggleMembers(workspace.id)}>
-                    <Users size={14} /> {isExpanded ? "Hide" : "Members"}
-                  </button> : <DeviceWorkspaceRelinkButton workspaceId={workspace.id} />}
-                  {workspace.role === "owner" ? (
-                    <>
-                      <button className="btn ghost compact" type="button" onClick={() => props.onSetEditingWorkspace(workspace)}>
-                        <Edit2 size={14} /> Edit
-                      </button>
-                      <button className="btn ghost compact danger-outline" type="button" onClick={() => props.onDelete(workspace.id, workspace.name)}>
-                        <Trash2 size={14} /> Delete
-                      </button>
-                    </>
-                  ) : (
+          <article key={workspace.id} className={`workbench-panel workspace-card${isCurrent ? " current" : ""}`}>
+            {isEditing ? (
+              <WorkspaceCardEditForm
+                workspaceId={workspace.id}
+                editName={props.state.editName}
+                editIconKey={props.state.editIconKey}
+                editWorkspaceType={props.state.editWorkspaceType}
+                onEditNameChange={props.onEditNameChange}
+                onEditIconChange={props.onEditIconChange}
+                onEditWorkspaceTypeChange={props.onEditWorkspaceTypeChange}
+                onSave={() => props.onUpdate(workspace.id)}
+                onCancel={() => props.onSetEditingWorkspace(null)}
+              />
+            ) : (
+              <div className="workspace-card-head">
+                <span className={`workspace-card-icon${isCode ? " code" : ""}`} aria-hidden="true">
+                  {isCode ? <Terminal size={17} /> : <WorkspaceIcon iconKey={workspace.iconKey} size={17} />}
+                </span>
+                <div className="workspace-card-body">
+                  <div className="workspace-card-title-row">
                     <button
-                      className="btn ghost compact danger-outline"
                       type="button"
-                      disabled={props.state.leavingWorkspaceId === workspace.id}
-                      onClick={() => props.onLeave(workspace)}
+                      className="workspace-card-title"
+                      onClick={() => props.onOpen(workspace.id)}
                     >
-                      <UserMinus size={14} />
-                      {props.state.leavingWorkspaceId === workspace.id ? "Leaving" : "Leave"}
+                      {workspace.name}
                     </button>
-                  )}
-                </>
-              )}
-            </div>
+                    {isCurrent ? <span className="workspace-pill current">Current</span> : null}
+                    {isCode ? <span className="workspace-pill code"><Terminal size={11} /> Code</span> : null}
+                    {isDevice ? <span className="workspace-pill device"><Laptop size={11} /> Device</span> : null}
+                  </div>
+                  <div className="workspace-card-meta">
+                    <span>{workspace.projectCount} project{workspace.projectCount === 1 ? "" : "s"}</span>
+                    <span>·</span>
+                    <span>{workspace.memberCount} member{workspace.memberCount === 1 ? "" : "s"}</span>
+                    <span>·</span>
+                    <span>{workspace.role === "owner" ? "Owner" : `Owner ${formatActor(workspace.owner)}`}</span>
+                    <span>·</span>
+                    <span>Updated {formatRelative(workspace.updatedAt)}</span>
+                  </div>
+                </div>
+                <div className="workspace-card-actions">
+                  {!features.members ? <DeviceWorkspaceRelinkButton workspaceId={workspace.id} /> : null}
+                  <TaskActionsMenu
+                    open={openMenuId === workspace.id}
+                    title={`Actions for ${workspace.name}`}
+                    disabled={props.state.leavingWorkspaceId === workspace.id}
+                    onToggle={() => setOpenMenuId((current) => current === workspace.id ? null : workspace.id)}
+                  >
+                    <DropdownItem onClick={() => runMenuAction(() => props.onOpen(workspace.id))}>Open</DropdownItem>
+                    {features.members ? (
+                      <DropdownItem onClick={() => runMenuAction(() => props.onToggleMembers(workspace.id))}>
+                        {isExpanded ? "Hide members" : "Members"}
+                      </DropdownItem>
+                    ) : null}
+                    {workspace.role === "owner" ? (
+                      <DropdownItem onClick={() => runMenuAction(() => props.onSetEditingWorkspace(workspace))}>
+                        Edit workspace
+                      </DropdownItem>
+                    ) : null}
+                    <DropdownDivider />
+                    {workspace.role === "owner" ? (
+                      <DropdownItem danger onClick={() => runMenuAction(() => props.onDelete(workspace.id, workspace.name))}>
+                        Delete
+                      </DropdownItem>
+                    ) : (
+                      <DropdownItem danger onClick={() => runMenuAction(() => props.onLeave(workspace))}>
+                        {props.state.leavingWorkspaceId === workspace.id ? "Leaving…" : "Leave"}
+                      </DropdownItem>
+                    )}
+                  </TaskActionsMenu>
+                </div>
+              </div>
+            )}
 
             {isExpanded ? (
               <WorkspaceMembersPanel
@@ -153,7 +224,7 @@ export function WorkspaceRows(props: WorkspaceRowsProps) {
                 onRefresh={() => props.onRefreshMembers(workspace.id)}
               />
             ) : null}
-          </div>
+          </article>
         );
       })}
     </div>

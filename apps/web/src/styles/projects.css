@@ -1317,3 +1317,283 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+/* Desktop Code workspace directory menu and project folder chips */
+.code-folder-menu {
+  position: relative;
+}
+
+.code-folder-trigger {
+  height: var(--control-lg);
+  padding: 0 0.72rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  max-width: 15rem;
+  font-size: var(--fs-sm);
+}
+
+.code-folder-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-folder-trigger-count {
+  padding: 0.02rem 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.code-folder-popover {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  width: min(21rem, calc(100vw - 2rem));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover, var(--shadow-lg));
+  padding: 0.55rem;
+  display: grid;
+  gap: 0.55rem;
+  z-index: 40;
+}
+
+.code-folder-section {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.code-folder-section + .code-folder-section {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.code-folder-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.2rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.code-folder-list,
+.code-folder-switch-list {
+  display: grid;
+  gap: 0.2rem;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.code-folder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.36rem 0.42rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+}
+
+.code-folder-row-info {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.code-folder-row-text {
+  display: grid;
+  min-width: 0;
+}
+
+.code-folder-row-text strong,
+.code-folder-row-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-folder-row-text strong {
+  font-size: var(--fs-xs);
+  color: var(--text);
+  font-weight: 550;
+}
+
+.code-folder-row-text span {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.code-folder-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+}
+
+.code-folder-move-row {
+  grid-column: 1 / -1;
+}
+
+.code-folder-move-row select {
+  width: 100%;
+  font-size: var(--fs-xs);
+  padding: 0.28rem 0.4rem;
+}
+
+.code-folder-empty {
+  margin: 0;
+  padding: 0.35rem 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.code-folder-switch-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.38rem 0.45rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-folder-switch-item:hover {
+  background: var(--hover-bg);
+}
+
+.code-folder-switch-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.code-folder-switch-copy strong,
+.code-folder-switch-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-folder-switch-copy strong {
+  font-size: var(--fs-xs);
+  font-weight: 550;
+}
+
+.code-folder-switch-copy small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.code-folder-footer {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.code-folder-open-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.project-card-folders {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  margin-top: 0.3rem;
+}
+
+.project-folder-chip-wrap {
+  position: relative;
+}
+
+.project-folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 14rem;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-control);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.project-folder-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-folder-chip:hover,
+.project-folder-chip.active {
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--border));
+  color: var(--text);
+}
+
+.project-folder-popover {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  width: 15.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover, var(--shadow-lg));
+  display: grid;
+  gap: 0.5rem;
+  z-index: 30;
+}
+
+.project-folder-popover-path {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-folder-popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.project-folder-move-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.project-folder-move-field span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.project-folder-move-field select {
+  width: 100%;
+  font-size: var(--fs-xs);
+  padding: 0.28rem 0.4rem;
+}

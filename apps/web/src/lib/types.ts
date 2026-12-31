@@ -6,6 +6,7 @@ import type { CachebeatSettings } from "@meowbert/shared/cachebeat-settings";
 import type { TaskSearchPreview } from "@meowbert/shared/task-history-search";
 import type { TaskMessageDisplay } from "@meowbert/shared/task-message-display";
 import type { WorkspaceIconKey } from "@meowbert/shared/workspace-icons";
+import type { WorkspaceType } from "@meowbert/shared/workspace-type";
 import { ApiClient } from "./api";
 import type {
   EnvironmentCleanupSuggestion,
@@ -69,6 +70,7 @@ export type WorkspaceRole = "owner" | "member";
 
 export interface Workspace {
   fileHost?: import("@meowbert/shared").WorkspaceFileHost;
+  workspaceType?: WorkspaceType;
   id: string;
   name: string;
   iconKey?: WorkspaceIconKey;

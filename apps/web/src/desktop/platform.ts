@@ -99,7 +99,7 @@ type RevealPathInput =
 
 interface DesktopBridge {
   workspaceFiles?: (input: import("@meowbert/shared").WorkspaceFilesRequest) => Promise<unknown>;
-  createDeviceWorkspace?: (name: string) => Promise<{ id: string } | null>;
+  createDeviceWorkspace?: (name: string, workspaceType?: import("@meowbert/shared").WorkspaceType) => Promise<{ id: string } | null>;
   relinkDeviceWorkspace?: (workspaceId: string) => Promise<{ pending: boolean; readyAt?: string } | null>;
   capabilities: PlatformCapabilities;
   getBootstrapData: () => Promise<PlatformBootstrapData>;

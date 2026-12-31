@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import type { WorkspaceIconKey } from "@meowbert/shared/workspace-icons";
+import type { WorkspaceType } from "@meowbert/shared/workspace-type";
 import type { ApiClient } from "../../../lib/api";
 import { saveLastWorkspaceId } from "../layout/utils";
 import type { WorkspaceListItem, WorkspaceManageState } from "./workspaceManageTypes";
@@ -22,11 +23,12 @@ interface UseWorkspaceManageControllerInput {
 export interface WorkspaceManageController extends WorkspaceManageState {
   setEditName: (value: string) => void;
   setEditIconKey: (value: WorkspaceIconKey) => void;
+  setEditWorkspaceType: (value: WorkspaceType) => void;
   setEditingWorkspace: (workspace: WorkspaceListItem | null) => void;
   loadWorkspaceData: () => Promise<void>;
   loadWorkspaceMembers: (workspaceId: string) => Promise<void>;
   toggleMembers: (workspaceId: string) => Promise<void>;
-  createWorkspace: (name: string, onDevice?: boolean) => Promise<void>;
+  createWorkspace: (name: string, options?: { onDevice?: boolean; workspaceType?: WorkspaceType }) => Promise<boolean>;
   updateWorkspace: (id: string) => Promise<void>;
   deleteWorkspace: (id: string, name: string) => Promise<void>;
   leaveWorkspace: (workspace: WorkspaceListItem) => Promise<void>;
@@ -49,7 +51,16 @@ export function useWorkspaceManageController(input: UseWorkspaceManageController
   const { error, loadWorkspaceData, loading, workspaces } = list;
   const { expandedWorkspaceIds, loadWorkspaceMembers, toggleMembers, workspaceMembersById, workspaceMembersErrorById, workspaceMembersLoadingById } = members;
   const editing = useWorkspaceEditing();
-  const { editIconKey, editingId, editName, setEditIconKey, setEditingWorkspace, setEditName } = editing;
+  const {
+    editIconKey,
+    editingId,
+    editName,
+    editWorkspaceType,
+    setEditIconKey,
+    setEditingWorkspace,
+    setEditName,
+    setEditWorkspaceType
+  } = editing;
 
   const openWorkspace = useCallback((workspaceId: string): void => {
     saveLastWorkspaceId(workspaceId);
@@ -95,10 +106,12 @@ export function useWorkspaceManageController(input: UseWorkspaceManageController
     editingId,
     editName,
     editIconKey,
+    editWorkspaceType,
     inviteDecisionId,
     leavingWorkspaceId,
     setEditName,
     setEditIconKey,
+    setEditWorkspaceType,
     setEditingWorkspace,
     loadWorkspaceData,
     loadWorkspaceMembers,
@@ -116,6 +129,7 @@ export function useWorkspaceManageController(input: UseWorkspaceManageController
     deleteWorkspace,
     editIconKey,
     editName,
+    editWorkspaceType,
     editingId,
     error,
     expandedWorkspaceIds,
@@ -132,6 +146,9 @@ export function useWorkspaceManageController(input: UseWorkspaceManageController
     loading,
     openWorkspace,
     rejectInvite,
+    setEditIconKey,
+    setEditName,
+    setEditWorkspaceType,
     setEditingWorkspace,
     toggleMembers,
     updateWorkspace,

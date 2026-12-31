@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Check, Plus, Search, Settings } from "lucide-react";
+import { ChevronsUpDown, Check, Plus, Search, Settings, Terminal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace } from "../../lib/types";
 import { WorkspaceIcon } from "../workspaceIcon/WorkspaceIcon";
@@ -82,11 +82,13 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
         onClick={() => setOpen((current) => !current)}
       >
         <span className="workspace-switcher-mark" aria-hidden="true">
-          <WorkspaceIcon iconKey={activeWorkspace?.iconKey} size={16} />
+          {activeWorkspace?.workspaceType === "code"
+            ? <Terminal size={16} />
+            : <WorkspaceIcon iconKey={activeWorkspace?.iconKey} size={16} />}
         </span>
         <span className="workspace-switcher-copy">
           <strong>{activeWorkspace?.name ?? "Workspace"}</strong>
-          <span>{activeWorkspace?.role ?? "member"}</span>
+          <span>{activeWorkspace?.workspaceType === "code" ? `Code · ${activeWorkspace.role}` : (activeWorkspace?.role ?? "member")}</span>
         </span>
         <ChevronsUpDown size={14} className="workspace-switcher-chevron" aria-hidden="true" />
       </button>
@@ -115,11 +117,13 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
                     onClick={() => closeAfter(() => props.onSelectWorkspace(workspace.id))}
                   >
                     <span className="workspace-switcher-option-mark" aria-hidden="true">
-                      <WorkspaceIcon iconKey={workspace.iconKey} size={15} />
+                      {workspace.workspaceType === "code"
+                        ? <Terminal size={15} />
+                        : <WorkspaceIcon iconKey={workspace.iconKey} size={15} />}
                     </span>
                     <span>
                       <strong>{workspace.name}</strong>
-                      <span>{workspace.role}</span>
+                      <span>{workspace.workspaceType === "code" ? `Code · ${workspace.role}` : workspace.role}</span>
                     </span>
                     {selected ? <Check size={16} aria-hidden="true" /> : null}
                   </button>

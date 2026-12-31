@@ -149,6 +149,10 @@
       "types": "./dist/workspace-file-host.d.ts",
       "default": "./dist/workspace-file-host.js"
     },
+    "./workspace-type": {
+      "types": "./dist/workspace-type.d.ts",
+      "default": "./dist/workspace-type.js"
+    },
     "./workspace-file-features": {
       "types": "./dist/workspace-file-features.d.ts",
       "default": "./dist/workspace-file-features.js"

@@ -1,8 +1,8 @@
 import { Fragment } from "react";
-import { Folder } from "lucide-react";
+import { Folder, FolderPlus } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { SidebarNavItem, type NavItem } from "./SidebarNavItem";
-import type { Environment } from "../../lib/types";
+import type { Environment, HostFolderLink } from "../../lib/types";
 
 interface SidebarWorkspaceNavProps {
   workspaceNavItems: NavItem[];
@@ -11,6 +11,10 @@ interface SidebarWorkspaceNavProps {
   activeWorkspaceId: string | null;
   prefetchProject: (projectId: string) => void;
   onMobileClose: () => void;
+  isCodeWorkspace?: boolean;
+  codeFoldersByProjectId?: Map<string, HostFolderLink[]>;
+  onOpenCodeFolder?: () => void;
+  isOpeningCodeFolder?: boolean;
 }
 
 export function SidebarWorkspaceNav(props: SidebarWorkspaceNavProps) {
@@ -25,22 +29,43 @@ export function SidebarWorkspaceNav(props: SidebarWorkspaceNavProps) {
         ))}
       </nav>
 
-      {recentEnvironments.length > 0 ? (
+      {recentEnvironments.length > 0 || props.onOpenCodeFolder ? (
         <nav className="sidebar-nav sidebar-projects" aria-label="Projects">
-          <div className="sidebar-section-label">Projects</div>
-          {recentEnvironments.map((project) => (
-            <SidebarNavItem
-              key={project.id}
-              item={{
-                to: `/app/${activeWorkspaceId}/projects/${project.id}`,
-                icon: Folder,
-                label: project.name,
-                extraClassName: "project-link",
-                onPrefetch: () => props.prefetchProject(project.id)
-              }}
-              onNavigate={onMobileClose}
-            />
-          ))}
+          <div className="sidebar-section-header">
+            <div className="sidebar-section-label">{props.isCodeWorkspace ? "Code projects" : "Projects"}</div>
+            {props.onOpenCodeFolder ? (
+              <button
+                type="button"
+                className="icon-btn sidebar-section-action"
+                title="Open folder"
+                aria-label="Open folder"
+                disabled={props.isOpeningCodeFolder}
+                onClick={props.onOpenCodeFolder}
+              >
+                <FolderPlus size={14} />
+              </button>
+            ) : null}
+          </div>
+          {recentEnvironments.map((project) => {
+            const linkedFolders = props.codeFoldersByProjectId?.get(project.id) ?? [];
+            const title = linkedFolders.length > 0
+              ? `${project.name} — ${linkedFolders.map((folder) => folder.hostPath).join(", ")}`
+              : project.name;
+            return (
+              <SidebarNavItem
+                key={project.id}
+                item={{
+                  to: `/app/${activeWorkspaceId}/projects/${project.id}`,
+                  icon: Folder,
+                  label: project.name,
+                  title,
+                  extraClassName: "project-link",
+                  onPrefetch: () => props.prefetchProject(project.id)
+                }}
+                onNavigate={onMobileClose}
+              />
+            );
+          })}
         </nav>
       ) : null}
 

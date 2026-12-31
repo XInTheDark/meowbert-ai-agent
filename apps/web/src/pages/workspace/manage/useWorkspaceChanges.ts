@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { WorkspaceType } from "@meowbert/shared/workspace-type";
 import type { ApiClient } from "../../../lib/api";
 import type { WorkspaceEditing } from "./useWorkspaceEditing";
 import type { WorkspaceListItem } from "./workspaceManageTypes";
@@ -24,7 +25,7 @@ interface UseWorkspaceChangesInput {
 /** Creating, renaming, deleting and leaving workspaces. */
 export function useWorkspaceChanges(input: UseWorkspaceChangesInput) {
   const { activeWorkspaceId, api, openWorkspace, reloadWorkspaces, setError, setFlash, workspaces } = input;
-  const { editIconKey, editName, setEditingId } = input.editing;
+  const { editIconKey, editName, editWorkspaceType, setEditingId } = input.editing;
   const [isCreating, setIsCreating] = useState(false);
   const [leavingWorkspaceId, setLeavingWorkspaceId] = useState<string | null>(null);
 
@@ -39,28 +40,38 @@ export function useWorkspaceChanges(input: UseWorkspaceChangesInput) {
     }
   }, [activeWorkspaceId, openWorkspace, workspaces]);
 
-  const createWorkspace = useCallback(async (name: string, onDevice = false): Promise<void> => {
+  const createWorkspace = useCallback(async (
+    name: string,
+    options: { onDevice?: boolean; workspaceType?: WorkspaceType } = {}
+  ): Promise<boolean> => {
     const trimmed = name.trim();
     if (!trimmed) {
-      return;
+      return false;
     }
+    const workspaceType = options.workspaceType ?? "standard";
+    const onDevice = options.onDevice === true;
 
     setIsCreating(true);
     setError(null);
     try {
       const response = onDevice
-        ? await window.meowbertDesktop?.createDeviceWorkspace?.(trimmed)
-        : await api.post<{ id: string; name: string; iconKey?: string }>("/api/workspaces", { name: trimmed });
-      if (!response) return;
+        ? await window.meowbertDesktop?.createDeviceWorkspace?.(trimmed, workspaceType)
+        : await api.post<{ id: string; name: string; iconKey?: string }>("/api/workspaces", {
+            name: trimmed,
+            workspaceType
+          });
+      if (!response) return false;
       setFlash({ tone: "success", text: "Workspace created." });
       await reloadWorkspaces();
       openWorkspace(response.id);
+      return true;
     } catch (err) {
       setError(readErrorMessage(err));
+      return false;
     } finally {
       setIsCreating(false);
     }
-  }, [api, openWorkspace, reloadWorkspaces, setFlash]);
+  }, [api, openWorkspace, reloadWorkspaces, setError, setFlash]);
 
   const updateWorkspace = useCallback(async (id: string): Promise<void> => {
     const trimmed = editName.trim();
@@ -69,14 +80,18 @@ export function useWorkspaceChanges(input: UseWorkspaceChangesInput) {
     }
 
     try {
-      await api.patch(`/api/workspaces/${id}`, { name: trimmed, iconKey: editIconKey });
+      await api.patch(`/api/workspaces/${id}`, {
+        name: trimmed,
+        iconKey: editIconKey,
+        workspaceType: editWorkspaceType
+      });
       setFlash({ tone: "success", text: "Workspace updated." });
       setEditingId(null);
       await reloadWorkspaces();
     } catch (err) {
       setFlash({ tone: "error", text: readErrorMessage(err) });
     }
-  }, [api, editIconKey, editName, reloadWorkspaces, setFlash]);
+  }, [api, editIconKey, editName, editWorkspaceType, reloadWorkspaces, setEditingId, setFlash]);
 
   const deleteWorkspace = useCallback(async (id: string, name: string): Promise<void> => {
     if (!confirm(`Delete "${name}"? This cannot be undone.`)) {

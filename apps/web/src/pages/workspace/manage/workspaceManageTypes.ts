@@ -6,6 +6,7 @@ import type {
   WorkspaceMember
 } from "../../../lib/types";
 import type { WorkspaceIconKey } from "@meowbert/shared/workspace-icons";
+import type { WorkspaceType } from "@meowbert/shared/workspace-type";
 
 export interface WorkspaceListItem extends Workspace {
   joinedAt: string;
@@ -54,6 +55,7 @@ export interface WorkspaceManageState {
   editingId: string | null;
   editName: string;
   editIconKey: WorkspaceIconKey;
+  editWorkspaceType: WorkspaceType;
   inviteDecisionId: string | null;
   leavingWorkspaceId: string | null;
 }

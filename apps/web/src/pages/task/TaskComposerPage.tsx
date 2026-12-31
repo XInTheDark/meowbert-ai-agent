@@ -1,5 +1,6 @@
 import { workspaceFileFeatures } from "@meowbert/shared/workspace-file-features";
 import { normalizeWorkspaceFileHost } from "@meowbert/shared/workspace-file-host";
+import { normalizeWorkspaceType } from "@meowbert/shared/workspace-type";
 import { getSandboxNetworkEnabledOverride } from "@meowbert/shared/workspace-agent-settings";
 import { useMemo } from "react";
 import { EyeOff, Zap } from "lucide-react";
@@ -23,9 +24,12 @@ import { resolveWorkflowForAgentChange } from "../../task/agentSwarmPresetWorkfl
 import { useSubscriptionUsageWarning } from "../../subscription/usageLimits";
 import { TaskExecutionSelector } from "../../task/TaskExecutionSelector";
 import { canAttachHostFolderForTarget, useAttachHostFolderAction } from "../../task/useHostFolderAttachment";
+import { useWorkspaceCodeFolders } from "../../task/useWorkspaceCodeFolders";
+import { CodeFolderMenu } from "../../components/codeWorkspace/CodeFolderMenu";
 import { TaskAdvancedOptions } from "../../task/TaskAdvancedOptions";
 import { deriveComposerModes } from "./composer/composerModes";
 import { resolveComposerAgentId } from "./composer/resolveComposerAgentId";
+import { useCodeWorkspaceDefaultExecutionTarget } from "./composer/useCodeWorkspaceDefaultExecutionTarget";
 import { useComposerBridgeControl } from "./composer/useComposerBridgeControl";
 import { useComposerCanvas } from "./composer/useComposerCanvas";
 import { useComposerIncognito } from "./composer/useComposerIncognito";
@@ -49,7 +53,9 @@ export function TaskComposerPage() {
     modelSliderAgentIds,
     modelRouterIds
   } = useTaskInputCatalog(api, activeWorkspaceId, user?.is_super_admin === true);
-  const fileHost = normalizeWorkspaceFileHost(workspaces?.find((workspace) => workspace.id === activeWorkspaceId)?.fileHost);
+  const activeWorkspace = workspaces?.find((workspace) => workspace.id === activeWorkspaceId);
+  const fileHost = normalizeWorkspaceFileHost(activeWorkspace?.fileHost);
+  const isCodeWorkspace = normalizeWorkspaceType(activeWorkspace?.workspaceType) === "code";
   const fileFeatures = workspaceFileFeatures(fileHost);
   const workspaceMemoryEnabled = workspaceSettings?.memoryEnabled === true && fileFeatures.memorySearch;
   const draft = useTaskComposerDraft({
@@ -97,6 +103,14 @@ export function TaskComposerPage() {
     isDesktop: capabilities.isDesktop,
     draft,
     modes
+  });
+  const codeFolders = useWorkspaceCodeFolders(isCodeWorkspace && capabilities.isDesktop);
+  useCodeWorkspaceDefaultExecutionTarget({
+    enabled: isCodeWorkspace && capabilities.isDesktop,
+    projectId: activeEnvironmentId,
+    target: currentDraft.executionTarget,
+    targets: executionTargets,
+    onSelect: selectExecutionTarget
   });
   const onAttachHostFolder = useAttachHostFolderAction({
     enabled: canAttachHostFolderForTarget({
@@ -148,6 +162,20 @@ export function TaskComposerPage() {
   return (
     <div className="chat-layout task-composer-page" style={{ alignItems: "center", justifyContent: "center", display: "flex", flexDirection: "column" }}>
       <div className="task-composer-mode-toggles">
+        {isCodeWorkspace && capabilities.isDesktop ? (
+          <CodeFolderMenu
+            workspaceId={activeWorkspaceId}
+            activeProject={activeProject}
+            projects={environments}
+            foldersByProjectId={codeFolders.foldersByProjectId}
+            disabled={isSubmitting || codeFolders.isBusy}
+            onOpenFolder={codeFolders.openFolder}
+            onAddFolder={codeFolders.addFolderToProject}
+            onMoveFolder={codeFolders.moveFolderToProject}
+            onUnlinkFolder={codeFolders.unlinkFolder}
+            onRevealFolder={codeFolders.revealFolder}
+          />
+        ) : null}
         {capabilities.isDesktop ? (
           <TaskExecutionSelector
             api={api}

@@ -784,6 +784,28 @@
   align-content: start;
 }
 
+.sidebar-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.sidebar-section-header .sidebar-section-label {
+  margin: 0;
+}
+
+.sidebar-section-action {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.sidebar-section-action:hover {
+  color: var(--text);
+}
+
 .sidebar-workspace-manage {
   margin-top: auto;
   padding-top: 0.5rem;

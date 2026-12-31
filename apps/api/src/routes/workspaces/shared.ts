@@ -1,4 +1,4 @@
-import { workspaceFileHostSchema, type WorkspaceFileHost } from "@meowbert/shared";
+import { workspaceFileHostSchema, workspaceTypeSchema, type WorkspaceFileHost, type WorkspaceType } from "@meowbert/shared";
 import { z } from "zod";
 import {
   DEFAULT_ENVIRONMENT_PERSONALITY_ID,
@@ -21,12 +21,14 @@ import { query } from "../../lib/db.js";
 
 export const createWorkspaceSchema = z.object({
   fileHost: workspaceFileHostSchema.optional(),
+  workspaceType: workspaceTypeSchema.default("standard"),
   name: z.string().min(1).max(80)
 });
 
 export const updateWorkspaceSchema = z.object({
   name: z.string().min(1).max(80),
-  iconKey: z.enum(WORKSPACE_ICON_KEYS).default(DEFAULT_WORKSPACE_ICON_KEY)
+  iconKey: z.enum(WORKSPACE_ICON_KEYS).default(DEFAULT_WORKSPACE_ICON_KEY),
+  workspaceType: workspaceTypeSchema.optional()
 });
 
 export const workspaceParamsSchema = z.object({
@@ -298,6 +300,7 @@ export class WorkspaceLimitReachedError extends Error {
 
 export interface WorkspaceListRow {
   file_host?: WorkspaceFileHost;
+  workspace_type?: WorkspaceType;
   id: string;
   name: string;
   icon_key: string;

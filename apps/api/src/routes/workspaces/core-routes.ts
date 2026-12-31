@@ -1,6 +1,11 @@
 import { config } from "../../lib/config.js";
 import { loadWorkspaceFileHost } from "../../services/workspaces/workspace-file-host.js";
-import { workspaceFileFeatures, type WorkspaceFileHost } from "@meowbert/shared";
+import {
+  normalizeWorkspaceType,
+  workspaceFileFeatures,
+  type WorkspaceFileHost,
+  type WorkspaceType
+} from "@meowbert/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -41,7 +46,12 @@ import { removeLocalMemoryHistory } from "../../services/memory-history/clear.js
 
 type WorkspaceSettingsPatch = z.infer<typeof workspaceSettingsPatchSchema>;
 
-async function createWorkspaceForUser(userId: string, name: string, fileHost?: WorkspaceFileHost): Promise<{ id: string; name: string; iconKey: string }> {
+async function createWorkspaceForUser(
+  userId: string,
+  name: string,
+  fileHost?: WorkspaceFileHost,
+  workspaceType: WorkspaceType = "standard"
+): Promise<{ id: string; name: string; iconKey: string; workspaceType: WorkspaceType }> {
   if (fileHost?.kind === "device") {
     if (!config.localExecution.enabled || !config.runApi) throw Object.assign(new Error("Local execution is disabled."), { statusCode: 400 });
     const owned = await query("SELECT id FROM devices WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL", [fileHost.deviceId, userId]);
@@ -93,11 +103,11 @@ async function createWorkspaceForUser(userId: string, name: string, fileHost?: W
 
     const defaultStorageBackendId = await getDefaultWorkspaceStorageBackendId(client);
 
-    const wsRes = await client.query<{ id: string; icon_key: string }>(
-      `INSERT INTO workspaces (name, slug, storage_backend_id, file_host)
-       VALUES ($1, $2, $3, $4::jsonb)
-       RETURNING id, icon_key`,
-      [name, slug, defaultStorageBackendId, fileHost ? JSON.stringify(fileHost) : null]
+    const wsRes = await client.query<{ id: string; icon_key: string; workspace_type: WorkspaceType }>(
+      `INSERT INTO workspaces (name, slug, storage_backend_id, file_host, workspace_type)
+       VALUES ($1, $2, $3, $4::jsonb, $5)
+       RETURNING id, icon_key, workspace_type`,
+      [name, slug, defaultStorageBackendId, fileHost ? JSON.stringify(fileHost) : null, workspaceType]
     );
     const wsId = wsRes.rows[0].id;
 
@@ -114,7 +124,7 @@ async function createWorkspaceForUser(userId: string, name: string, fileHost?: W
       [wsId, DEFAULT_MEMORY_ENABLED]
     );
 
-    return { id: wsId, name, iconKey: wsRes.rows[0].icon_key };
+    return { id: wsId, name, iconKey: wsRes.rows[0].icon_key, workspaceType: normalizeWorkspaceType(wsRes.rows[0].workspace_type) };
   });
 }
 
@@ -347,14 +357,24 @@ async function listWorkspacesForBootstrap(userId: string, openedWorkspaceId: str
   id: string;
   name: string;
   iconKey: string;
+  fileHost: WorkspaceFileHost;
+  workspaceType: WorkspaceType;
   role: string;
   memberCount: number;
   visiting?: boolean;
 }>> {
-  const workspacesRes = await query<{ id: string; name: string; icon_key: string; file_host: WorkspaceFileHost; role: string | null; member_count: number }>(
+  const workspacesRes = await query<{
+    id: string;
+    name: string;
+    icon_key: string;
+    file_host: WorkspaceFileHost;
+    workspace_type: WorkspaceType;
+    role: string | null;
+    member_count: number;
+  }>(
     `SELECT w.id,
             w.name,
-            w.icon_key, w.file_host,
+            w.icon_key, w.file_host, w.workspace_type,
             wm.role,
             (SELECT COUNT(*)::int FROM workspace_members member_wm WHERE member_wm.workspace_id = w.id) AS member_count
        FROM workspaces w
@@ -369,6 +389,7 @@ async function listWorkspacesForBootstrap(userId: string, openedWorkspaceId: str
     name: workspace.name,
     iconKey: workspace.icon_key,
     fileHost: workspace.file_host,
+    workspaceType: normalizeWorkspaceType(workspace.workspace_type),
     role: workspace.role ?? "member",
     memberCount: workspace.member_count,
     ...(workspace.role ? {} : { visiting: true })
@@ -519,7 +540,7 @@ export async function registerWorkspaceCoreRoutes(fastify: FastifyInstance): Pro
     const result = await query<WorkspaceListRow>(
       `SELECT w.id,
               w.name,
-              w.icon_key, w.file_host,
+              w.icon_key, w.file_host, w.workspace_type,
               wm.role,
               wm.created_at::text AS joined_at,
               w.created_at::text AS created_at,
@@ -570,6 +591,7 @@ export async function registerWorkspaceCoreRoutes(fastify: FastifyInstance): Pro
         name: row.name,
         iconKey: row.icon_key,
         fileHost: row.file_host,
+        workspaceType: normalizeWorkspaceType(row.workspace_type),
         role: row.role,
         joinedAt: row.joined_at,
         createdAt: row.created_at,
@@ -594,7 +616,7 @@ export async function registerWorkspaceCoreRoutes(fastify: FastifyInstance): Pro
     const body = createWorkspaceSchema.parse(request.body);
 
     try {
-      const result = await createWorkspaceForUser(request.user.id, body.name, body.fileHost);
+      const result = await createWorkspaceForUser(request.user.id, body.name, body.fileHost, body.workspaceType);
       return reply.status(201).send(result);
     } catch (error) {
       if (error instanceof WorkspaceLimitReachedError) {
@@ -617,9 +639,10 @@ export async function registerWorkspaceCoreRoutes(fastify: FastifyInstance): Pro
       `UPDATE workspaces
           SET name = $1,
               icon_key = $2,
+              workspace_type = COALESCE($3, workspace_type),
               updated_at = now()
-        WHERE id = $3`,
-      [body.name, body.iconKey, wsId]
+        WHERE id = $4`,
+      [body.name, body.iconKey, body.workspaceType ?? null, wsId]
     );
 
     return { ok: true };

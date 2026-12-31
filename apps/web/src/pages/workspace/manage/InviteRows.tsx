@@ -1,6 +1,6 @@
-import { Check, X } from "lucide-react";
+import { Check, Mail, X } from "lucide-react";
 import type { WorkspaceInviteSummary } from "../../../lib/types";
-import { formatDateTime } from "../../../lib/utils";
+import { formatRelative } from "../../../lib/utils";
 import { formatActor, formatInviteStorage } from "./workspaceManageFormat";
 import type { WorkspaceManageState } from "./workspaceManageTypes";
 
@@ -13,11 +13,16 @@ interface InviteRowsProps {
 
 export function InviteRows(props: InviteRowsProps) {
   if (props.invites.length === 0) {
-    return <div className="workspace-manage-empty">No pending invites.</div>;
+    return (
+      <article className="workbench-empty">
+        <h4>No pending invites</h4>
+        <p>Invitations to join other workspaces will appear here.</p>
+      </article>
+    );
   }
 
   return (
-    <div className="workspace-row-list">
+    <div className="workspace-card-grid">
       {props.invites.map((invite) => {
         const detail = props.state.inviteDetailsById[invite.id] ?? null;
         const error = props.state.inviteDetailErrorsById[invite.id] ?? null;
@@ -25,33 +30,41 @@ export function InviteRows(props: InviteRowsProps) {
         const busy = props.state.inviteDecisionId === invite.id;
 
         return (
-          <div key={invite.id} className="workspace-row invite">
-            <div className="workspace-row-main">
-              <div className="workspace-row-title">
-                <strong>{invite.workspaceName}</strong>
-                <span className="badge">Invite</span>
+          <article key={invite.id} className="workbench-panel workspace-card">
+            <div className="workspace-card-head">
+              <span className="workspace-card-icon" aria-hidden="true"><Mail size={17} /></span>
+              <div className="workspace-card-body">
+                <div className="workspace-card-title-row">
+                  <strong className="workspace-card-static-title">{invite.workspaceName}</strong>
+                  <span className="workspace-pill">Invite</span>
+                </div>
+                <div className="workspace-card-meta">
+                  <span>Invited by {formatActor(invite.invitedBy)}</span>
+                  <span>·</span>
+                  <span>{formatRelative(invite.invitedAt)}</span>
+                  {detail ? (
+                    <>
+                      <span>·</span>
+                      <span>{detail.projectCount ?? detail.environmentCount} projects</span>
+                      {formatInviteStorage(detail) ? <><span>·</span><span>{formatInviteStorage(detail)}</span></> : null}
+                    </>
+                  ) : loading ? (
+                    <><span>·</span><span>Loading details…</span></>
+                  ) : null}
+                </div>
+                {error ? <p className="error-text">{error}</p> : null}
               </div>
-              <div className="workspace-row-meta">
-                <span>Owner {formatActor(invite.owner)}</span>
-                <span>Invited by {formatActor(invite.invitedBy)}</span>
-                <span>{formatDateTime(invite.invitedAt)}</span>
-                <span>{detail ? `${detail.projectCount ?? detail.environmentCount} projects` : loading ? "Loading details" : "Details unavailable"}</span>
-                <span>{detail ? formatInviteStorage(detail) : null}</span>
-              </div>
-              {error ? <p className="error-text">{error}</p> : null}
-            </div>
 
-            <div className="workspace-row-actions">
-              <button className="btn ghost compact danger-outline" type="button" disabled={busy} onClick={() => props.onReject(invite)}>
-                <X size={14} />
-                {busy ? "Working" : "Reject"}
-              </button>
-              <button className="btn primary compact" type="button" disabled={busy} onClick={() => props.onAccept(invite)}>
-                <Check size={14} />
-                {busy ? "Working" : "Accept"}
-              </button>
+              <div className="workspace-card-actions">
+                <button className="btn ghost compact" type="button" disabled={busy} onClick={() => props.onReject(invite)}>
+                  <X size={14} /> Decline
+                </button>
+                <button className="btn primary compact" type="button" disabled={busy} onClick={() => props.onAccept(invite)}>
+                  <Check size={14} /> Accept
+                </button>
+              </div>
             </div>
-          </div>
+          </article>
         );
       })}
     </div>

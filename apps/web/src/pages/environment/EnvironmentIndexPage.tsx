@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
+import { FolderPlus, Search } from "lucide-react";
+import { normalizeWorkspaceType } from "@meowbert/shared/workspace-type";
 import { useWorkspaceApp } from "../../contexts/WorkspaceContext";
 import type { Project } from "../../lib/types";
+import { useOptionalAppRuntime, useWorkspaceCodeFolders } from "../../task/useWorkspaceCodeFolders";
 import { ArchivedProjectsPanel } from "./projects/ArchivedProjectsPanel";
 import { NewProjectControl } from "./projects/NewProjectControl";
 import { prefetchProject } from "./projects/prefetchProject";
@@ -22,9 +24,14 @@ function sortProjects(projects: Project[], search: string, sortKey: SortKey): Pr
 
 export function ProjectIndexPage() {
   const workspaceApp = useWorkspaceApp();
-  const { activeWorkspaceId, api, setFlash, user } = workspaceApp;
+  const { activeWorkspaceId, api, setFlash, user, workspaces } = workspaceApp;
+  const { capabilities } = useOptionalAppRuntime();
   const projects = workspaceApp.projects ?? workspaceApp.environments;
   const patchProject = workspaceApp.patchProject ?? workspaceApp.patchEnvironment;
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId);
+  const isCodeWorkspace = normalizeWorkspaceType(activeWorkspace?.workspaceType) === "code";
+  const showCodeFolders = isCodeWorkspace && capabilities.isDesktop;
+  const codeFolders = useWorkspaceCodeFolders(showCodeFolders);
   const navigate = useNavigate();
   const creation = useProjectCreation(workspaceApp.createProject ?? workspaceApp.createEnvironment);
   const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
@@ -56,7 +63,7 @@ export function ProjectIndexPage() {
       <ProjectCard
         key={project.id}
         project={project}
-        busy={busyProjectId === project.id}
+        busy={busyProjectId === project.id || codeFolders.isBusy}
         isMenuOpen={cardMenu.openMenuProjectId === project.id}
         onMenuOpenChange={(open) => cardMenu.setMenuOpen(project.id, open)}
         onOpen={() => navigate(base)}
@@ -65,6 +72,12 @@ export function ProjectIndexPage() {
         onOpenFiles={() => navigate(`${base}/files`)}
         onOpenSettings={() => navigate(`${base}/settings`)}
         onOpenAdminOptions={user?.is_super_admin === true ? () => setAdminOptionsProject(project) : undefined}
+        hostFolders={showCodeFolders ? (codeFolders.foldersByProjectId.get(project.id) ?? []) : undefined}
+        otherProjects={showCodeFolders ? activeProjects.filter((candidate) => candidate.id !== project.id) : undefined}
+        onAddHostFolder={showCodeFolders && !archived ? () => void codeFolders.addFolderToProject(project.id) : undefined}
+        onMoveHostFolder={showCodeFolders ? codeFolders.moveFolderToProject : undefined}
+        onUnlinkHostFolder={showCodeFolders ? codeFolders.unlinkFolder : undefined}
+        onRevealHostFolder={showCodeFolders ? codeFolders.revealFolder : undefined}
         onRename={(name) => updateProject(project, { name }, "Project renamed.")}
         onToggleArchived={() => void updateProject(
           project,
@@ -79,7 +92,19 @@ export function ProjectIndexPage() {
     <section className="workbench-page">
       <div className="workbench-header">
         <h1 className="workbench-title">Projects</h1>
-        <NewProjectControl creation={creation} />
+        <div className="workbench-actions">
+          {showCodeFolders ? (
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={codeFolders.isBusy}
+              onClick={() => void codeFolders.openFolder()}
+            >
+              <FolderPlus size={15} aria-hidden="true" /> Open folder
+            </button>
+          ) : null}
+          <NewProjectControl creation={creation} />
+        </div>
       </div>
 
       <div className="workbench-toolbar">
@@ -105,8 +130,14 @@ export function ProjectIndexPage() {
         ) : null}
         {sorted.length === 0 ? (
           <article className="workbench-empty">
-            {search ? <h4>No projects match &ldquo;{search}&rdquo;</h4> : <h4>Create your first project</h4>}
-            {search ? null : <p>Projects hold the files, context and tasks for one piece of work.</p>}
+            {search ? <h4>No projects match &ldquo;{search}&rdquo;</h4> : <h4>{showCodeFolders ? "Open a folder to start coding" : "Create your first project"}</h4>}
+            {search ? null : (
+              <p>
+                {showCodeFolders
+                  ? "Select any folder on your computer to automatically create a project and link it, or create an empty project."
+                  : "Projects hold the files, context and tasks for one piece of work."}
+              </p>
+            )}
           </article>
         ) : null}
       </div>

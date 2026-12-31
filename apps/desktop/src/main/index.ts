@@ -899,7 +899,7 @@ function registerIpcHandlers(): void {
     event.returnValue = desktopCapabilities();
   });
 
-  ipcMain.handle("desktop:create-device-workspace", async (_event, name: string) => { const result = await createDeviceWorkspace(name); void startConfiguredLocalExecutor(); return result; });
+  ipcMain.handle("desktop:create-device-workspace", async (_event, name: string, workspaceType?: import("@meowbert/shared").WorkspaceType) => { const result = await createDeviceWorkspace(name, workspaceType); void startConfiguredLocalExecutor(); return result; });
   ipcMain.handle("desktop:relink-device-workspace", async (_event, workspaceId: string) => { const result = await relinkDeviceWorkspace(workspaceId); void startConfiguredLocalExecutor(); return result; });
   ipcMain.handle("desktop:workspace-files", (_event, input) => requestDeviceWorkspaceFiles(input));
   ipcMain.handle("desktop:get-bootstrap-data", () => readBootstrapData());

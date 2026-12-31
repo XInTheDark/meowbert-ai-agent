@@ -8,6 +8,7 @@ import type { WorkspaceManageTab } from "./manage/workspaceManageTypes";
 import { useWorkspaceManageController } from "./manage/useWorkspaceManageController";
 import { WorkspaceRows } from "./manage/WorkspaceRows";
 import { InviteRows } from "./manage/InviteRows";
+import { CreateWorkspaceDialog } from "./manage/CreateWorkspaceDialog";
 import { InlineProgressBar } from "../../components/InlineProgressBar";
 
 interface WorkspaceManagePageProps {
@@ -22,9 +23,8 @@ export function WorkspaceManagePage({ token, setFlash }: WorkspaceManagePageProp
   const api = workspaceApp?.api ?? fallbackApi;
   const activeWorkspaceId = workspaceApp?.activeWorkspaceId ?? "";
   const [query, setQuery] = useState("");
+  const [isCreateOpen, setIsCreateOpen] = useState(() => searchParams.get("create") === "1");
   const [tab, setTab] = useState<WorkspaceManageTab>(() => searchParams.get("tab") === "invites" ? "invites" : "workspaces");
-  const [newName, setNewName] = useState("");
-  const [onDevice, setOnDevice] = useState(false);
   const controller = useWorkspaceManageController({
     api,
     activeWorkspaceId,
@@ -43,7 +43,7 @@ export function WorkspaceManagePage({ token, setFlash }: WorkspaceManagePageProp
 
   useEffect(() => {
     if (searchParams.get("create") === "1") {
-      setTimeout(() => document.getElementById("workspace-create-input")?.focus(), 0);
+      setIsCreateOpen(true);
       const next = new URLSearchParams(searchParams);
       next.delete("create");
       setSearchParams(next, { replace: true });
@@ -61,44 +61,30 @@ export function WorkspaceManagePage({ token, setFlash }: WorkspaceManagePageProp
     setSearchParams(next, { replace: true });
   }
 
-  async function handleCreate(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
-    const trimmed = newName.trim();
-    if (!trimmed) {
-      return;
-    }
-    await controller.createWorkspace(trimmed, onDevice);
-    setNewName("");
-  }
-
   return (
-    <section className="page-content workspace-manage-page">
-      <div className="workspace-manage-header">
-        <div>
-          <h2>Workspaces</h2>
+    <section className="workbench-page workspace-manage-page">
+      <div className="workbench-header">
+        <div className="workbench-title-block">
+          <h1 className="workbench-title">Workspaces</h1>
         </div>
-        <form className="workspace-create-inline" onSubmit={(event) => void handleCreate(event)}>
-          <input
-            id="workspace-create-input"
-            type="text"
-            value={newName}
-            onChange={(event) => setNewName(event.target.value)}
-            placeholder="New workspace"
+        <div className="workbench-actions">
+          <button
+            className="btn primary"
+            type="button"
             disabled={controller.isCreating}
-          />
-          {window.meowbertDesktop?.createDeviceWorkspace ? <select aria-label="Workspace file location" value={onDevice ? "device" : "server"} disabled={controller.isCreating} onChange={(event) => setOnDevice(event.target.value === "device")}><option value="server">On server</option><option value="device">On this device</option></select> : null}
-          <button className="btn primary" type="submit" disabled={controller.isCreating || !newName.trim()}>
-            <Plus size={16} />
-            {controller.isCreating ? "Creating" : "Create"}
+            onClick={() => setIsCreateOpen(true)}
+          >
+            <Plus size={15} aria-hidden="true" />
+            New workspace
           </button>
-        </form>
+        </div>
       </div>
 
       {controller.isCreating ? <InlineProgressBar pin="top" /> : null}
 
-      <div className="workspace-manage-toolbar">
+      <div className="workbench-toolbar workspace-manage-toolbar">
         <label className="workbench-search">
-          <Search size={16} aria-hidden="true" />
+          <Search size={15} aria-hidden="true" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -119,33 +105,41 @@ export function WorkspaceManagePage({ token, setFlash }: WorkspaceManagePageProp
 
       {controller.error ? <div className="error-banner">{controller.error}</div> : null}
 
-      <section className="workspace-manage-surface">
-        {controller.loading ? (
-          <InlineProgressBar pin="top" />
-        ) : tab === "workspaces" ? (
-          <WorkspaceRows
-            activeWorkspaceId={activeWorkspaceId}
-            workspaces={visibleWorkspaces}
-            state={controller}
-            onOpen={controller.openWorkspace}
-            onEditNameChange={controller.setEditName}
-            onEditIconChange={controller.setEditIconKey}
-            onSetEditingWorkspace={controller.setEditingWorkspace}
-            onUpdate={(workspaceId) => void controller.updateWorkspace(workspaceId)}
-            onDelete={(workspaceId, name) => void controller.deleteWorkspace(workspaceId, name)}
-            onLeave={(workspace) => void controller.leaveWorkspace(workspace)}
-            onToggleMembers={(workspaceId) => void controller.toggleMembers(workspaceId)}
-            onRefreshMembers={(workspaceId) => void controller.loadWorkspaceMembers(workspaceId)}
-          />
-        ) : (
-          <InviteRows
-            invites={visibleInvites}
-            state={controller}
-            onAccept={(invite) => void controller.acceptInvite(invite)}
-            onReject={(invite) => void controller.rejectInvite(invite)}
-          />
-        )}
-      </section>
+      {controller.loading ? (
+        <InlineProgressBar pin="top" />
+      ) : tab === "workspaces" ? (
+        <WorkspaceRows
+          activeWorkspaceId={activeWorkspaceId}
+          workspaces={visibleWorkspaces}
+          state={controller}
+          onOpen={controller.openWorkspace}
+          onEditNameChange={controller.setEditName}
+          onEditIconChange={controller.setEditIconKey}
+          onEditWorkspaceTypeChange={controller.setEditWorkspaceType}
+          onSetEditingWorkspace={controller.setEditingWorkspace}
+          onUpdate={(workspaceId) => void controller.updateWorkspace(workspaceId)}
+          onDelete={(workspaceId, name) => void controller.deleteWorkspace(workspaceId, name)}
+          onLeave={(workspace) => void controller.leaveWorkspace(workspace)}
+          onToggleMembers={(workspaceId) => void controller.toggleMembers(workspaceId)}
+          onRefreshMembers={(workspaceId) => void controller.loadWorkspaceMembers(workspaceId)}
+        />
+      ) : (
+        <InviteRows
+          invites={visibleInvites}
+          state={controller}
+          onAccept={(invite) => void controller.acceptInvite(invite)}
+          onReject={(invite) => void controller.rejectInvite(invite)}
+        />
+      )}
+
+      <CreateWorkspaceDialog
+        open={isCreateOpen}
+        isCreating={controller.isCreating}
+        canCreateOnDevice={Boolean(window.meowbertDesktop?.createDeviceWorkspace)}
+        onClose={() => setIsCreateOpen(false)}
+        onCreate={({ name, workspaceType, onDevice }) =>
+          controller.createWorkspace(name, { workspaceType, onDevice })}
+      />
     </section>
   );
 }

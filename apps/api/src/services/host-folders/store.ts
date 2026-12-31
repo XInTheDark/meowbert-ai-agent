@@ -4,7 +4,7 @@ import {
   type HostFolderLink,
   type TaskExecutionTarget
 } from "@meowbert/shared";
-import { query } from "../../lib/db.js";
+import { query, withTransaction } from "../../lib/db.js";
 import type { TaskMessageAttachment } from "../tasks/task-service/shared.js";
 
 interface HostFolderLinkRow {
@@ -100,6 +100,124 @@ export async function upsertProjectContextHostFolder(input: {
     ]
   );
   return mapHostFolderLinkRow({ ...result.rows[0], device_name: device.name });
+}
+
+export async function listWorkspaceContextHostFolders(workspaceId: string): Promise<HostFolderLink[]> {
+  const result = await query<HostFolderLinkRow>(
+    `SELECT h.id, h.workspace_id, h.environment_id, h.task_id, h.device_id, d.name AS device_name,
+            h.grant_id, h.name, h.host_path, h.created_at
+       FROM host_folder_links h
+       LEFT JOIN devices d ON d.id = h.device_id
+      WHERE h.workspace_id = $1
+        AND h.task_id IS NULL
+      ORDER BY h.name ASC, h.id ASC`,
+    [workspaceId]
+  );
+  return result.rows.map(mapHostFolderLinkRow);
+}
+
+export async function findActiveWorkspaceContextHostFolder(input: {
+  workspaceId: string;
+  deviceId: string;
+  hostPath: string;
+}): Promise<{ link: HostFolderLink; projectName: string } | null> {
+  const result = await query<HostFolderLinkRow & { project_name: string }>(
+    `SELECT h.id, h.workspace_id, h.environment_id, h.task_id, h.device_id, d.name AS device_name,
+            h.grant_id, h.name, h.host_path, h.created_at, e.name AS project_name
+       FROM host_folder_links h
+       JOIN environments e ON e.id = h.environment_id
+       LEFT JOIN devices d ON d.id = h.device_id
+      WHERE h.workspace_id = $1
+        AND h.device_id = $2
+        AND h.host_path = $3
+        AND h.task_id IS NULL
+        AND e.status <> 'archived'
+      ORDER BY e.updated_at DESC, h.created_at DESC
+      LIMIT 1`,
+    [input.workspaceId, input.deviceId, input.hostPath.trim()]
+  );
+  const row = result.rows[0];
+  return row ? { link: mapHostFolderLinkRow(row), projectName: row.project_name } : null;
+}
+
+export async function moveProjectContextHostFolder(input: {
+  workspaceId: string;
+  sourceEnvironmentId: string;
+  targetEnvironmentId: string;
+  linkId: string;
+  userId: string;
+}): Promise<HostFolderLink | null> {
+  return withTransaction(async (client) => {
+    const targetEnv = await client.query<{ id: string }>(
+      `SELECT id FROM environments WHERE id = $1 AND workspace_id = $2`,
+      [input.targetEnvironmentId, input.workspaceId]
+    );
+    if ((targetEnv.rowCount ?? 0) === 0) {
+      throw Object.assign(new Error("Target project was not found in this workspace."), { statusCode: 404 });
+    }
+
+    const sourceRes = await client.query<HostFolderLinkRow>(
+      `SELECT h.id, h.workspace_id, h.environment_id, h.task_id, h.device_id, d.name AS device_name,
+              h.grant_id, h.name, h.host_path, h.created_at
+         FROM host_folder_links h
+         LEFT JOIN devices d ON d.id = h.device_id
+        WHERE h.id = $1
+          AND h.environment_id = $2
+          AND h.workspace_id = $3
+          AND h.task_id IS NULL
+        FOR UPDATE OF h`,
+      [input.linkId, input.sourceEnvironmentId, input.workspaceId]
+    );
+    const source = sourceRes.rows[0];
+    if (!source) {
+      return null;
+    }
+    if (input.sourceEnvironmentId === input.targetEnvironmentId) {
+      return mapHostFolderLinkRow(source);
+    }
+
+    const existingTarget = await client.query<Omit<HostFolderLinkRow, "device_name">>(
+      `SELECT id, workspace_id, environment_id, task_id, device_id, grant_id, name, host_path, created_at
+         FROM host_folder_links
+        WHERE environment_id = $1
+          AND device_id = $2
+          AND host_path = $3
+          AND task_id IS NULL
+        FOR UPDATE`,
+      [input.targetEnvironmentId, source.device_id, source.host_path]
+    );
+
+    let movedRow: Omit<HostFolderLinkRow, "device_name">;
+    if (existingTarget.rows[0]) {
+      const updated = await client.query<Omit<HostFolderLinkRow, "device_name">>(
+        `UPDATE host_folder_links
+            SET grant_id = $2,
+                name = $3,
+                created_by_user_id = $4
+          WHERE id = $1
+          RETURNING id, workspace_id, environment_id, task_id, device_id, grant_id, name, host_path, created_at`,
+        [existingTarget.rows[0].id, source.grant_id, source.name, input.userId]
+      );
+      await client.query(`DELETE FROM host_folder_links WHERE id = $1`, [source.id]);
+      movedRow = updated.rows[0];
+    } else {
+      const updated = await client.query<Omit<HostFolderLinkRow, "device_name">>(
+        `UPDATE host_folder_links
+            SET environment_id = $2
+          WHERE id = $1
+          RETURNING id, workspace_id, environment_id, task_id, device_id, grant_id, name, host_path, created_at`,
+        [source.id, input.targetEnvironmentId]
+      );
+      movedRow = updated.rows[0];
+    }
+
+    await client.query(
+      `UPDATE environments SET updated_at = now() WHERE id = ANY($1::uuid[])`,
+      [[input.sourceEnvironmentId, input.targetEnvironmentId]]
+    );
+
+    return mapHostFolderLinkRow({ ...movedRow, device_name: source.device_name });
+  });
 }
 
 export async function deleteProjectContextHostFolder(environmentId: string, linkId: string): Promise<boolean> {

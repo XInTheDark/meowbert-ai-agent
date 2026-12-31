@@ -5,6 +5,7 @@ export interface NavItem {
   to: string;
   icon: LucideIcon;
   label: string;
+  title?: string;
   end?: boolean;
   extraClassName?: string;
   forceActive?: boolean;
@@ -23,6 +24,7 @@ export function SidebarNavItem({
     <NavLink
       to={item.to}
       end={item.end}
+      title={item.title}
       className={({ isActive }) =>
         [
           "nav-link",

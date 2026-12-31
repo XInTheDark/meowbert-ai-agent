@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Folder, Plus } from "lucide-react";
-import type { Project } from "../../../lib/types";
+import type { HostFolderLink, Project } from "../../../lib/types";
 import { badgeClass, formatRelative } from "../../../lib/utils";
+import { ProjectHostFoldersStrip } from "../../../components/codeWorkspace/ProjectHostFoldersStrip";
 import { DropdownDivider, DropdownItem } from "../overview/ProjectOverviewDropdown";
 import { TaskActionsMenu } from "../overview/TaskActionsMenu";
 
@@ -19,6 +20,13 @@ export interface ProjectCardProps {
   onToggleArchived: () => void;
   // Present only for super admins.
   onOpenAdminOptions?: () => void;
+  // Present in desktop Code workspaces.
+  hostFolders?: HostFolderLink[];
+  otherProjects?: Project[];
+  onAddHostFolder?: () => void;
+  onMoveHostFolder?: (link: HostFolderLink, targetProjectId: string) => Promise<void>;
+  onUnlinkHostFolder?: (link: HostFolderLink) => Promise<void>;
+  onRevealHostFolder?: (link: HostFolderLink) => Promise<void>;
 }
 
 // The whole card opens the project; less frequent actions live in the overflow menu.
@@ -60,6 +68,17 @@ export function ProjectCard(props: ProjectCardProps) {
           {archived ? <span className={badgeClass(project.status)}>archived</span> : null}
           <span className="muted-text">{updatedAt ? `Updated ${formatRelative(updatedAt)}` : "Just created"}</span>
         </div>
+        {props.hostFolders && props.hostFolders.length > 0 && props.onMoveHostFolder && props.onUnlinkHostFolder && props.onRevealHostFolder ? (
+          <ProjectHostFoldersStrip
+            project={project}
+            folders={props.hostFolders}
+            otherProjects={props.otherProjects ?? []}
+            disabled={props.busy}
+            onMoveFolder={props.onMoveHostFolder}
+            onUnlinkFolder={props.onUnlinkHostFolder}
+            onRevealFolder={props.onRevealHostFolder}
+          />
+        ) : null}
       </div>
       <div className="project-card-actions">
         {!archived ? (
@@ -80,6 +99,9 @@ export function ProjectCard(props: ProjectCardProps) {
           onToggle={() => props.onMenuOpenChange(!props.isMenuOpen)}
         >
           <DropdownItem onClick={() => runMenuAction(() => setIsRenaming(true))}>Rename</DropdownItem>
+          {props.onAddHostFolder ? (
+            <DropdownItem onClick={() => runMenuAction(props.onAddHostFolder!)}>Add folder…</DropdownItem>
+          ) : null}
           <DropdownItem onClick={() => runMenuAction(props.onOpenFiles)}>Files</DropdownItem>
           <DropdownItem onClick={() => runMenuAction(props.onOpenSettings)}>Settings</DropdownItem>
           {props.onOpenAdminOptions ? (

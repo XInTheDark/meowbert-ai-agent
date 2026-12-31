@@ -77,3 +77,14 @@ export const createProjectHostFolderBodySchema = z
   .strict();
 
 export type CreateProjectHostFolderBody = z.infer<typeof createProjectHostFolderBodySchema>;
+
+export const openWorkspaceHostFolderBodySchema = createProjectHostFolderBodySchema;
+export type OpenWorkspaceHostFolderBody = z.infer<typeof openWorkspaceHostFolderBodySchema>;
+
+export const moveProjectHostFolderBodySchema = z
+  .object({
+    targetProjectId: z.string().uuid()
+  })
+  .strict();
+
+export type MoveProjectHostFolderBody = z.infer<typeof moveProjectHostFolderBodySchema>;
