@@ -58,11 +58,21 @@ describe("conversation activity consolidation", () => {
     const latest = {
       goal: "Build the handout",
       status: null,
-      steps: [{ title: "Research", status: "done", note: null }, { title: "Draft", status: "active", note: null }]
+      steps: [
+        { id: "research", title: "Research", status: "done", note: null, parentId: null, refs: [], turnMessageId: null },
+        { id: "draft", title: "Draft", status: "active", note: null, parentId: null, refs: [], turnMessageId: null }
+      ]
     };
     expect(turnStates).toEqual([
       {
-        progress: { goal: "Build the handout", status: null, steps: [{ title: "Research", status: "active", note: null }, { title: "Draft", status: "pending", note: null }] },
+        progress: {
+          goal: "Build the handout",
+          status: null,
+          steps: [
+            { id: "research", title: "Research", status: "active", note: null, parentId: null, refs: [], turnMessageId: null },
+            { id: "draft", title: "Draft", status: "pending", note: null, parentId: null, refs: [], turnMessageId: null }
+          ]
+        },
         artifactPaths: ["draft.pdf"]
       },
       { progress: latest, artifactPaths: ["handout.pdf"] },

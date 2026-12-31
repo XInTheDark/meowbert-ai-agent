@@ -1784,6 +1784,296 @@
   width: 100%;
 }
 
+.activity-disclosure-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 100%;
+}
+
+.activity-disclosure-map-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.45rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.activity-disclosure-map-btn:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+}
+
+/* Single flat surface Live Map anchor in chat (zero nested cards) */
+.live-map-anchor {
+  width: 100%;
+  max-width: 42rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.live-map-anchor.active {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--border));
+}
+
+.live-map-anchor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 0.95rem 0.45rem;
+}
+
+.live-map-anchor-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.live-map-anchor-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-map-anchor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.live-map-anchor-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.live-map-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.16rem 0.42rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.live-map-open-btn:hover {
+  background: var(--hover-bg);
+  color: var(--brand);
+}
+
+.live-map-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+
+.live-map-dot.done {
+  background: var(--success, #22c55e);
+}
+
+.live-map-dot.active {
+  background: var(--brand);
+  animation: live-map-pulse 1.6s ease-in-out infinite;
+}
+
+.live-map-dot.pending {
+  border: 1.5px solid var(--text-muted);
+  opacity: 0.7;
+}
+
+.live-map-dot.note {
+  border-radius: 2px;
+  background: var(--text-muted);
+  opacity: 0.6;
+}
+
+@keyframes live-map-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-map-dot.active { animation: none; }
+}
+
+.live-map-strip-wrap {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 0.45rem;
+}
+
+.live-map-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 0.45rem;
+  mask-image: linear-gradient(to right, transparent 0%, black 12px, black calc(100% - 20px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 12px, black calc(100% - 20px), transparent 100%);
+}
+
+.live-map-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.live-map-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.live-map-tab:hover {
+  color: var(--text);
+}
+
+.live-map-tab.selected {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--brand);
+}
+
+.live-map-anchor-body {
+  padding: 0.7rem 0.95rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.live-map-focused-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.live-map-focused-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.live-map-focused-kind {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.live-map-prose {
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--text) 88%, var(--text-muted));
+  max-width: 65ch;
+}
+
+.live-map-prose .markdown-content {
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+
+.live-map-prose .markdown-content > :first-child { margin-top: 0; }
+.live-map-prose .markdown-content > :last-child { margin-bottom: 0; }
+.live-map-prose .markdown-content p { margin: 0 0 0.4rem; }
+.live-map-prose .markdown-content ul,
+.live-map-prose .markdown-content ol { margin: 0.2rem 0 0.4rem; padding-left: 1.1rem; }
+
+.live-map-refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.live-map-ref-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.live-map-ref-sep {
+  opacity: 0.45;
+}
+
+.live-map-anchor-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.95rem;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.live-map-anchor-footer:hover {
+  background: color-mix(in srgb, var(--surface-soft) 70%, transparent);
+  color: var(--text);
+}
+
+.live-map-anchor-live {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.live-map-anchor-live.running {
+  color: var(--text);
+}
+
+.live-map-anchor-calls {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .activity-disclosure-toggle {
   max-width: 100%;
   display: inline-flex;

@@ -47,7 +47,19 @@ describe("selectTaskMessageMetadataContent", () => {
     })).toEqual({
       tool: "update_progress",
       summary: "Checking the style guide",
-      progress: { goal: "Build the handout", status: null, steps: [{ title: "Read guides", status: "done", note: null }] },
+      progress: {
+        goal: "Build the handout",
+        status: null,
+        steps: [{
+          id: "read-guides",
+          title: "Read guides",
+          status: "done",
+          note: null,
+          parentId: null,
+          refs: [],
+          turnMessageId: null
+        }]
+      },
       artifact_paths: ["handout.pdf"],
       removed_artifact_paths: ["draft.pdf"]
     });

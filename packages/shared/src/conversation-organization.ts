@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TaskProgress } from "./task-progress.js";
 
 export const conversationReferenceSchema = z.union([z.string().uuid(), z.literal("current")]);
 export const conversationMapNodeSchema = z.object({
@@ -28,6 +29,7 @@ export interface ConversationTurn {
 export interface ConversationNavigation {
   enabled: boolean;
   active_leaf_message_id: string | null;
+  progress?: TaskProgress | null;
   outline: { markdown: string; message_id: string } | null;
   map: { graph: ConversationMap; message_id: string } | null;
   turns: ConversationTurn[];

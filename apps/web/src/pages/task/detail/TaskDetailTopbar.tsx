@@ -160,7 +160,7 @@ function TaskDetailActionsMenu(props: {
               <TaskMessageOutlineToggleIcon /> {props.isMessageOutlineOpen ? "Hide Messages" : "Show Messages"}
             </button>
             {props.newMessageOrganizationEnabled ? <button onClick={props.onConversationOutlineToggle} aria-pressed={props.isConversationOutlineOpen}>
-              <TaskMessageOutlineToggleIcon /> {props.isConversationOutlineOpen ? "Hide Outline" : "Show Outline"}
+              <TaskMessageOutlineToggleIcon /> {props.isConversationOutlineOpen ? "Hide Map" : "Show Map"}
             </button> : null}
             {props.onOpenSearch ? (
               <button onClick={() => { props.onOpenSearch?.(); }}>

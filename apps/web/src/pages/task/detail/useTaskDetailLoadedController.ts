@@ -1,5 +1,6 @@
 import { getNewMessageOrganizationEnabled } from "@meowbert/shared/workspace-agent-settings";
 import { useMasterComposerAttachments } from "../../../task/masterComposerAttachments";
+import { buildTaskMapState } from "../../../task/taskMapState";
 import { useConversationNavigation } from "./navigation/useConversationNavigation";
 import { useCallback, useEffect, useMemo } from "react";
 import type { TaskMessage } from "../../../lib/types";
@@ -99,14 +100,34 @@ export function useTaskDetailLoadedController(context: TaskDetailPageContext) {
   const controllers = useTaskDetailConversationControllers(context, view, composer);
   const pendingFollowUp = usePendingFollowUp(context.taskId, controllers.conversation.messages);
   const actions = useLoadedTaskActions(context, view, composer, controllers, pendingFollowUp);
+  const isTaskRunning = ["running", "starting", "queued"].includes(context.data.taskDetail?.task.status ?? "");
+  const liveMapState = useMemo(() => buildTaskMapState({
+    messages: controllers.conversation.messages,
+    liveToolCalls: controllers.events.liveToolCalls,
+    isRunning: isTaskRunning
+  }), [controllers.conversation.messages, controllers.events.liveToolCalls, isTaskRunning]);
   const organization = useConversationNavigation({
     api: context.workspace.api, taskId: context.taskId,
-    // The Master keeps the project map instead of a conversation outline.
+    // The Master keeps the project map instead of a task map.
     enabled: Boolean(context.workspace.workspaceSettings) && getNewMessageOrganizationEnabled(context.workspace.workspaceSettings?.modelDefaults)
       && context.data.taskDetail?.task.is_project_master !== true,
     leafId: context.data.activeLeafMessageId ?? context.data.taskDetail?.active_leaf_message_id ?? null,
-    refreshKey: `${context.data.taskDetail?.task.updated_at}:${context.data.taskDetail?.task.status}`
+    refreshKey: `${context.data.taskDetail?.task.updated_at}:${context.data.taskDetail?.task.status}`,
+    hasLiveMap: liveMapState.progress !== null
   });
+  const taskMap = useMemo(() => buildTaskMapState({
+    messages: controllers.conversation.messages,
+    persistedProgress: organization.data?.progress ?? null,
+    turns: organization.data?.turns,
+    liveToolCalls: controllers.events.liveToolCalls,
+    isRunning: isTaskRunning
+  }), [
+    controllers.conversation.messages,
+    controllers.events.liveToolCalls,
+    isTaskRunning,
+    organization.data?.progress,
+    organization.data?.turns
+  ]);
   const persistentShells = useProjectPersistentShellSessions({
     api: context.workspace.api,
     projectId: context.taskProjectId,
@@ -168,6 +189,7 @@ export function useTaskDetailLoadedController(context: TaskDetailPageContext) {
     pendingFollowUp,
     persistentShells,
     organization,
+    taskMap,
     debugModeEnabled,
     showMessageAuthors,
     beginEditMessage,

@@ -1,6 +1,7 @@
 import type { TaskHistoryArchiveQueryable } from "./task-history-archive.js";
 import { buildConversationTurns, conversationMapSchema, remapConversationMap, remapConversationOutline,
   type ConversationNavigation, type ConversationPublicMessage } from "./conversation-organization.js";
+import { normalizeTaskProgress } from "./task-progress.js";
 
 // OFFSET 0 keeps each step an index lookup instead of a rescan of the whole task per step.
 export const CONVERSATION_ANCESTRY_SQL = `WITH RECURSIVE lineage AS (
@@ -44,15 +45,23 @@ export async function loadConversationPublicIndex(db: TaskHistoryArchiveQueryabl
 }
 
 export async function loadConversationNavigation(db: TaskHistoryArchiveQueryable, taskId: string, leafId: string | null): Promise<ConversationNavigation> {
-  const [snapshots, messages] = await Promise.all([
-    loadConversationSnapshots(db, taskId, leafId), loadConversationPublicIndex(db, taskId, leafId)
+  const [snapshots, messages, progressRes] = await Promise.all([
+    loadConversationSnapshots(db, taskId, leafId),
+    loadConversationPublicIndex(db, taskId, leafId),
+    db.query<{ progress_json: unknown }>(`SELECT progress_json FROM tasks WHERE id = $1`, [taskId]).catch(() => ({ rows: [] }))
   ]);
   const outline = snapshots.find((item) => item.kind === "outline");
   const map = snapshots.find((item) => item.kind === "map");
-  return { enabled: true, active_leaf_message_id: leafId, turns: buildConversationTurns(messages), messages,
+  return {
+    enabled: true,
+    active_leaf_message_id: leafId,
+    progress: normalizeTaskProgress(progressRes.rows[0]?.progress_json),
+    turns: buildConversationTurns(messages),
+    messages,
     outline: outline && typeof outline.payload_json.markdown === "string"
       ? { markdown: outline.payload_json.markdown, message_id: outline.message_id } : null,
-    map: map ? { graph: conversationMapSchema.parse(map.payload_json), message_id: map.message_id } : null };
+    map: map ? { graph: conversationMapSchema.parse(map.payload_json), message_id: map.message_id } : null
+  };
 }
 
 export async function saveConversationSnapshots(db: TaskHistoryArchiveQueryable, taskId: string, messageId: string,

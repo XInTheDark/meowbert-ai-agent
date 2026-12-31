@@ -1,7 +1,8 @@
 import { ConversationNavigationPane } from "./navigation/ConversationNavigationPane";
 import "./navigation/conversationNavigation.css";
-import { useMemo, type CSSProperties } from "react";
+import { useCallback, useMemo, type CSSProperties } from "react";
 import { RenderErrorBoundary } from "../../../components/RenderErrorBoundary";
+import { TaskMapActionContext } from "../../../components/taskConversation/TaskMapActionContext";
 import { ToolActivityInspectorPanel } from "../../../components/taskConversation/ToolActivityInspectorPanel";
 import { CanvasPickerModal } from "../../../components/modals/CanvasPickerModal";
 import { CanvasHostContext } from "../../../components/canvas/CanvasHostContext";
@@ -146,9 +147,9 @@ function TaskTopbar({ model }: ModelProps) {
       onMessageDisplayPreferencesChange={(next) => void model.actions.handleMessageDisplayPreferencesChange(next)}
       isMessageDisplayPreferencesSaving={model.actions.isMessageDisplayPreferencesSaving}
       newMessageOrganizationEnabled={model.organization.enabled}
-      isConversationOutlineOpen={model.organization.isOpen && model.organization.view === "outline"}
-      onConversationOutlineToggle={() => { model.controllers.search.setIsSearchOpen(false); model.organization.toggle("outline"); model.view.setActionsMenuOpen(false); }}
-      isMessageOutlineOpen={model.organization.enabled ? model.organization.isOpen && model.organization.view !== "outline" : model.view.layout.isMessageOutlineOpen}
+      isConversationOutlineOpen={model.organization.isOpen && model.organization.view === "map"}
+      onConversationOutlineToggle={() => { model.controllers.search.setIsSearchOpen(false); model.organization.toggle("map"); model.view.setActionsMenuOpen(false); }}
+      isMessageOutlineOpen={model.organization.enabled ? model.organization.isOpen && model.organization.view === "messages" : model.view.layout.isMessageOutlineOpen}
       onMessageOutlineToggle={model.organization.enabled ? () => { model.controllers.search.setIsSearchOpen(false); model.organization.toggleMessages(); model.view.setActionsMenuOpen(false); } : () => model.view.layout.setIsMessageOutlineOpen((current) => {
         if (!current) model.controllers.search.setIsSearchOpen(false);
         return !current;
@@ -559,6 +560,10 @@ function TaskConversationLayout({ model }: ModelProps) {
   const rightSidebarWidth = hasCanvas ? canvasWidth.width : model.view.layout.threadSidebarWidth;
   const mobile = model.view.layout.isMobileViewport;
   const navigation = model.organization;
+  const openTaskMap = useCallback(() => {
+    model.controllers.search.setIsSearchOpen(false);
+    navigation.openView("map");
+  }, [model.controllers.search, navigation]);
   const showNavigation = navigation.enabled && navigation.isOpen && !showSearch;
   const overlay = navigation.expanded || mobile || navigation.containerWidth < navigation.width + 640 + (hasRightSidebar ? rightSidebarWidth + 10 : 0);
   const className = [
@@ -575,29 +580,45 @@ function TaskConversationLayout({ model }: ModelProps) {
     showSearch && mobile ? "search-panel-mobile-open" : ""
   ].filter(Boolean).join(" ");
   return (
-    <div ref={navigation.containerRef} className={className} style={{ "--thread-sidebar-width": `${rightSidebarWidth}px`, "--conversation-navigation-width": `${navigation.width}px` } as CSSProperties}>
-      {navigation.enabled ? <ConversationNavigationPane key={model.context.taskId} controller={{ ...navigation, isOpen: showNavigation }} overlay={overlay}
-        summaries={model.actions.messageDisplayPreferences.showMessageSummaries !== false}
-        chatFeedRef={model.controllers.conversation.chatFeedRef} onJump={model.controllers.conversation.jumpToMessage}
-        onGenerateOutline={(prompt) => void model.actions.handleSendPrompt(prompt)}
-        generateOutlineDisabled={model.actions.isBusy || ["running", "starting", "queued"].includes(model.context.data.taskDetail?.task.status ?? "")} /> : null}
-      <TaskConversationNavigation model={model} />
-      <TaskConversationMain model={model} />
-      {hasRightSidebar && !mobile ? (
-        <div
-          className="thread-sidebar-resize-handle"
-          onMouseDown={hasCanvas ? canvasWidth.beginResize : model.view.layout.beginThreadSidebarResize}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={hasActivity ? "Resize activity panel" : hasCanvas ? "Resize canvas" : hasWorkflow ? "Resize workflow sidebar" : "Resize thread sidebar"}
-        />
-      ) : null}
-      <TaskActivitySidebar model={model} />
-      <TaskCanvasSidebar model={model} />
-      {!hasCanvas ? <TaskWorkflowRightSidebar model={model} /> : null}
-      {hasLane ? <TaskSwarmLaneSidebar model={model} /> : null}
-      {!hasCanvas && !hasWorkflow && !hasLane ? <TaskThreadsSidebar model={model} /> : null}
-    </div>
+    <TaskMapActionContext.Provider value={navigation.enabled ? openTaskMap : null}>
+      <div ref={navigation.containerRef} className={className} style={{ "--thread-sidebar-width": `${rightSidebarWidth}px`, "--conversation-navigation-width": `${navigation.width}px` } as CSSProperties}>
+        {navigation.enabled ? (
+          <ConversationNavigationPane
+            key={model.context.taskId}
+            controller={{ ...navigation, isOpen: showNavigation }}
+            overlay={overlay}
+            summaries={model.actions.messageDisplayPreferences.showMessageSummaries !== false}
+            chatFeedRef={model.controllers.conversation.chatFeedRef}
+            mapState={model.taskMap}
+            onJump={model.controllers.conversation.jumpToMessage}
+            onInspectNodeCalls={(node, calls) => {
+              model.controllers.conversation.handleToolGroupExpandRequested(calls.map((call) => call.id));
+              model.view.setActivityInspectorSelection({
+                kind: "historical",
+                groupKey: `map-node:${node.step.id}`,
+                toolGroup: calls
+              });
+            }}
+          />
+        ) : null}
+        <TaskConversationNavigation model={model} />
+        <TaskConversationMain model={model} />
+        {hasRightSidebar && !mobile ? (
+          <div
+            className="thread-sidebar-resize-handle"
+            onMouseDown={hasCanvas ? canvasWidth.beginResize : model.view.layout.beginThreadSidebarResize}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={hasActivity ? "Resize activity panel" : hasCanvas ? "Resize canvas" : hasWorkflow ? "Resize workflow sidebar" : "Resize thread sidebar"}
+          />
+        ) : null}
+        <TaskActivitySidebar model={model} />
+        <TaskCanvasSidebar model={model} />
+        {!hasCanvas ? <TaskWorkflowRightSidebar model={model} /> : null}
+        {hasLane ? <TaskSwarmLaneSidebar model={model} /> : null}
+        {!hasCanvas && !hasWorkflow && !hasLane ? <TaskThreadsSidebar model={model} /> : null}
+      </div>
+    </TaskMapActionContext.Provider>
   );
 }
 

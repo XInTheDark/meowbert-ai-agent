@@ -4,26 +4,67 @@ import { TASK_PROGRESS_MAX_STEPS } from "@meowbert/shared";
 
 export const UPDATE_PROGRESS_TOOL_NAME = "update_progress";
 
+const stepPatchSchema = z.object({
+  id: z.string().nullable(),
+  title: z.string(),
+  status: z.enum(["done", "active", "pending", "note"]),
+  note: z.string().nullable(),
+  parent_id: z.string().nullable(),
+  refs: z.array(z.string()).max(12).nullable()
+}).strict();
+
 export const updateProgressArgumentsSchema = z.object({
   goal: z.string().nullable(),
   status: z.string().nullable(),
-  steps: z.array(z.object({
-    title: z.string(),
-    status: z.enum(["done", "active", "pending"]),
-    note: z.string().nullable()
-  }).strict()).max(TASK_PROGRESS_MAX_STEPS).nullable()
+  upsert_steps: z.array(stepPatchSchema).max(TASK_PROGRESS_MAX_STEPS).nullable(),
+  remove_step_ids: z.array(z.string()).max(TASK_PROGRESS_MAX_STEPS).nullable(),
+  steps: z.array(stepPatchSchema).max(TASK_PROGRESS_MAX_STEPS).nullable(),
+  reset: z.boolean().nullable()
 }).strict();
 
-// Called beside other tool calls, so keeping the user informed costs no turn of its own.
+const STEP_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    id: {
+      type: ["string", "null"],
+      description: "Short stable slug for updating this node later (e.g. \"scheduler-bug\"). Null derives one from title."
+    },
+    title: {
+      type: "string",
+      description: "Concise heading for this section or step."
+    },
+    status: {
+      type: "string",
+      enum: ["done", "active", "pending", "note"],
+      description: "Use done/active/pending for work items, or note for reference context, constraints, or conclusions that are not checklist items."
+    },
+    note: {
+      type: ["string", "null"],
+      description: "High-signal summary of what you found, decided, changed, or are doing. Write naturally in plain sentences, paragraphs, or lists when helpful. Null keeps the existing note."
+    },
+    parent_id: {
+      type: ["string", "null"],
+      description: "Optional id of a top-level node to nest this item under. Null places it at the top level."
+    },
+    refs: {
+      type: ["array", "null"],
+      items: { type: "string" },
+      maxItems: 12,
+      description: "Optional file paths, URLs, or artifact names tied to this node. Null keeps existing refs."
+    }
+  },
+  required: ["id", "title", "status", "note", "parent_id", "refs"],
+  additionalProperties: false
+};
+
+// Called beside other tool calls, so keeping the task's Map current costs no turn of its own.
 export const UPDATE_PROGRESS_TOOL: FunctionTool = {
   type: "function",
   name: UPDATE_PROGRESS_TOOL_NAME,
   description: [
-    "Show the user your plan for a task that takes more than a few tool calls: the goal, where things stand overall, and the steps.",
-    "The plan stays with the task across turns. Call this when something changes: you see the shape of the work, a step finishes, the plan shifts, or a finding or blocker changes where things stand. Null keeps what the plan already has, so send only what changed.",
-    "A new goal starts a new plan; send its status and steps with it.",
-    "Call it with every field null to see the current plan, for example when picking up earlier work.",
-    "Send it in parallel with your other tool calls in the same turn."
+    "Maintain the task's living Map across turns: what the task is about, where things stand, and the key sections, notes, or steps.",
+    "One persistent Map carries over across turns so earlier findings and completed work stay useful alongside current progress. Prefer upsert_steps to add or update specific nodes without rewriting everything; use steps only to reorder or replace the full list, and set reset to true only when starting an unrelated map from scratch.",
+    "Call this when you see the shape of the work, finish a piece, learn something important, or shift direction. Call with every field null to read the current Map back. Send it in parallel with other tool calls."
   ].join(" "),
   strict: true,
   parameters: {
@@ -31,32 +72,36 @@ export const UPDATE_PROGRESS_TOOL: FunctionTool = {
     properties: {
       goal: {
         type: ["string", "null"],
-        description: "What you are working on, in a few words, e.g. \"Building the forum-writing handout\". Null keeps the current one."
+        description: "Short title for the task Map. Null keeps the current one."
       },
       status: {
         type: ["string", "null"],
-        description: "Where the work stands overall, in one to three short paragraphs: what is done, what you are doing now and why, and anything the user should know. Null keeps the current one."
+        description: "Concise synthesis of where the task stands overall in natural prose. Null keeps the current one."
+      },
+      upsert_steps: {
+        type: ["array", "null"],
+        description: "Add or update nodes in place by id or title without touching other existing nodes. Null skips incremental upserts.",
+        maxItems: TASK_PROGRESS_MAX_STEPS,
+        items: STEP_ITEM_SCHEMA
+      },
+      remove_step_ids: {
+        type: ["array", "null"],
+        description: "Node ids to remove when obsolete. Null removes nothing.",
+        maxItems: TASK_PROGRESS_MAX_STEPS,
+        items: { type: "string" }
       },
       steps: {
         type: ["array", "null"],
-        description: "The whole step list as you see it now, in order. Null keeps the current list.",
+        description: "Replace the entire ordered node list (use only when reordering or reorganizing the whole Map). Null keeps existing nodes.",
         maxItems: TASK_PROGRESS_MAX_STEPS,
-        items: {
-          type: "object",
-          properties: {
-            title: { type: "string", description: "A short phrase, e.g. \"Read the style guide\"." },
-            status: { type: "string", enum: ["done", "active", "pending"] },
-            note: {
-              type: ["string", "null"],
-              description: "A few sentences on this step: what you found, did or still need. Null keeps the step's current note."
-            }
-          },
-          required: ["title", "status", "note"],
-          additionalProperties: false
-        }
+        items: STEP_ITEM_SCHEMA
+      },
+      reset: {
+        type: ["boolean", "null"],
+        description: "Set true only to clear the existing Map and start a completely new one. Null or false preserves prior state."
       }
     },
-    required: ["goal", "status", "steps"],
+    required: ["goal", "status", "upsert_steps", "remove_step_ids", "steps", "reset"],
     additionalProperties: false
   }
 };

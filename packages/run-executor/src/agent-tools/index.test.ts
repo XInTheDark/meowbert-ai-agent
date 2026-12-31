@@ -141,11 +141,12 @@ describe("buildResponseTools", () => {
     const disabled = buildResponseTools(options, [], { quickModeActive, allowTaskHistoryTools: false });
     const enabled = buildResponseTools(options, [], { quickModeActive, allowTaskHistoryTools: false, newMessageOrganizationEnabled: true });
     const functions = enabled.filter((tool): tool is FunctionTool => tool.type === "function");
-    expect(functions.map((tool) => tool.name)).toEqual(expect.arrayContaining(["update_conversation_outline", "update_conversation_map", "view_task_history", "final_response"]));
-    expect(disabled.filter((tool) => tool.type === "function").map((tool) => tool.name)).not.toContain("update_conversation_map");
+    expect(functions.map((tool) => tool.name)).toEqual(expect.arrayContaining(["view_task_history", "final_response"]));
+    expect(functions.map((tool) => tool.name)).not.toContain("update_conversation_map");
+    expect(functions.map((tool) => tool.name)).not.toContain("update_conversation_outline");
     expect(disabled.filter((tool) => tool.type === "function").map((tool) => tool.name)).not.toContain("view_task_history");
     expect(functions.flatMap(validateTool)).toEqual([]);
-    expect(functions.find((tool) => tool.name === "final_response")?.parameters).toMatchObject({ required: expect.arrayContaining(["summary", "outline_review"]) });
+    expect(functions.find((tool) => tool.name === "final_response")?.parameters).toMatchObject({ required: expect.arrayContaining(["summary"]) });
     expect(functions.find((tool) => tool.name === "view_task_history")?.parameters).toMatchObject({ required: expect.arrayContaining(["message_ids", "branch_leaf_id", "cursor"]) });
   });
 

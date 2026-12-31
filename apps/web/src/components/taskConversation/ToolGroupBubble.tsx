@@ -76,8 +76,14 @@ export function ToolGroupBubble(props: {
       data-message-ids={[...new Set([...toolMessageIds, ...(props.messageIds ?? [])])].join(" ")}
     >
       {collapsed ? (
-        <CompletedActivityDisclosure title={summary.label} count={summary.count}
-          secondaryLabel={thoughtSummary?.label ?? null} expansionKey={props.expansionKey} active={isSelected}>
+        <CompletedActivityDisclosure
+          title={summary.label}
+          count={summary.count}
+          secondaryLabel={thoughtSummary?.label ?? null}
+          hasMap={Boolean(props.turnState?.progress)}
+          expansionKey={props.expansionKey}
+          active={isSelected}
+        >
           {card}
         </CompletedActivityDisclosure>
       ) : card}
