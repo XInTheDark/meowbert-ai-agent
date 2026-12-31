@@ -13,6 +13,15 @@
   grid-row: 2;
 }
 
+.product-shell:has(> .desktop-tab-strip) .task-composer-mode-toggles {
+  top: calc(var(--control-xl) + 1rem);
+}
+
+.product-shell:has(> .desktop-tab-strip) .task-composer-page {
+  height: calc(100vh - var(--control-xl) - 2rem);
+  height: calc(100dvh - var(--control-xl) - 2rem);
+}
+
 .desktop-tab-strip {
   grid-column: -2 / -1;
   grid-row: 1;
