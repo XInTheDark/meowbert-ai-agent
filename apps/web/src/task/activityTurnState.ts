@@ -18,7 +18,13 @@ function readPaths(value: unknown): string[] {
 // when cleared. Older messages could leave out the goal to keep the previous one; a merged plan
 // never drops it.
 function mergeProgress(previous: TaskProgress | null, next: TaskProgress): TaskProgress {
-  return { goal: next.goal ?? previous?.goal ?? null, status: next.status, steps: next.steps };
+  return {
+    goal: next.goal ?? previous?.goal ?? null,
+    status: next.status,
+    steps: next.steps,
+    state: next.state,
+    milestones: next.milestones
+  };
 }
 
 export function advanceActivityTurnState(state: ActivityTurnState, toolGroup: TaskMessage[]): ActivityTurnState {

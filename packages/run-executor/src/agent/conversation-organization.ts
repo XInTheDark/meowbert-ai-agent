@@ -33,6 +33,6 @@ export async function prepareConversationOrganization(prepared: PreparedAgentRun
 export function conversationOrganizationPrompt(_state: ConversationOrganizationState): string {
   return [
     "Every concluding final_response needs a concise, plain-text, single-line summary of the exchange (at most 160 characters). Partial response segments are exempt.",
-    "For any work that spans more than a quick one-off reply, maintain the task's living Map through update_progress as you go so the user can follow progress and return to earlier findings across turns."
+    "For any work that spans more than a quick one-off reply, maintain the task's living Map through update_progress: keep ongoing work in steps, synthesize evolving findings and current state in state sections, and log completed phases as compact milestones."
   ].join("\n");
 }

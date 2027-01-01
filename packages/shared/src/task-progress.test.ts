@@ -23,6 +23,24 @@ const current: TaskProgress = {
       refs: [],
       turnMessageId: "msg-1"
     }
+  ],
+  state: [
+    {
+      id: "style-rules",
+      title: "Style constraints",
+      body: "Sentence-case headings and concise code snippets.",
+      refs: ["docs/style.md"],
+      turnMessageId: "msg-1"
+    }
+  ],
+  milestones: [
+    {
+      id: "outline-approved",
+      title: "Outline drafted",
+      summary: "Agreed on 4 sections.",
+      refs: [],
+      turnMessageId: "msg-1"
+    }
   ]
 };
 
@@ -34,7 +52,7 @@ describe("applyTaskProgressUpdate", () => {
     });
   });
 
-  it("keeps a step's note and refs by title when the update sends a full list without them", () => {
+  it("keeps a step's note and refs by title when replacing steps, without clearing state or milestones", () => {
     const next = applyTaskProgressUpdate(current, {
       goal: null,
       status: null,
@@ -49,22 +67,76 @@ describe("applyTaskProgressUpdate", () => {
     expect(next?.steps[0].turnMessageId).toBe("msg-1");
     expect(next?.steps[1].turnMessageId).toBe("msg-2");
     expect(next?.steps[2].turnMessageId).toBe("msg-2");
+    expect(next?.state).toEqual(current.state);
+    expect(next?.milestones).toEqual(current.milestones);
   });
 
-  it("carries over existing nodes when refining the goal, and clears only on explicit reset", () => {
+  it("upserts and removes living state sections and milestones while preserving original milestone turn anchors", () => {
+    const updated = applyTaskProgressUpdate(current, {
+      goal: null,
+      status: null,
+      upsertState: [
+        { id: "style-rules", title: "Style constraints", body: "Updated: include light & dark screenshots.", refs: null },
+        { id: "findings", title: "Key findings", body: "- Section 3 needs a table.", refs: ["notes/audit.md"] }
+      ],
+      upsertMilestones: [
+        { id: "outline-approved", title: "Outline drafted", summary: "Agreed on 4 sections with examples.", refs: null },
+        { id: "draft-ready", title: "First draft complete", summary: "All four sections written.", refs: ["handout.md"] }
+      ]
+    }, { turnMessageId: "msg-3" });
+
+    expect(updated?.state).toEqual([
+      {
+        id: "style-rules",
+        title: "Style constraints",
+        body: "Updated: include light & dark screenshots.",
+        refs: ["docs/style.md"],
+        turnMessageId: "msg-3"
+      },
+      {
+        id: "findings",
+        title: "Key findings",
+        body: "- Section 3 needs a table.",
+        refs: ["notes/audit.md"],
+        turnMessageId: "msg-3"
+      }
+    ]);
+    expect(updated?.milestones).toEqual([
+      {
+        id: "outline-approved",
+        title: "Outline drafted",
+        summary: "Agreed on 4 sections with examples.",
+        refs: [],
+        turnMessageId: "msg-1"
+      },
+      {
+        id: "draft-ready",
+        title: "First draft complete",
+        summary: "All four sections written.",
+        refs: ["handout.md"],
+        turnMessageId: "msg-3"
+      }
+    ]);
+
+    const trimmed = applyTaskProgressUpdate(updated, {
+      goal: null,
+      status: null,
+      removeStateIds: ["style-rules"],
+      removeMilestoneIds: ["outline-approved"]
+    });
+    expect(trimmed?.state.map((section) => section.id)).toEqual(["findings"]);
+    expect(trimmed?.milestones.map((item) => item.id)).toEqual(["draft-ready"]);
+  });
+
+  it("carries over existing map content when refining the goal, and clears only on explicit reset", () => {
     const refined = applyTaskProgressUpdate(current, {
       goal: "Build and ship the handout",
-      status: null,
-      upsertSteps: [{ id: "notes", title: "Audience constraints", status: "note", note: "Keep examples concise." }]
+      status: null
     }, { turnMessageId: "msg-2" });
     expect(refined?.goal).toBe("Build and ship the handout");
-    expect(refined?.steps).toHaveLength(3);
-    expect(refined?.steps[2]).toMatchObject({
-      id: "notes",
-      status: "note",
-      note: "Keep examples concise.",
-      turnMessageId: "msg-2"
-    });
+    expect(refined?.steps).toHaveLength(2);
+    expect(refined?.state).toHaveLength(1);
+    expect(refined?.milestones).toHaveLength(1);
 
     const reset = applyTaskProgressUpdate(current, {
       goal: "Unrelated task",
@@ -75,7 +147,8 @@ describe("applyTaskProgressUpdate", () => {
     expect(reset?.goal).toBe("Unrelated task");
     expect(reset?.status).toBeNull();
     expect(reset?.steps).toHaveLength(1);
-    expect(reset?.steps[0].title).toBe("Start fresh");
+    expect(reset?.state).toEqual([]);
+    expect(reset?.milestones).toEqual([]);
   });
 
   it("supports incremental upsertSteps, child parentId nesting, and removeStepIds", () => {
@@ -109,7 +182,6 @@ describe("applyTaskProgressUpdate", () => {
       removeStepIds: ["write-the-draft"]
     });
     expect(afterRemove?.steps.find((step) => step.id === "write-the-draft")).toBeUndefined();
-    // Orphaned child detaches cleanly rather than keeping a dangling parentId.
     expect(afterRemove?.steps.find((step) => step.id === "examples")?.parentId).toBeNull();
   });
 
@@ -120,6 +192,8 @@ describe("applyTaskProgressUpdate", () => {
       steps: [{ title: "Step A", status: "done", note: "Line one.\n\nLine two." }]
     });
     expect(legacy?.status).toBe("First paragraph.\n\n- Bullet one\n- Bullet two");
+    expect(legacy?.state).toEqual([]);
+    expect(legacy?.milestones).toEqual([]);
     expect(legacy?.steps[0]).toEqual({
       id: "step-a",
       title: "Step A",

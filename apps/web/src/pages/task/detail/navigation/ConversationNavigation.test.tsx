@@ -34,6 +34,24 @@ const data: ConversationNavigation = {
         refs: [],
         turnMessageId: id
       }
+    ],
+    state: [
+      {
+        id: "root-cause",
+        title: "Root cause",
+        body: "LR warmup restarts from zero after resume.",
+        refs: ["training/scheduler.py"],
+        turnMessageId: id
+      }
+    ],
+    milestones: [
+      {
+        id: "audit-complete",
+        title: "Completed pipeline audit",
+        summary: "Isolated the checkpoint bug.",
+        refs: [],
+        turnMessageId: id
+      }
     ]
   },
   map: null,
@@ -106,13 +124,21 @@ afterEach(async () => {
 });
 
 describe("conversation navigation (Map + Messages)", () => {
-  it("renders the unified Map and Messages tabs without a Graph view", async () => {
+  it("renders Ongoing, Task state, and Milestones in order inside the Map tab", async () => {
     await render({ enabled: true });
     await fetchNavigation();
     const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).map((el) => el.textContent);
     expect(tabs).toEqual(["Map", "Messages"]);
-    expect(container.textContent).toContain("Audit pipeline");
-    expect(container.textContent).toContain("Fix scheduler resume");
+    const text = container.textContent ?? "";
+    expect(text).toContain("Audit pipeline");
+    expect(text).toContain("Ongoing");
+    expect(text).toContain("Fix scheduler resume");
+    expect(text).toContain("Task state");
+    expect(text).toContain("LR warmup restarts from zero after resume.");
+    expect(text).toContain("Milestones");
+    expect(text).toContain("Completed pipeline audit");
+    expect(text.indexOf("Ongoing")).toBeLessThan(text.indexOf("Task state"));
+    expect(text.indexOf("Task state")).toBeLessThan(text.indexOf("Milestones"));
   });
 
   it("gates reads and restores saved pane state when re-enabled", async () => {
@@ -126,7 +152,7 @@ describe("conversation navigation (Map + Messages)", () => {
     expect(container.textContent).toContain("Fix scheduler resume");
   });
 
-  it("jumps to the turn anchored to a map node", async () => {
+  it("jumps to the turn anchored to a map item", async () => {
     await render({ enabled: true, overlay: true });
     await fetchNavigation();
     const jump = container.querySelector<HTMLButtonElement>('[title="Jump to turn 1"]')!;

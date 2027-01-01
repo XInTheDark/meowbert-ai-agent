@@ -61,7 +61,9 @@ describe("conversation activity consolidation", () => {
       steps: [
         { id: "research", title: "Research", status: "done", note: null, parentId: null, refs: [], turnMessageId: null },
         { id: "draft", title: "Draft", status: "active", note: null, parentId: null, refs: [], turnMessageId: null }
-      ]
+      ],
+      state: [],
+      milestones: []
     };
     expect(turnStates).toEqual([
       {
@@ -71,7 +73,9 @@ describe("conversation activity consolidation", () => {
           steps: [
             { id: "research", title: "Research", status: "active", note: null, parentId: null, refs: [], turnMessageId: null },
             { id: "draft", title: "Draft", status: "pending", note: null, parentId: null, refs: [], turnMessageId: null }
-          ]
+          ],
+          state: [],
+          milestones: []
         },
         artifactPaths: ["draft.pdf"]
       },
@@ -88,7 +92,7 @@ describe("conversation activity consolidation", () => {
       progress("p2", { goal: "Build the handout", status: "Dropped the draft.", steps: [] })
     ]);
     const last = entries.flatMap((entry) => entry.kind === "activity" ? [entry.turnState] : []).at(-1);
-    expect(last?.progress).toEqual({ goal: "Build the handout", status: "Dropped the draft.", steps: [] });
+    expect(last?.progress).toEqual({ goal: "Build the handout", status: "Dropped the draft.", steps: [], state: [], milestones: [] });
   });
 
   it("shows a file once per turn when the same canvas is shown again", () => {

@@ -58,7 +58,9 @@ describe("selectTaskMessageMetadataContent", () => {
           parentId: null,
           refs: [],
           turnMessageId: null
-        }]
+        }],
+        state: [],
+        milestones: []
       },
       artifact_paths: ["handout.pdf"],
       removed_artifact_paths: ["draft.pdf"]

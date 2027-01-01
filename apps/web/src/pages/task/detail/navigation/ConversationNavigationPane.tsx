@@ -22,7 +22,6 @@ export function ConversationNavigationPane(props: {
   const panel = useRef<HTMLElement>(null);
   const onKeyDown = useNavigationKeyboard(panel, navigation.isOpen && props.overlay, navigation.close);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [showAllMap, setShowAllMap] = useState(false);
 
   useEffect(() => {
     const feed = props.chatFeedRef.current;
@@ -78,15 +77,6 @@ export function ConversationNavigationPane(props: {
               </button>
             ))}
           </div>
-          {navigation.view === "map" && props.mapState.progress ? (
-            <button
-              type="button"
-              className="task-map-density-btn"
-              onClick={() => setShowAllMap((value) => !value)}
-            >
-              {showAllMap ? "All expanded" : "Active focus"}
-            </button>
-          ) : null}
           <button
             className="icon-btn-subtle"
             aria-label={navigation.expanded ? "Restore navigation size" : "Expand navigation"}
@@ -108,7 +98,6 @@ export function ConversationNavigationPane(props: {
         <section id="navigation-map" role="tabpanel" aria-labelledby="navigation-map-tab" hidden={navigation.view !== "map"}>
           <TaskMapPanel
             mapState={props.mapState}
-            showAll={showAllMap}
             legacyOutlineMarkdown={navigation.data?.outline?.markdown ?? null}
             onJump={jump}
             onInspectCalls={props.onInspectNodeCalls}
