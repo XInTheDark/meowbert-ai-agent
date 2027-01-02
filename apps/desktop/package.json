@@ -1,6 +1,6 @@
 {
   "name": "@meowbert/desktop",
-  "version": "2026.12.13",
+  "version": "2027.1.1",
   "private": true,
   "type": "module",
   "main": "dist/main/index.js",
