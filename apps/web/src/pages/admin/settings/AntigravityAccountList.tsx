@@ -55,6 +55,7 @@ export function AntigravityAccountList(props: { state: ReturnType<typeof useAdmi
             key={id}
             credential={credential}
             disabled={disabled}
+            now={now}
             isDragging={reorder.draggingId === id}
             rotation={rotation.enabled
               ? { families: accountFamilyStatuses(rankings, id), handle, onInclude: includeAccount } : null}

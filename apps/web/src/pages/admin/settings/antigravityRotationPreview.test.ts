@@ -18,7 +18,11 @@ function credential(id: string, weeklyRemaining: number, currentSince: string | 
 }
 
 function nextUp(strategy: AntigravityRotationStrategy, credentials: AdminAntigravityCredential[]) {
-  const rankings = previewRotation(credentials, { enabled: true, strategy, reservePercent: 5 }, NOW);
+  const rankings = previewRotation(
+    credentials,
+    { enabled: true, strategy, reservePercent: 5, maxConcurrentAccounts: strategy === "smart" ? 1 : null },
+    NOW
+  );
   return credentials.filter((entry) => accountFamilyStatuses(rankings, entry.id).some((status) => status.isNext)).map((entry) => entry.id);
 }
 

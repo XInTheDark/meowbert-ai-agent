@@ -37,6 +37,7 @@ function CredentialDetailsPanel(props: {
 export function AntigravityAccountRow(props: {
   credential: AdminAntigravityCredential;
   disabled: boolean;
+  now: number;
   models?: AntigravityCredentialModelsResult;
   usage?: AntigravityCredentialUsageResult;
   rotation: {
@@ -105,7 +106,7 @@ export function AntigravityAccountRow(props: {
         </div>
       </div>
       {rotation && credential.rotationIncluded
-        ? <AntigravityRotationStatus credential={credential} families={rotation.families} /> : null}
+        ? <AntigravityRotationStatus credential={credential} families={rotation.families} now={props.now} /> : null}
       <CredentialDetailsPanel models={props.models} usage={props.usage} />
     </li>
   );

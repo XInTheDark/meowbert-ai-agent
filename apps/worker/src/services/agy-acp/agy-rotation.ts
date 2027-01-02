@@ -6,7 +6,7 @@ import {
 } from "@meowbert/shared";
 import { query } from "../../lib/db.js";
 import { holdLease, insertLease, withRotationLock, type AgyAccountLease } from "./agy-account-leases.js";
-import { checkQuotaBeforeLeaving } from "./agy-quota-refresh.js";
+import { checkQuotaAfterFailure } from "./agy-quota-refresh.js";
 import { loadRotationSettings, loadRotationState, markRotationPick } from "./agy-rotation-state.js";
 
 // Long enough for the next quota check to replace the guess with a real reset time.
@@ -27,10 +27,13 @@ function noAccountError(ranked: RankedAntigravityAccount[]): Error {
   return new Error(`Every Antigravity account in rotation is out of quota.${next ? ` The next one resets at ${next}.` : ""}`);
 }
 
-function busyAccountError(): Error {
+function busyAccountError(maxConcurrentAccounts: number | null): Error {
+  const limitLabel = maxConcurrentAccounts === 1
+    ? "one Antigravity account at a time"
+    : `at most ${maxConcurrentAccounts ?? 1} Antigravity accounts at a time`;
   return new Error(
-    "Smart rotation uses one Antigravity account at a time, and the account in use is out of quota for this model. "
-    + `Other runs on it did not finish within ${MAX_BUSY_WAIT_MS / 60_000} minutes, so no other account could start.`
+    `Rotation allows ${limitLabel}, and every active account is out of quota for this model. `
+    + `Other runs on them did not finish within ${MAX_BUSY_WAIT_MS / 60_000} minutes, so no other account could start.`
   );
 }
 
@@ -49,7 +52,9 @@ function waitForPoll(signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
-type PickAttempt = { kind: "picked"; lease: AgyAccountLease | null } | { kind: "busy" };
+type PickAttempt =
+  | { kind: "picked"; lease: AgyAccountLease | null }
+  | { kind: "busy"; maxConcurrentAccounts: number | null };
 
 async function tryPickAccount(input: RotationPickInput): Promise<PickAttempt> {
   const outcome = await withRotationLock(async (client) => {
@@ -64,6 +69,7 @@ async function tryPickAccount(input: RotationPickInput): Promise<PickAttempt> {
     });
     const choice = chooseAntigravityAccount({
       strategy: settings.strategy,
+      maxConcurrentAccounts: settings.maxConcurrentAccounts,
       ranked,
       inUse: state.inUse,
       preferId: input.preferCredentialId,
@@ -71,20 +77,30 @@ async function tryPickAccount(input: RotationPickInput): Promise<PickAttempt> {
       now: state.now
     });
     if (choice.kind === "none") throw noAccountError(ranked);
-    if (choice.kind === "wait") return "busy" as const;
+    if (choice.kind === "wait") return { kind: "busy" as const, maxConcurrentAccounts: settings.maxConcurrentAccounts };
     await markRotationPick(client, {
       credentialId: choice.id,
       needsKickstart: choice.needsKickstart,
       becomesCurrent: choice.becomesCurrent
     });
-    return { choice, leaseId: await insertLease(client, choice.id, "session") };
+    return {
+      kind: "picked" as const,
+      choice,
+      singleAccountMode: settings.maxConcurrentAccounts === 1,
+      leaseId: await insertLease(client, choice.id, "session")
+    };
   });
   if (outcome === null) return { kind: "picked", lease: null };
-  if (outcome === "busy") return { kind: "busy" };
-  const { choice, leaseId } = outcome;
+  if (outcome.kind === "busy") return outcome;
+  const { choice, leaseId, singleAccountMode } = outcome;
   return {
     kind: "picked",
-    lease: holdLease({ id: leaseId, credentialId: choice.id, purpose: "session", switchedAccount: choice.becomesCurrent })
+    lease: holdLease({
+      id: leaseId,
+      credentialId: choice.id,
+      purpose: "session",
+      switchedAccount: singleAccountMode && choice.becomesCurrent
+    })
   };
 }
 
@@ -105,7 +121,7 @@ export async function acquireRotationCredential(input: RotationPickInput): Promi
   for (;;) {
     const attempt = await tryPickAccount(input);
     if (attempt.kind === "picked") return attempt.lease;
-    if (Date.now() >= deadline) throw busyAccountError();
+    if (Date.now() >= deadline) throw busyAccountError(attempt.maxConcurrentAccounts);
     await waitForPoll(input.signal);
   }
 }
@@ -130,14 +146,11 @@ export async function recordRotationFailure(input: {
       new Date(Date.now() + QUOTA_COOLDOWN_SECONDS * 1000).toISOString()
     ]
   );
-  // Smart rotation does not check accounts it is not on, so it reads this one before it moves on.
-  // Otherwise the cooldown would lapse on a stale reading and pull rotation back to an empty account.
-  if (settings.strategy === "smart") {
-    await checkQuotaBeforeLeaving(input.credentialId).catch((error) => {
-      console.warn("[agy-acp] Could not check Antigravity quota after a quota error", {
-        error: error instanceof Error ? error.message : String(error)
-      });
+  // Read the real quota right away so rotation records the actual reset time instead of relying on the 10m cooldown.
+  await checkQuotaAfterFailure(input.credentialId).catch((error) => {
+    console.warn("[agy-acp] Could not check Antigravity quota after a quota error", {
+      error: error instanceof Error ? error.message : String(error)
     });
-  }
+  });
   return true;
 }

@@ -53,7 +53,13 @@ export function previewRotation(
   return [...labels].map(([family, label]) => {
     const ranked = rankAntigravityAccounts({ accounts, settings, family, now });
     const choice = chooseAntigravityAccount({
-      strategy: settings.strategy, ranked, inUse, preferId: null, avoidIds: new Set(), now
+      strategy: settings.strategy,
+      maxConcurrentAccounts: settings.maxConcurrentAccounts,
+      ranked,
+      inUse,
+      preferId: null,
+      avoidIds: new Set(),
+      now
     });
     return { family, label, ranked, nextId: choice.kind === "use" ? choice.id : null };
   });

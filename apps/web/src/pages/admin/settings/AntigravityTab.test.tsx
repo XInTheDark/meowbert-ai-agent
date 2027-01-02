@@ -14,7 +14,7 @@ function credential(id: string, label: string) {
   };
 }
 const credentials = [credential("a", "Personal"), credential("b", "Work")];
-const rotation = { enabled: true, strategy: "fixed_order", reservePercent: 5 };
+const rotation = { enabled: true, strategy: "fixed_order", reservePercent: 5, maxConcurrentAccounts: null };
 
 let container: HTMLDivElement; let root: Root;
 const order = () => [...container.querySelectorAll<HTMLElement>("[data-account-id]")].map((row) => row.dataset.accountId);
@@ -69,5 +69,17 @@ describe("Antigravity rotation settings", () => {
     await act(async () => container.querySelector<HTMLInputElement>('input[role="switch"]')!.click());
     expect(container.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("Save failed");
+  });
+
+  it("saves concurrency limit changes when toggled", async () => {
+    const toggle = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+      .find((input) => input.closest("label")?.textContent?.includes("Limit concurrent accounts"))!;
+    expect(toggle.checked).toBe(false);
+    await act(async () => { toggle.click(); });
+    expect(api.put).toHaveBeenCalledWith("/api/admin/antigravity/rotation", {
+      ...rotation,
+      maxConcurrentAccounts: 1,
+      accounts: [{ id: "a", included: true }, { id: "b", included: true }]
+    });
   });
 });

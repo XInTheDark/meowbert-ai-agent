@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTIGRAVITY_ACTIVE_CHECK_INTERVAL_MS,
+  ANTIGRAVITY_IDLE_CHECK_INTERVAL_MS,
+  antigravityFamiliesWithQuota,
   antigravityQuotaFamily,
+  computeNextAntigravityQuotaCheckMs,
+  effectiveAntigravityBucketState,
   normalizeAntigravityRotationSettings,
   rankAntigravityAccounts,
   type AntigravityRotationAccount,
@@ -48,6 +53,12 @@ describe("rankAntigravityAccounts", () => {
   it("smart prefers the account whose 5-hour window refills sooner when weekly quota is equal", () => {
     expect(ids(rank("smart", [account("late", [50, 4.5], [50, 84]), account("soon", [50, 0.5], [50, 84])])))
       .toEqual(["soon", "late"]);
+  });
+
+  it("smart does not let an about-to-reset 5-hour window override a severely overspent weekly window", () => {
+    const overspentWeekly = account("overspent-weekly", [100, 0.05], [15, 140]);
+    const healthyWeekly = account("healthy-weekly", [100, 5], [80, 100]);
+    expect(ids(rank("smart", [overspentWeekly, healthyWeekly]))).toEqual(["healthy-weekly", "overspent-weekly"]);
   });
 
   it("balanced follows the tightest window and alternates between equal accounts", () => {
@@ -129,12 +140,70 @@ describe("rankAntigravityAccounts", () => {
 
 describe("rotation settings", () => {
   it("stays off for missing or invalid stored settings", () => {
-    expect(normalizeAntigravityRotationSettings({})).toEqual({ enabled: false, strategy: "smart", reservePercent: 5 });
+    expect(normalizeAntigravityRotationSettings({})).toEqual({
+      enabled: false,
+      strategy: "smart",
+      reservePercent: 5,
+      maxConcurrentAccounts: 1
+    });
+    expect(normalizeAntigravityRotationSettings({ enabled: true, strategy: "balanced" })).toEqual({
+      enabled: true,
+      strategy: "balanced",
+      reservePercent: 5,
+      maxConcurrentAccounts: null
+    });
+    expect(normalizeAntigravityRotationSettings({ enabled: true, strategy: "smart", maxConcurrentAccounts: 3 })).toEqual({
+      enabled: true,
+      strategy: "smart",
+      reservePercent: 5,
+      maxConcurrentAccounts: 3
+    });
+    expect(normalizeAntigravityRotationSettings({ enabled: true, strategy: "smart", maxConcurrentAccounts: null })).toEqual({
+      enabled: true,
+      strategy: "smart",
+      reservePercent: 5,
+      maxConcurrentAccounts: null
+    });
     expect(normalizeAntigravityRotationSettings({ enabled: true, strategy: "gone" }).enabled).toBe(false);
   });
 
   it("maps model IDs and quota group names to the same family", () => {
     expect(antigravityQuotaFamily("gemini-3.8-flash")).toBe(antigravityQuotaFamily("Gemini Models"));
     expect(antigravityQuotaFamily("claude-sonnet-5-5")).toBe(antigravityQuotaFamily("Claude and GPT models"));
+  });
+});
+
+describe("quota refresh scheduling helpers", () => {
+  it("schedules active accounts every 3m, idle accounts every 15m, and pulls forward for imminent resets", () => {
+    const farGroups = [group("Gemini Models", [60, 4], [80, 100])];
+    expect(computeNextAntigravityQuotaCheckMs({ groups: farGroups, active: true, now: NOW }))
+      .toBe(NOW + ANTIGRAVITY_ACTIVE_CHECK_INTERVAL_MS);
+    expect(computeNextAntigravityQuotaCheckMs({ groups: farGroups, active: false, now: NOW }))
+      .toBe(NOW + ANTIGRAVITY_IDLE_CHECK_INTERVAL_MS);
+
+    const imminentGroups = [group("Gemini Models", [0, 5 / 60], [80, 100])];
+    expect(computeNextAntigravityQuotaCheckMs({ groups: imminentGroups, active: false, now: NOW }))
+      .toBe(NOW + 5 * 60_000 + 15_000);
+
+    const verySoonGroups = [group("Gemini Models", [0, 5 / 3600], [80, 100])];
+    expect(computeNextAntigravityQuotaCheckMs({ groups: verySoonGroups, active: false, now: NOW }))
+      .toBe(NOW + 30_000);
+  });
+
+  it("treats elapsed reset timestamps as refilled in effectiveAntigravityBucketState", () => {
+    expect(effectiveAntigravityBucketState({
+      id: "5h", label: "5-hour", window: "5h", remainingPercent: 0, resetTime: inHours(-0.1)
+    }, NOW)).toEqual({ remainingPercent: 100, resetTime: null, unstarted: true });
+    expect(effectiveAntigravityBucketState({
+      id: "5h", label: "5-hour", window: "5h", remainingPercent: 40, resetTime: inHours(2)
+    }, NOW)).toEqual({ remainingPercent: 40, resetTime: inHours(2), unstarted: false });
+  });
+
+  it("identifies families with usable quota for cooldown clearing", () => {
+    const groups = [
+      group("Gemini Models", [50, 2], [80, 50]),
+      group("Claude and GPT models", [0, 2], [80, 50])
+    ];
+    expect(antigravityFamiliesWithQuota(groups, NOW)).toEqual(["gemini"]);
   });
 });

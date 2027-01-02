@@ -1,16 +1,54 @@
-import { resolveAgyAcpConfigForModel, type AgyAcpModelConfig } from "@meowbert/shared";
+import {
+  normalizeAntigravityRotationSettings,
+  resolveAgyAcpConfigForModel,
+  type AgyAcpModelConfig
+} from "@meowbert/shared";
 import { query } from "../../lib/db.js";
 import { AcpJsonRpcClient } from "../agy-acp/acp-jsonrpc-client.js";
 import { extractAgyTierMeta, isConfigOptionCurrentValue, matchConfigOptionValue } from "../agy-acp/agy-acp-protocol.js";
 import { hydrateAgyProfileById } from "../agy-acp/agy-profile-dir.js";
+import { scheduleQuickQuotaRefresh } from "../agy-acp/agy-quota-refresh.js";
 
 const ACTIVATION_TIMEOUT_MS = 45_000;
 
-async function loadPlatformModelMetadata(): Promise<unknown> {
-  const result = await query<{ model_metadata_json: unknown }>(
-    "SELECT model_metadata_json FROM platform_settings WHERE id = 1"
+async function loadPlatformActivationSettings(): Promise<{
+  modelMetadata: unknown;
+  maxConcurrentAccounts: number | null;
+}> {
+  const result = await query<{ model_metadata_json: unknown; antigravity_rotation_json?: unknown }>(
+    "SELECT model_metadata_json, antigravity_rotation_json FROM platform_settings WHERE id = 1"
   );
-  return result.rows[0]?.model_metadata_json ?? null;
+  const row = result.rows[0];
+  const rotation = normalizeAntigravityRotationSettings(row?.antigravity_rotation_json);
+  return {
+    modelMetadata: row?.model_metadata_json ?? null,
+    maxConcurrentAccounts: rotation.enabled ? rotation.maxConcurrentAccounts : null
+  };
+}
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number | null,
+  worker: (item: T) => Promise<void>
+): Promise<PromiseSettledResult<void>[]> {
+  if (limit === null || limit >= items.length) {
+    return Promise.allSettled(items.map(worker));
+  }
+  const results = new Array<PromiseSettledResult<void>>(items.length);
+  let cursor = 0;
+  const concurrency = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      try {
+        await worker(items[index]);
+        results[index] = { status: "fulfilled", value: undefined };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  }));
+  return results;
 }
 
 async function applyActivationOptions(
@@ -91,6 +129,7 @@ async function pingSingleAntigravityAccount(credentialId: string, agyConfig: Agy
       sessionId,
       prompt: [{ type: "text", text: "Reply with OK." }]
     }, ACTIVATION_TIMEOUT_MS);
+    await scheduleQuickQuotaRefresh(credentialId, { delaySeconds: 15, force: true }).catch(() => undefined);
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     throw error;
@@ -105,15 +144,21 @@ async function pingSingleAntigravityAccount(credentialId: string, agyConfig: Agy
 export async function sendAntigravityActivationRequest(
   credentialIds: string[],
   model: string,
-  options?: { modelMetadata?: unknown }
+  options?: { modelMetadata?: unknown; maxConcurrentAccounts?: number | null }
 ): Promise<void> {
   if (credentialIds.length === 0) throw new Error("provider_missing");
-  const modelMetadata = options && "modelMetadata" in options
-    ? options.modelMetadata
-    : await loadPlatformModelMetadata();
+  const loaded = options && "modelMetadata" in options && "maxConcurrentAccounts" in options
+    ? { modelMetadata: options.modelMetadata, maxConcurrentAccounts: options.maxConcurrentAccounts ?? null }
+    : await loadPlatformActivationSettings();
+  const modelMetadata = options && "modelMetadata" in options ? options.modelMetadata : loaded.modelMetadata;
+  const maxConcurrentAccounts = options && "maxConcurrentAccounts" in options
+    ? (options.maxConcurrentAccounts ?? null)
+    : loaded.maxConcurrentAccounts;
   const agyConfig = resolveAgyAcpConfigForModel(model, modelMetadata);
-  const results = await Promise.allSettled(
-    credentialIds.map((credentialId) => pingSingleAntigravityAccount(credentialId, agyConfig))
+  const results = await runWithConcurrency(
+    credentialIds,
+    maxConcurrentAccounts,
+    (credentialId) => pingSingleAntigravityAccount(credentialId, agyConfig)
   );
   const failed = results.filter((entry): entry is PromiseRejectedResult => entry.status === "rejected");
   if (failed.length > 0) {

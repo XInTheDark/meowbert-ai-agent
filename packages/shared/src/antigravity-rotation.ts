@@ -7,27 +7,49 @@ export type AntigravityRotationStrategy = typeof ANTIGRAVITY_ROTATION_STRATEGIES
 export const antigravityRotationSettingsSchema = z.object({
   enabled: z.boolean(),
   strategy: z.enum(ANTIGRAVITY_ROTATION_STRATEGIES),
-  reservePercent: z.number().int().min(0).max(50)
+  reservePercent: z.number().int().min(0).max(50),
+  maxConcurrentAccounts: z.number().int().min(1).max(50).nullable()
 }).strict();
 export type AntigravityRotationSettings = z.infer<typeof antigravityRotationSettingsSchema>;
 
 /** The whole rotation state as the admin panel saves it. Accounts are listed in fixed order. */
 export const antigravityRotationInputSchema = antigravityRotationSettingsSchema.extend({
+  maxConcurrentAccounts: z.number().int().min(1).max(50).nullable().optional(),
   accounts: z.array(z.object({ id: z.string().uuid(), included: z.boolean() }).strict()).max(200)
     .refine((accounts) => new Set(accounts.map((account) => account.id)).size === accounts.length, "List each account once.")
-});
-export type AntigravityRotationInput = z.infer<typeof antigravityRotationInputSchema>;
+}).transform((input) => ({
+  ...input,
+  maxConcurrentAccounts: input.maxConcurrentAccounts === undefined
+    ? (input.strategy === "smart" ? 1 : null)
+    : input.maxConcurrentAccounts
+}));
+export type AntigravityRotationInput = z.input<typeof antigravityRotationInputSchema>;
+export type ParsedAntigravityRotationInput = z.output<typeof antigravityRotationInputSchema>;
 
 export const DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS: AntigravityRotationSettings = {
   enabled: false,
   strategy: "smart",
-  reservePercent: 5
+  reservePercent: 5,
+  maxConcurrentAccounts: 1
 };
 
+export function resolveAntigravityMaxConcurrentAccounts(
+  settings: Pick<AntigravityRotationSettings, "strategy"> & { maxConcurrentAccounts?: number | null }
+): number | null {
+  return settings.maxConcurrentAccounts === undefined
+    ? (settings.strategy === "smart" ? 1 : null)
+    : settings.maxConcurrentAccounts;
+}
+
 export function normalizeAntigravityRotationSettings(value: unknown): AntigravityRotationSettings {
+  const raw = typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  const strategy = raw.strategy ?? DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS.strategy;
   const parsed = antigravityRotationSettingsSchema.safeParse({
     ...DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS,
-    ...(typeof value === "object" && value !== null && !Array.isArray(value) ? value : {})
+    maxConcurrentAccounts: strategy === "smart" ? 1 : null,
+    ...raw
   });
   return parsed.success ? parsed.data : { ...DEFAULT_ANTIGRAVITY_ROTATION_SETTINGS };
 }
@@ -75,12 +97,21 @@ interface WindowState {
 }
 
 const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
 const DEFAULT_WINDOW_HOURS = 24;
-const FULL_WINDOW_TOLERANCE_MS = 5 * 60_000;
+const FULL_WINDOW_TOLERANCE_MS = 5 * MINUTE_MS;
 const BLOCKED_WITHOUT_RESET_TTL_MS = HOUR_MS;
 const SHORT_WINDOW_WEIGHT = 0.5;
 const MIN_PACE = 0.02;
 const MAX_PACE = 50;
+// Short windows nearing reset should not outweigh a badly overspent weekly window.
+const SHORT_WINDOW_MIN_TIME_LEFT = 0.1;
+const SHORT_WINDOW_MAX_PACE = 5;
+
+export const ANTIGRAVITY_ACTIVE_CHECK_INTERVAL_MS = 3 * MINUTE_MS;
+export const ANTIGRAVITY_IDLE_CHECK_INTERVAL_MS = 15 * MINUTE_MS;
+const RESET_CHECK_BUFFER_MS = 15_000;
+const MIN_RESET_CHECK_DELAY_MS = 30_000;
 
 export function knownAntigravityWindowHours(
   bucket: Pick<AntigravityUsageBucket, "id" | "label" | "window">
@@ -118,6 +149,72 @@ export function isUnstartedAntigravityWindow(input: {
     }
   }
   return false;
+}
+
+/** Effective remaining percent and reset time for a bucket at `now`, treating elapsed resets as refilled. */
+export function effectiveAntigravityBucketState(
+  bucket: Pick<AntigravityUsageBucket, "id" | "label" | "window" | "remainingPercent" | "resetTime">,
+  now: number,
+  checkedAtMs: number | null = null
+): { remainingPercent: number | null; resetTime: string | null; unstarted: boolean } {
+  if (bucket.remainingPercent === null) {
+    return { remainingPercent: null, resetTime: null, unstarted: false };
+  }
+  const knownHours = knownAntigravityWindowHours(bucket);
+  if (isUnstartedAntigravityWindow({
+    remainingPercent: bucket.remainingPercent,
+    resetTime: bucket.resetTime,
+    windowHours: knownHours,
+    now,
+    checkedAtMs
+  })) {
+    return { remainingPercent: 100, resetTime: null, unstarted: true };
+  }
+  return { remainingPercent: bucket.remainingPercent, resetTime: bucket.resetTime, unstarted: false };
+}
+
+/**
+ * Computes when to probe an account's quota next: every 3m while active, otherwise every 15m,
+ * or right after the soonest upcoming bucket reset so newly refilled windows show up promptly.
+ */
+export function computeNextAntigravityQuotaCheckMs(input: {
+  groups: readonly AntigravityUsageGroup[];
+  active: boolean;
+  now: number;
+}): number {
+  const baseDelay = input.active ? ANTIGRAVITY_ACTIVE_CHECK_INTERVAL_MS : ANTIGRAVITY_IDLE_CHECK_INTERVAL_MS;
+  let soonestResetMs = Number.POSITIVE_INFINITY;
+  for (const group of input.groups) {
+    const resetTimes = group.buckets.length > 0
+      ? group.buckets.map((bucket) => bucket.resetTime)
+      : [group.resetTime];
+    for (const resetTime of resetTimes) {
+      const parsed = resetTime ? Date.parse(resetTime) : NaN;
+      if (Number.isFinite(parsed) && parsed > input.now && parsed < soonestResetMs) {
+        soonestResetMs = parsed;
+      }
+    }
+  }
+  const defaultNext = input.now + baseDelay;
+  if (!Number.isFinite(soonestResetMs)) return defaultNext;
+  const afterReset = Math.max(input.now + MIN_RESET_CHECK_DELAY_MS, soonestResetMs + RESET_CHECK_BUFFER_MS);
+  return Math.min(defaultNext, afterReset);
+}
+
+/** Returns quota families whose fresh reading has usable quota (not empty) so stale cooldowns can clear. */
+export function antigravityFamiliesWithQuota(groups: readonly AntigravityUsageGroup[], now: number): AntigravityQuotaFamily[] {
+  const byFamily = new Map<AntigravityQuotaFamily, WindowState[]>();
+  for (const group of groups) {
+    const family = antigravityQuotaFamily(group.name);
+    const states = groupWindows(group, now, now);
+    if (states.length === 0) continue;
+    const existing = byFamily.get(family) ?? [];
+    existing.push(...states);
+    byFamily.set(family, existing);
+  }
+  return [...byFamily.entries()]
+    .filter(([, windows]) => windows.every((window) => window.remaining > 0))
+    .map(([family]) => family);
 }
 
 /** A window whose reset time has passed or has not been kickstarted yet is full and unticking. */
@@ -195,9 +292,11 @@ function longestWindow(windows: WindowState[]): WindowState | null {
  * How far quota left is ahead of time left in a window. 1 is on pace to use it exactly; above 1 some
  * will expire unused, so it should be spent first; below 1 it is running out early and should be saved.
  */
-function pace(window: WindowState, now: number): number {
+function pace(window: WindowState, now: number, isLongest: boolean): number {
+  const minTimeLeft = isLongest ? 0.01 : SHORT_WINDOW_MIN_TIME_LEFT;
+  const maxPace = isLongest ? MAX_PACE : SHORT_WINDOW_MAX_PACE;
   const timeLeft = window.resetMs === null ? 1 : Math.min(1, (window.resetMs - now) / HOUR_MS / window.hours);
-  return Math.min(MAX_PACE, Math.max(MIN_PACE, window.remaining / 100 / Math.max(timeLeft, 0.01)));
+  return Math.min(maxPace, Math.max(MIN_PACE, window.remaining / 100 / Math.max(timeLeft, minTimeLeft)));
 }
 
 /**
@@ -206,8 +305,10 @@ function pace(window: WindowState, now: number): number {
  */
 function smartScore(windows: WindowState[], now: number): number {
   const longest = longestWindow(windows);
-  return windows.reduce((score, window) =>
-    score + Math.log(pace(window, now)) * (window === longest ? 1 : SHORT_WINDOW_WEIGHT), 0);
+  return windows.reduce((score, window) => {
+    const isLongest = window === longest;
+    return score + Math.log(pace(window, now, isLongest)) * (isLongest ? 1 : SHORT_WINDOW_WEIGHT);
+  }, 0);
 }
 
 function leastRemaining(windows: WindowState[]): number {

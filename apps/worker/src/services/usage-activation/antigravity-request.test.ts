@@ -71,7 +71,13 @@ describe("sendAntigravityActivationRequest", () => {
 
     await sendAntigravityActivationRequest(["cred-1"], "agy-4-neon-medium");
 
-    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(queryMock).toHaveBeenCalledWith(
+      expect.stringContaining("SELECT model_metadata_json"),
+    );
+    expect(queryMock).toHaveBeenCalledWith(
+      expect.stringContaining("SET quota_next_check_at"),
+      ["cred-1", 15]
+    );
     expect(requestMock).toHaveBeenCalledWith(
       "session/set_config_option",
       { sessionId: "sess-1", configId: "model", value: "gemini-4-neon" },
@@ -131,5 +137,38 @@ describe("sendAntigravityActivationRequest", () => {
       { sessionId: "sess-3", configId: "model", value: "gemini-4-neon" },
       expect.any(Number)
     );
+  });
+
+  it("runs activation pings sequentially when smart rotation limits concurrency to 1", async () => {
+    queryMock.mockImplementation(async (sql: string) => {
+      if (sql.includes("platform_settings")) {
+        return {
+          rows: [{
+            model_metadata_json: {},
+            antigravity_rotation_json: { enabled: true, strategy: "smart", maxConcurrentAccounts: 1 }
+          }]
+        };
+      }
+      return { rows: [] };
+    });
+
+    let active = 0;
+    let peak = 0;
+    requestMock.mockImplementation(async (method: string) => {
+      if (method === "session/new") {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return { sessionId: `sess-${active}`, configOptions: [] };
+      }
+      if (method === "session/prompt") {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        active -= 1;
+      }
+      return {};
+    });
+
+    await sendAntigravityActivationRequest(["cred-1", "cred-2"], "gemini-4-neon");
+    expect(peak).toBe(1);
   });
 });

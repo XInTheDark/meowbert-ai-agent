@@ -1,9 +1,11 @@
 import {
+  antigravityFamiliesWithQuota,
+  computeNextAntigravityQuotaCheckMs,
   normalizeAntigravityRotationSettings,
   type AdminAntigravityCredential,
   type AntigravityCredentialUsageResult,
-  type AntigravityRotationInput,
-  type AntigravityRotationSettings
+  type AntigravityRotationSettings,
+  type ParsedAntigravityRotationInput
 } from "@meowbert/shared";
 import { query, withTransaction } from "../../lib/db.js";
 import { ANTIGRAVITY_CREDENTIALS_LOCK, listAdminAntigravityCredentials } from "./antigravity-credentials.js";
@@ -15,7 +17,7 @@ export async function getAntigravityRotationSettings(): Promise<AntigravityRotat
   return normalizeAntigravityRotationSettings(result.rows[0]?.antigravity_rotation_json);
 }
 
-export async function saveAntigravityRotation(input: AntigravityRotationInput): Promise<{
+export async function saveAntigravityRotation(input: ParsedAntigravityRotationInput): Promise<{
   credentials: AdminAntigravityCredential[];
   rotation: AntigravityRotationSettings;
 }> {
@@ -50,10 +52,28 @@ export async function saveAntigravityRotation(input: AntigravityRotationInput): 
 export async function saveAntigravityQuotaSnapshot(id: string, usage: AntigravityCredentialUsageResult): Promise<void> {
   // The raw payload is only for the panel's fallback view, so it is not kept.
   const groups = usage.groups.map((group) => ({ ...group, raw: {} }));
+  const now = Date.now();
+  const activeNextCheck = new Date(computeNextAntigravityQuotaCheckMs({ groups, active: true, now }));
+  const idleNextCheck = new Date(computeNextAntigravityQuotaCheckMs({ groups, active: false, now }));
+  const readyFamilies = antigravityFamiliesWithQuota(groups, now);
   await query(
     `UPDATE antigravity_credentials
-        SET quota_groups_json = $2::jsonb, quota_checked_at = now(), quota_error = NULL
+        SET quota_groups_json = $2::jsonb,
+            quota_checked_at = now(),
+            quota_error = NULL,
+            quota_cooldowns_json = quota_cooldowns_json - $5::text[],
+            quota_next_check_at = CASE
+              WHEN last_picked_at > now() - interval '15 minutes'
+                OR EXISTS (
+                  SELECT 1 FROM antigravity_account_leases lease
+                   WHERE lease.credential_id = antigravity_credentials.id
+                     AND lease.purpose = 'session'
+                     AND lease.expires_at > now()
+                )
+              THEN $3::timestamptz
+              ELSE $4::timestamptz
+            END
       WHERE id = $1`,
-    [id, JSON.stringify(groups)]
+    [id, JSON.stringify(groups), activeNextCheck, idleNextCheck, readyFamilies]
   );
 }

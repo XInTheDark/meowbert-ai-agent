@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AdminAntigravityCredential,
   AntigravityCredentialModelsResult,
@@ -18,6 +18,8 @@ interface RotationResponse extends CredentialsResponse {
   rotation: AntigravityRotationSettings;
 }
 
+const AUTO_REFRESH_MS = 30_000;
+
 export function useAdminAntigravity() {
   const { api } = useWorkspaceApp();
   const [credentials, setCredentials] = useState<AdminAntigravityCredential[]>([]);
@@ -28,6 +30,8 @@ export function useAdminAntigravity() {
   const [pendingLogin, setPendingLogin] = useState<AntigravityLoginStartResult | null>(null);
   const [modelsById, setModelsById] = useState<Record<string, AntigravityCredentialModelsResult>>({});
   const [usageById, setUsageById] = useState<Record<string, AntigravityCredentialUsageResult>>({});
+  const busyRef = useRef(false);
+  busyRef.current = isBusy;
 
   const reload = useCallback(async () => {
     setIsLoading(true);
@@ -43,7 +47,32 @@ export function useAdminAntigravity() {
     }
   }, [api]);
 
+  const reloadSilent = useCallback(async () => {
+    if (busyRef.current) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    try {
+      const response = await api.get<RotationResponse>("/api/admin/antigravity/credentials");
+      if (busyRef.current) return;
+      setCredentials(response.credentials);
+      setRotation(response.rotation);
+    } catch {
+      // Keep the last displayed snapshot on transient poll errors.
+    }
+  }, [api]);
+
   useEffect(() => { void reload(); }, [reload]);
+
+  useEffect(() => {
+    const timer = setInterval(() => { void reloadSilent(); }, AUTO_REFRESH_MS);
+    const onVisibilityChange = () => {
+      if (!document.hidden) void reloadSilent();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [reloadSilent]);
 
   async function runCredentialsMutation(request: () => Promise<CredentialsResponse>): Promise<boolean> {
     setIsBusy(true);

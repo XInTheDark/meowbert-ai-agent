@@ -39,8 +39,9 @@ const db = vi.hoisted(() => {
       for (const account of state.accounts) if (account.id !== params[0]) account.rotation_current_since = null;
     } else if (sql.includes("SET rotation_current_since = now()")) {
       byId(params[0])!.rotation_current_since = new Date();
-    } else if (sql.includes("quota_checked_at < now() - interval '1 minute'")) {
-      return { rows: [byId(params[0])].filter(Boolean) };
+    } else if (sql.includes("RETURNING id, oauth_token_encrypted, acp_auth_state_encrypted, true AS is_active")) {
+      const account = byId(params[0]);
+      return { rows: account ? [{ ...account, is_active: true }] : [] };
     } else if (sql.includes("SET quota_groups_json")) {
       Object.assign(byId(params[0])!, { quota_groups_json: JSON.parse(String(params[1])), quota_checked_at: new Date() });
     }
@@ -175,12 +176,23 @@ describe("smart rotation", () => {
     await expect(waiting).rejects.toThrow("Run cancelled.");
   });
 
-  it("reads the real quota of an account that hit a quota error before leaving it", async () => {
+  it("reads the real quota of an account that hit a quota error even when checked seconds ago", async () => {
     const running = await pick();
     probe.groups = gemini(0, inDays(3));
     await running!.release();
     expect(await recordRotationFailure({ credentialId: "b", model: "gemini-pro", message: "RESOURCE_EXHAUSTED" })).toBe(true);
     expect(db.state.accounts.find((account) => account.id === "b")!.quota_groups_json).toEqual(probe.groups);
     expect(db.state.leases).toEqual([]);
+  });
+
+  it("allows multiple accounts concurrently when maxConcurrentAccounts > 1 without evicting", async () => {
+    db.state.settings = { enabled: true, strategy: "smart", maxConcurrentAccounts: 2 };
+    const first = await pick();
+    expect(first!.credentialId).toBe("b");
+    db.state.accounts.find((account) => account.id === "b")!.quota_groups_json = gemini(0, inDays(2));
+    const second = await pick();
+    expect(second!.credentialId).toBe("a");
+    expect(second!.switchedAccount).toBe(false);
+    expect(new Set(db.state.leases.map((lease) => lease.credential_id))).toEqual(new Set(["a", "b"]));
   });
 });

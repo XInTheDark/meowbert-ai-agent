@@ -11,7 +11,7 @@ const UPKEEP_INTERVAL_MS = 30_000;
 async function evictParkedSessionsOffCurrentAccount(): Promise<void> {
   if (agySessionPool.size === 0) return;
   const settings = await loadRotationSettings();
-  if (!settings.enabled || settings.strategy !== "smart") return;
+  if (!settings.enabled || settings.maxConcurrentAccounts !== 1) return;
   const current = await loadCurrentRotationAccount();
   if (current) agySessionPool.evictOtherAccounts(current);
 }

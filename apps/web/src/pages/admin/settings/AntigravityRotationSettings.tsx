@@ -9,7 +9,7 @@ const STRATEGIES: Array<{ id: AntigravityRotationStrategy; label: string; descri
   {
     id: "smart",
     label: "Smart",
-    description: "Weighs quota left against time to reset and spends quota that would expire first. Uses one account at a time, and switches only when that account runs low or has been in use for at least an hour."
+    description: "Weighs quota left against time to reset and spends quota that would expire first. Stays on active accounts for at least an hour before switching by choice."
   },
   { id: "balanced", label: "Balanced", description: "Uses the account with the most quota left, so all accounts drain evenly." },
   { id: "soonest_reset", label: "Soonest reset", description: "Uses the account whose weekly quota resets first." },
@@ -36,6 +36,65 @@ function ReserveField(props: { value: number; disabled: boolean; onCommit: (valu
         onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <span>% quota left or less</span>
     </label>
+  );
+}
+
+function ConcurrencyLimitField(props: {
+  value: number | null;
+  disabled: boolean;
+  onCommit: (value: number | null) => void;
+}) {
+  const [lastLimit, setLastLimit] = useState(props.value ?? 1);
+  const [draft, setDraft] = useState(String(props.value ?? 1));
+  useEffect(() => {
+    if (props.value !== null) {
+      setLastLimit(props.value);
+      setDraft(String(props.value));
+    }
+  }, [props.value]);
+
+  function commit() {
+    if (props.value === null) return;
+    const parsed = Math.round(Number(draft));
+    if (!draft.trim() || !Number.isFinite(parsed)) return setDraft(String(props.value));
+    const next = Math.min(50, Math.max(1, parsed));
+    setDraft(String(next));
+    setLastLimit(next);
+    if (next !== props.value) props.onCommit(next);
+  }
+
+  const limited = props.value !== null;
+  return (
+    <div className="agy-rotation-reserve">
+      <label className="agy-rotation-toggle">
+        <input
+          type="checkbox"
+          checked={limited}
+          disabled={props.disabled}
+          onChange={(event) => props.onCommit(event.target.checked ? Math.max(1, lastLimit) : null)}
+        />
+        <span>Limit concurrent accounts</span>
+      </label>
+      {limited ? (
+        <>
+          <span>to</span>
+          <input
+            type="number"
+            min={1}
+            max={50}
+            value={draft}
+            disabled={props.disabled}
+            aria-label="Maximum concurrent Antigravity accounts"
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+          />
+          <span>at once</span>
+        </>
+      ) : (
+        <span className="muted-text">(multiple accounts may run at once)</span>
+      )}
+    </div>
   );
 }
 
@@ -70,6 +129,8 @@ export function AntigravityRotationSettings(props: {
           </fieldset>
           <ReserveField value={settings.reservePercent} disabled={disabled}
             onCommit={(reservePercent) => void props.onChange({ reservePercent })} />
+          <ConcurrencyLimitField value={settings.maxConcurrentAccounts ?? null} disabled={disabled}
+            onCommit={(maxConcurrentAccounts) => void props.onChange({ maxConcurrentAccounts })} />
           {noneIncluded ? <p className="error-text" role="alert">Include at least one account, or Antigravity runs will fail.</p> : null}
         </>
       ) : null}

@@ -102,7 +102,7 @@
   width: auto;
 }
 
-.agy-rotation-reserve input {
+.agy-rotation-reserve input[type="number"] {
   width: 4.5rem;
 }
 

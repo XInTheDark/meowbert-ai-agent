@@ -1,48 +1,64 @@
-import { mayCheckAntigravityAccount } from "@meowbert/shared";
+import { computeNextAntigravityQuotaCheckMs } from "@meowbert/shared";
 import { decryptAntigravitySecret } from "@meowbert/shared/antigravity-crypto";
 import { probeAntigravityUsage } from "@meowbert/shared/antigravity-usage-probe";
 import { config } from "../../lib/config.js";
 import { query } from "../../lib/db.js";
-import { holdLease, insertLease, withRotationLock, type AgyAccountLease } from "./agy-account-leases.js";
-import { loadRotationSettings, loadRotationState } from "./agy-rotation-state.js";
+import { loadRotationSettings } from "./agy-rotation-state.js";
 
 const POLL_INTERVAL_MS = 30_000;
 const CHECKS_PER_POLL = 3;
+const PROBE_STAGGER_MS = 3_000;
+const QUICK_REFRESH_DELAY_SECONDS = 15;
 
 interface DueCredential {
   id: string;
   oauth_token_encrypted: string;
   acp_auth_state_encrypted: string;
+  is_active: boolean;
+}
+
+const inFlightFailureChecks = new Map<string, Promise<void>>();
+
+function waitStagger(delayMs: number, signal?: AbortSignal): Promise<boolean> {
+  if (delayMs <= 0) return Promise.resolve(!signal?.aborted);
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, delayMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 // The claim pushes the next check out, so other workers skip the account and a crash only delays it.
-// Smart rotation checks only the account it is on: one sign-in at a time, and idle accounts do not drain.
-async function claimDueCredentials(limit: number, currentOnly: boolean): Promise<DueCredential[]> {
+// Refreshes all included accounts when rotation is on, or the selected account when rotation is off.
+async function claimDueCredentials(limit: number, rotationEnabled: boolean): Promise<DueCredential[]> {
   const result = await query<DueCredential>(
     `UPDATE antigravity_credentials
         SET quota_next_check_at = now() + interval '2 minutes'
       WHERE id IN (
         SELECT id FROM antigravity_credentials
-         WHERE rotation_included AND quota_next_check_at <= now()
-           AND (NOT $2 OR rotation_current_since IS NOT NULL)
+         WHERE (CASE WHEN $2 THEN rotation_included ELSE is_selected END)
+           AND quota_next_check_at <= now()
          ORDER BY quota_next_check_at, id
          LIMIT $1
          FOR UPDATE SKIP LOCKED)
-      RETURNING id, oauth_token_encrypted, acp_auth_state_encrypted`,
-    [limit, currentOnly]
+      RETURNING id, oauth_token_encrypted, acp_auth_state_encrypted,
+        (last_picked_at > now() - interval '15 minutes'
+          OR EXISTS (
+            SELECT 1 FROM antigravity_account_leases lease
+             WHERE lease.credential_id = antigravity_credentials.id
+               AND lease.purpose = 'session'
+               AND lease.expires_at > now()
+          )) AS is_active`,
+    [limit, rotationEnabled]
   );
   return result.rows;
-}
-
-/** Leases an account for a quota check, or returns null when checking it now would run two accounts at once. */
-async function acquireQuotaCheckLease(credentialId: string): Promise<AgyAccountLease | null> {
-  const leaseId = await withRotationLock(async (client) => {
-    const settings = await loadRotationSettings(client);
-    const { inUse } = await loadRotationState(client);
-    if (!mayCheckAntigravityAccount(settings.strategy, credentialId, inUse)) return null;
-    return insertLease(client, credentialId, "probe");
-  });
-  return leaseId ? holdLease({ id: leaseId, credentialId, purpose: "probe" }) : null;
 }
 
 async function refreshCredential(credential: DueCredential): Promise<void> {
@@ -51,14 +67,18 @@ async function refreshCredential(credential: DueCredential): Promise<void> {
       oauthTokenJson: decryptAntigravitySecret(credential.oauth_token_encrypted, config.security.jwtSecret),
       acpAuthStateJson: decryptAntigravitySecret(credential.acp_auth_state_encrypted, config.security.jwtSecret)
     });
-    // Accounts in use drain quickly; an idle one only changes when a window resets, which is already known.
+    const groups = usage.groups.map((group) => ({ ...group, raw: {} }));
+    const nextCheckAt = new Date(computeNextAntigravityQuotaCheckMs({
+      groups,
+      active: credential.is_active,
+      now: Date.now()
+    }));
     await query(
       `UPDATE antigravity_credentials
           SET quota_groups_json = $2::jsonb, quota_checked_at = now(), quota_error = NULL,
-              quota_next_check_at = now() + CASE WHEN last_picked_at > now() - interval '30 minutes'
-                THEN interval '3 minutes' ELSE interval '30 minutes' END
+              quota_next_check_at = $3
         WHERE id = $1`,
-      [credential.id, JSON.stringify(usage.groups.map((group) => ({ ...group, raw: {} })))]
+      [credential.id, JSON.stringify(groups), nextCheckAt]
     );
   } catch (error) {
     await query(
@@ -70,49 +90,77 @@ async function refreshCredential(credential: DueCredential): Promise<void> {
   }
 }
 
-async function refreshWithLease(credential: DueCredential): Promise<void> {
-  const lease = await acquireQuotaCheckLease(credential.id);
-  // The claim already moved the next check out, so a skipped account is tried again later.
-  if (!lease) return;
-  try {
-    await refreshCredential(credential);
-  } finally {
-    await lease.release();
+export async function refreshDueAgyQuotas(options: { signal?: AbortSignal; staggerMs?: number } = {}): Promise<void> {
+  const settings = await loadRotationSettings();
+  const due = await claimDueCredentials(CHECKS_PER_POLL, settings.enabled);
+  const staggerMs = options.staggerMs ?? PROBE_STAGGER_MS;
+  for (let index = 0; index < due.length; index++) {
+    if (options.signal?.aborted) break;
+    if (index > 0 && !(await waitStagger(staggerMs, options.signal))) break;
+    await refreshCredential(due[index]);
   }
 }
 
-export async function refreshDueAgyQuotas(): Promise<void> {
-  const settings = await loadRotationSettings();
-  if (!settings.enabled) return;
-  const smart = settings.strategy === "smart";
-  const due = await claimDueCredentials(smart ? 1 : CHECKS_PER_POLL, smart);
-  await Promise.all(due.map(refreshWithLease));
+/**
+ * Pulls an account's next quota check forward after a run finishes or an activation ping runs,
+ * so post-run quota and newly kickstarted reset times appear promptly.
+ */
+export async function scheduleQuickQuotaRefresh(
+  credentialId: string,
+  options: { delaySeconds?: number; force?: boolean } = {}
+): Promise<void> {
+  const delaySeconds = Math.max(1, Math.floor(options.delaySeconds ?? QUICK_REFRESH_DELAY_SECONDS));
+  const freshnessGuard = options.force
+    ? ""
+    : " AND (quota_checked_at IS NULL OR quota_checked_at < now() - interval '45 seconds')";
+  await query(
+    `UPDATE antigravity_credentials
+        SET quota_next_check_at = LEAST(quota_next_check_at, now() + ($2::integer * interval '1 second'))
+      WHERE id = $1${freshnessGuard}`,
+    [credentialId, delaySeconds]
+  );
 }
 
 /**
- * Reads the quota of an account that just hit a quota error, while it is still the account in use, so
- * rotation knows when it really resets. Concurrent failures on the same account share one recent check.
+ * Reads the quota of an account that just hit a quota error so rotation records its real reset time.
+ * Deduplicates concurrent failures on the same account without skipping after a recent routine poll.
  */
-export async function checkQuotaBeforeLeaving(credentialId: string): Promise<void> {
-  const result = await query<DueCredential>(
-    `UPDATE antigravity_credentials
-        SET quota_next_check_at = now() + interval '2 minutes'
-      WHERE id = $1 AND (quota_checked_at IS NULL OR quota_checked_at < now() - interval '1 minute')
-      RETURNING id, oauth_token_encrypted, acp_auth_state_encrypted`,
-    [credentialId]
-  );
-  const credential = result.rows[0];
-  if (credential) await refreshWithLease(credential);
+export async function checkQuotaAfterFailure(credentialId: string): Promise<void> {
+  const existing = inFlightFailureChecks.get(credentialId);
+  if (existing) return existing;
+  const run = (async () => {
+    const result = await query<DueCredential>(
+      `UPDATE antigravity_credentials
+          SET quota_next_check_at = now() + interval '2 minutes'
+        WHERE id = $1
+        RETURNING id, oauth_token_encrypted, acp_auth_state_encrypted, true AS is_active`,
+      [credentialId]
+    );
+    const credential = result.rows[0];
+    if (credential) await refreshCredential(credential);
+  })().finally(() => {
+    inFlightFailureChecks.delete(credentialId);
+  });
+  inFlightFailureChecks.set(credentialId, run);
+  return run;
 }
 
 export function startAgyQuotaRefreshLoop(): { stop: () => Promise<void> } {
   let pending: Promise<void> | null = null;
+  const controller = new AbortController();
   const run = () => {
-    pending ??= refreshDueAgyQuotas()
+    if (controller.signal.aborted) return;
+    pending ??= refreshDueAgyQuotas({ signal: controller.signal })
       .catch((error) => console.error("[agy-acp] Antigravity quota refresh failed", error))
       .finally(() => { pending = null; });
   };
   const timer = setInterval(run, POLL_INTERVAL_MS);
   run();
-  return { stop: async () => { clearInterval(timer); await pending; } };
+  return {
+    stop: async () => {
+      controller.abort();
+      clearInterval(timer);
+      await pending;
+    }
+  };
 }

@@ -17,6 +17,7 @@ import {
   type HydrateAgyProfileOptions,
   type HydratedAgyProfile
 } from "../agy-acp/agy-profile-dir.js";
+import { scheduleQuickQuotaRefresh } from "../agy-acp/agy-quota-refresh.js";
 import { acquireRotationCredential } from "../agy-acp/agy-rotation.js";
 import { computeAgyPrefixFingerprint } from "../agy-acp/agy-prefix-fingerprint.js";
 import { agySessionPool, type PooledAgyMatchCriteria, type PooledAgySession } from "../agy-acp/agy-session-pool.js";
@@ -358,6 +359,7 @@ export function stopAgyRuntime(
       logDriverError("stopping", runId, error);
     } finally {
       await runtime.lease?.release();
+      void scheduleQuickQuotaRefresh(runtime.credentialId).catch(() => undefined);
     }
   })();
   if (taskId) {
@@ -400,6 +402,7 @@ export function parkAgyRuntime(
       logDriverError("parking", input.runId, error);
     } finally {
       await runtime.lease?.release();
+      void scheduleQuickQuotaRefresh(runtime.credentialId).catch(() => undefined);
     }
   })();
   agySessionPool.trackPendingPark(input.taskId, parkPromise);

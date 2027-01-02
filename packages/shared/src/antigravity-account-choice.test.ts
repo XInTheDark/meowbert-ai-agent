@@ -41,11 +41,12 @@ function inUse(input: Partial<AntigravityAccountsInUse> & { currentFor?: number 
 function choose(
   accounts: AntigravityRotationAccount[],
   state: AntigravityAccountsInUse,
-  options: { strategy?: AntigravityRotationStrategy; preferId?: string; avoid?: string[] } = {}
+  options: { strategy?: AntigravityRotationStrategy; maxConcurrentAccounts?: number | null; preferId?: string; avoid?: string[] } = {}
 ) {
   const strategy = options.strategy ?? "smart";
   return chooseAntigravityAccount({
     strategy,
+    ...(options.maxConcurrentAccounts !== undefined ? { maxConcurrentAccounts: options.maxConcurrentAccounts } : {}),
     ranked: rankAntigravityAccounts({ accounts, settings: { strategy, reservePercent: 5 }, family: "gemini", now: NOW }),
     inUse: state,
     preferId: options.preferId ?? null,
@@ -99,11 +100,10 @@ describe("smart rotation uses one account at a time", () => {
     expect(choose([empty, steady], state)).toEqual({ kind: "wait", busyIds: ["empty"] });
   });
 
-  it("waits for a quota check on the old account to finish before switching", () => {
+  it("does not wait for a quota probe on another account before switching", () => {
     const empty = account("empty", [0, 2], [50, 90]);
-    const state = inUse({ currentId: "empty", currentFor: HOUR, busyIds: new Set(["empty"]) });
-    expect(choose([empty, steady], state)).toEqual({ kind: "wait", busyIds: ["empty"] });
-    expect(choose([empty, steady], { ...state, busyIds: new Set() })).toMatchObject({ kind: "use", id: "steady" });
+    const state = inUse({ currentId: "empty", currentFor: HOUR, sessionIds: new Set(), busyIds: new Set(["empty"]) });
+    expect(choose([empty, steady], state)).toMatchObject({ kind: "use", id: "steady" });
   });
 
   it("retries on the current account after a crash instead of hopping to another", () => {
@@ -127,12 +127,49 @@ describe("other strategies", () => {
   });
 });
 
+describe("multi-account smart rotation and concurrency limits", () => {
+  it("opens another account when maxConcurrentAccounts > 1 and the running account is out of quota", () => {
+    const empty = account("empty", [0, 2], [50, 90]);
+    const state = inUse({ currentId: "empty", currentFor: HOUR, sessionIds: new Set(["empty"]) });
+    expect(choose([empty, steady], state, { maxConcurrentAccounts: 2 })).toMatchObject({ kind: "use", id: "steady" });
+  });
+
+  it("waits once maxConcurrentAccounts is reached and all running accounts are out of quota", () => {
+    const emptyA = account("empty-a", [0, 2], [50, 90]);
+    const emptyB = account("empty-b", [0, 2], [50, 90]);
+    const state = inUse({ currentId: "empty-a", currentFor: HOUR, sessionIds: new Set(["empty-a", "empty-b"]) });
+    expect(choose([emptyA, emptyB, steady], state, { maxConcurrentAccounts: 2 }))
+      .toEqual({ kind: "wait", busyIds: ["empty-a", "empty-b"] });
+    expect(choose([emptyA, emptyB, steady], state, { maxConcurrentAccounts: null }))
+      .toMatchObject({ kind: "use", id: "steady" });
+  });
+
+  it("joins a healthy active account when another is only marginally better, but opens a clearly better or unstarted one", () => {
+    const state = inUse({ currentId: "steady", currentFor: HOUR, sessionIds: new Set(["steady"]) });
+    expect(choose([steady, fresher], state, { maxConcurrentAccounts: 2 })).toMatchObject({ kind: "use", id: "steady" });
+    expect(choose([steady, expiring], state, { maxConcurrentAccounts: 2 })).toMatchObject({ kind: "use", id: "expiring" });
+    const unstarted = account("unstarted", [100, null], [100, null]);
+    expect(choose([steady, unstarted], state, { maxConcurrentAccounts: 2 })).toMatchObject({ kind: "use", id: "unstarted", needsKickstart: true });
+  });
+
+  it("keeps a task's warm parked account when room allows under multi-account smart rotation", () => {
+    const state = inUse({ currentId: "expiring", currentFor: HOUR, sessionIds: new Set(["expiring"]) });
+    expect(choose([steady, expiring], state, { maxConcurrentAccounts: 2, preferId: "steady" }))
+      .toMatchObject({ kind: "use", id: "steady" });
+  });
+
+  it("enforces maxConcurrentAccounts for non-smart strategies when explicitly set", () => {
+    const empty = account("empty", [0, 2], [50, 90]);
+    const state = inUse({ sessionIds: new Set(["empty"]) });
+    expect(choose([empty, steady], state, { strategy: "balanced", maxConcurrentAccounts: 1 }))
+      .toEqual({ kind: "wait", busyIds: ["empty"] });
+    expect(choose([empty, steady], state, { strategy: "balanced", maxConcurrentAccounts: 2 }))
+      .toMatchObject({ kind: "use", id: "steady" });
+  });
+});
+
 describe("quota checks", () => {
-  it("under smart rotation sign in only as the current account, and only when no other account is running", () => {
-    const state = inUse({ currentId: "a", busyIds: new Set(["a"]) });
-    expect(mayCheckAntigravityAccount("smart", "a", state)).toBe(true);
-    expect(mayCheckAntigravityAccount("smart", "b", state)).toBe(false);
-    expect(mayCheckAntigravityAccount("smart", "a", { ...state, busyIds: new Set(["a", "b"]) })).toBe(false);
-    expect(mayCheckAntigravityAccount("balanced", "b", state)).toBe(true);
+  it("allows lightweight quota checks across accounts", () => {
+    expect(mayCheckAntigravityAccount()).toBe(true);
   });
 });
