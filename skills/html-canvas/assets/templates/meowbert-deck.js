@@ -64,7 +64,6 @@
         inset: 0;
         overflow: hidden;
         background: var(--meowbert-deck-backdrop, #0c0c0d);
-        font: 13px/1.3 system-ui, sans-serif;
       }
       .stage {
         position: absolute;
@@ -106,6 +105,7 @@
         border-radius: 8px;
         background: rgb(20 20 22 / 0.82);
         color: #f5f5f4;
+        font: 13px/1.3 system-ui, sans-serif;
         opacity: 0;
         transition: opacity 160ms ease;
       }
@@ -136,8 +136,7 @@
         border-radius: 8px;
         background: rgb(20 20 22 / 0.9);
         color: #f5f5f4;
-        font-size: 15px;
-        line-height: 1.5;
+        font: 15px/1.5 system-ui, sans-serif;
         white-space: pre-wrap;
       }
       .notes[hidden] { display: none; }

@@ -53,11 +53,14 @@ function optionalInteger(options, key) {
 }
 
 async function runScaffold(options) {
+  const vendorRaw = optionalString(options, "vendor");
+  const vendor = vendorRaw ? vendorRaw.split(",").map((entry) => entry.trim()).filter(Boolean) : [];
   return scaffoldHtmlCanvasTemplate({
     template: requireString(options, "template"),
     outputPath: requireString(options, "output"),
     title: optionalString(options, "title"),
-    subtitle: optionalString(options, "subtitle")
+    subtitle: optionalString(options, "subtitle"),
+    vendor
   });
 }
 
@@ -91,7 +94,7 @@ async function runCheck(options) {
 
 function printHelp() {
   console.log(`Usage:
-  node scripts/html-canvas-cli.mjs scaffold --template slide-deck --output ./canvas/deck.html [--title "..."] [--subtitle "..."]
+  node scripts/html-canvas-cli.mjs scaffold --template slide-deck --output ./canvas/deck.html [--title "..."] [--subtitle "..."] [--vendor echarts,lucide]
   node scripts/html-canvas-cli.mjs render --input ./canvas/deck.html --output-dir ./canvas/output [--layout slides|pages|single] [--orientation portrait|landscape] [--create-pdf]
   node scripts/html-canvas-cli.mjs check --input ./canvas/index.html --root ./canvas --screenshot ./canvas/check.png [--display inline|panel] [--theme light|dark]
   node scripts/html-canvas-cli.mjs export-html --input ./canvas/index.html --output ./canvas/standalone.html

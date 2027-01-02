@@ -1,14 +1,24 @@
 # Canvas starters
 
-Use a starter when it fits the medium. Replace sample content and follow the user's visual language; the starter is a layout aid, not a mandatory design.
+Use a starter when it saves setup time. Replace sample content and adapt typography and palette to fit the subject; the starter provides structural mechanics, not a fixed look.
 
-- `document`: a flowing document with companion `meowbert-document.js`. Use `<meowbert-document mode="flow" paper="a4">` for prose; onscreen it is continuous, and Chromium paginates the PDF. Use `paper="letter"` or `paper="legal"` when needed.
-- For composed documents, use the same component with `mode="pages"` and one `<section data-meowbert-page data-label="…">` child per page. Keep content within its page and inspect every page. A continuous screen view does not preview PDF page breaks.
-- `report-pages`: the existing explicit A4 report layout.
-- `slide-deck`: the existing scaled deck with navigation, overview, notes, and one slide per printed page.
-- `prototype`: a browser frame plus `meowbert-starters.css`. Reuse `.browser-frame` with `.browser-bar`, or `.device-frame` with `.device-screen`. These are ordinary HTML/CSS containers. `.image-placeholder` visibly describes a missing image; replace it with a real image when supplied.
-- `animation`: a CSS animation with Replay and reduced-motion support. Live Canvas runs animations normally. Static captures freeze finite animations near their final frame and loops at the end of their first cycle. For a JavaScript timeline, expose the intended static frame before setting `window.__MEOWBERT_READY__ = true`.
+- `slide-deck`: canonical `1920×1080` single-file deck on `<meowbert-deck>` with companion `meowbert-deck.js` (keyboard navigation, overview grid `G`, speaker notes `N`, URL slide hash, exact one-slide-per-page PDF printing).
+- `document`: flowing document on `<meowbert-document mode="flow" paper="a4">` with companion `meowbert-document.js` (`a4`, `letter`, `legal`). Use `mode="pages"` with `<section data-meowbert-page>` children for explicit composed pages.
+- `report-pages`: explicit fixed A4 editorial page wrappers.
+- `prototype`: browser/device frame helpers (`meowbert-starters.css`) with `.browser-frame`, `.device-frame`, and `.image-placeholder`.
+- `animation`: CSS animation shell with Replay and reduced-motion support. Static captures freeze finite animations near their final frame; for JS timelines, set `window.__MEOWBERT_READY__ = true` once the intended static frame is rendered.
 
-Set `data-meowbert-kind="document"`, `"slides"`, or `"web"` on `<html>` to identify the medium. Documents using `meowbert-document` offer Fit and 100% viewing; web prototypes retain responsive-width controls. Keep useful `data-meowbert-id` identifiers stable across revisions so selections and saved comments remain easy to locate.
+## Offline vendor libraries
 
-For document rendering, use `layout="single"` for continuous prose and `layout="pages"` for explicit page wrappers. Export PDF from the same source. `html_canvas_export_html` (or CLI `export-html`) inlines local CSS, classic scripts, images, and fonts into a separate portable HTML file. Copy dependencies into the document folder first; bundle module scripts and flatten embedded documents or responsive srcset before export. Arbitrary JavaScript fetches and external page links are not bundled. Open the standalone file to verify it independently.
+Pass `vendor: ["echarts", "lucide"]` to `html_canvas_scaffold` (or `--vendor echarts,lucide` to `scripts/html-canvas-cli.mjs scaffold`) to copy bundled offline browser builds beside your HTML:
+
+- `echarts.min.js`: vector SVG charting (`echarts.init(el, null, { renderer: "svg" })`)
+- `lucide.min.js`: crisp geometric SVG icons
+
+## Export & rendering
+
+Set `data-meowbert-kind="slides"`, `"document"`, or `"web"` on `<html>`. Keep stable `data-meowbert-id` attributes across revisions so selections stay easy to locate.
+
+Use `html_canvas_render` with `layout="slides"` for decks (defaults to `1920×1080`), `layout="pages"` for explicit multi-page documents, and `layout="single"` for continuous web/flowing captures. Multi-page renders automatically generate `contact-sheet.png` and `diagnostics.visual_audit`.
+
+`html_canvas_export_html` (or CLI `export-html`) inlines local CSS, classic scripts, images, and fonts into one portable standalone HTML file. Bundle module scripts and copy external assets into the document folder first.

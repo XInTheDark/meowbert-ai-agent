@@ -81,17 +81,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   libxrandr2 \
   xvfb \
   fonts-noto-color-emoji \
+  fonts-noto-core \
+  fonts-noto-cjk \
+  fonts-inter \
+  fonts-adobe-sourcesans3 \
+  fonts-lato \
+  fonts-atkinson-hyperlegible \
+  fonts-vollkorn \
+  fonts-ebgaramond \
+  fonts-roboto-slab \
+  fonts-jetbrains-mono \
   fonts-unifont \
   libfontconfig1 \
   libfreetype6 \
   xfonts-scalable \
   fonts-liberation \
   fonts-ipafont-gothic \
-  fonts-wqy-zenhei \
   fonts-tlwg-loma-otf \
   fonts-freefont-ttf \
   && rm -rf /var/lib/apt/lists/* \
   && (grep -qxF 'user_allow_other' /etc/fuse.conf || echo 'user_allow_other' >> /etc/fuse.conf)
+COPY apps/sandbox-runtime/config/65-meowbert-fonts.conf /etc/fonts/conf.d/65-meowbert-fonts.conf
+RUN fc-cache -f
 RUN set -eu; \
   case "$TARGETARCH" in \
     amd64) typst_arch=x86_64; typst_sha=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c ;; \
@@ -175,6 +186,9 @@ COPY packages/shared/src/path-containment.mjs packages/shared/src/path-containme
 COPY packages/shared/src/canvas-frame-runtime.mjs packages/shared/src/canvas-frame-runtime.mjs
 COPY packages/shared/src/canvas-selection-runtime.mjs packages/shared/src/canvas-selection-runtime.mjs
 COPY skills skills
+RUN mkdir -p /app/skills/html-canvas/assets/vendor \
+  && cp /app/node_modules/echarts/dist/echarts.min.js /app/skills/html-canvas/assets/vendor/echarts.min.js \
+  && cp /app/node_modules/lucide/dist/umd/lucide.min.js /app/skills/html-canvas/assets/vendor/lucide.min.js
 RUN PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/skills/google-workspace \
   python3 -m unittest discover -s /app/skills/google-workspace/tests -p 'test_*.py'
 COPY apps/sandbox-runtime/scripts/verify_typst.py /usr/local/bin/verify-typst
@@ -282,8 +296,10 @@ RUN cat > /app/build-meta/runtime-tools.json <<'EOF'
     "ai",
     "docx",
     "docxtemplater",
+    "echarts",
     "jsdom",
     "lru-cache",
+    "lucide",
     "p-limit",
     "pdf-lib",
     "pdfjs-dist",
@@ -356,8 +372,16 @@ Installed tools and libraries are summarized here for quick shell planning. Use 
 - lru-cache, p-limit
 - @playwright/mcp, playwright
 - docx, docxtemplater, pizzip, pptxgenjs
+- echarts, lucide (browser bundles also copied to `/app/skills/html-canvas/assets/vendor/`)
 - pdf-lib, pdfjs-dist
 - zod
+
+## Bundled Fonts
+
+- Latin sans: Inter, Source Sans 3, Lato, Atkinson Hyperlegible, Noto Sans
+- Latin serif & slab: Vollkorn, EB Garamond, Noto Serif, Roboto Slab
+- Monospace: JetBrains Mono
+- CJK: Noto Sans CJK (SC/TC/JP/KR), Noto Serif CJK (SC/TC/JP/KR)
 
 ## Optional Build-Time Bundles
 

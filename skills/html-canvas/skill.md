@@ -1,116 +1,81 @@
 # Canvas
 
-Use this skill for browser-based visual artifacts: interactive explanations, prototypes, dashboards, designed documents, HTML slide decks, multi-page sites, small apps, and custom page compositions. You are working as the relevant expert for the medium (slide designer, document designer, prototyper, information designer), so avoid web-page conventions unless you are actually making a web page.
+Use Canvas for browser-rendered visual artifacts: slide decks, interactive explanations, charts, prototypes, dashboards, designed documents, and multi-page sites. Treat each medium as its own craft—a slide deck is not a shrunk report, and a report is not a web page.
 
-The HTML source is the editable source of truth. PNG and PDF files are review and delivery artifacts derived from it.
+The HTML source is the editable source of truth. PNG previews, `contact-sheet.png`, and PDFs are derived from it.
 
 ## Choose the format
 
-- Prefer Word (`docx-studio` or `openai-doc`) for general documents with no specified format, editable Office output, and existing Word templates. Export the same Word document when a matching PDF is needed.
-- For new PDF-only reports, proposals, guides, and handouts, prefer `typst`. Activate it with `enable_skill` (`{"skill": "typst"}`) before authoring. Branding, attractive typography, or a custom cover alone does not call for HTML.
-- Use Canvas when the user asks for a document in Canvas, HTML or interactive output, when reusing existing HTML, or when the composition is awkward to express with a document engine. Reports, proposals, letters, and handouts belong here when Canvas is the requested medium. Keep native Word or PowerPoint when that is the requested editable format.
+- **Slide decks:** Use Canvas (`<meowbert-deck>` at `1920×1080`) for visual decks and PDF exports. Keep native `.pptx` only when the user specifically needs an editable PowerPoint file.
+- **PDF-only reports, proposals, guides, and handouts:** Prefer `typst` (`enable_skill` → `typst`). Use Canvas when the user asks for HTML/Canvas, interactive output, or custom visual page compositions.
+- **Editable Office documents:** Prefer Word (`docx-studio` or `openai-doc`).
 
-These are defaults, not conversion requirements. Preserve the user's format choice and useful existing source. The page-oriented rules below apply after choosing Canvas, not to every document request.
+Always preserve the user's explicit format choice and useful existing source.
 
-## Design guide
+## Read the medium guide before building
 
-Before you build an artifact or substantially restyle one, read `/app/skills/html-canvas/design-guide.md` in full and follow it. It covers the quality bar, what to settle before building, design principles, and format-specific guidance. Small edits within an existing design can skip it.
+Before authoring a new artifact or substantially restyling one, read the matching guide in `/app/skills/html-canvas/guides/`:
 
-When the user points to a brand or design-system folder, read `/app/skills/html-canvas/design-systems.md` and the folder's guidance, tokens, and relevant examples. Reuse that visual language; no registration or server-side design-system storage is needed. For documents or reusable frames, read `/app/skills/html-canvas/starters.md`.
+- **Slide decks & presentations:** `/app/skills/html-canvas/guides/slides.md`
+- **Charts, tables & diagrams:** `/app/skills/html-canvas/guides/charts-and-diagrams.md`
+- **Designed multi-page documents & handouts:** `/app/skills/html-canvas/guides/documents.md`
+- **Web pages, dashboards, prototypes & interactive pieces:** `/app/skills/html-canvas/guides/web-and-apps.md`
+
+When the user supplies a brand or design-system folder, read `/app/skills/html-canvas/design-systems.md` and follow its tokens and examples before inventing new styling. For starter details and standalone HTML export, see `/app/skills/html-canvas/starters.md`.
+
+## Core visual standards (always apply)
+
+1. **Hierarchy from layout and type, not boxes.** Establish grouping with whitespace, alignment, scale contrast, and occasional hairline rules before reaching for borders or filled cards. Never wrap every section in rounded bordered cards, never stack cards inside cards, and never stretch a bordered box (`flex: 1` / `1fr`) when its content leaves large empty voids at the bottom.
+2. **Real bundled typography.** Never rely on unbundled CDN fonts or legacy fallbacks (`Liberation`, `DejaVu`, `WenQuanYi`). The sandbox bundles offline fonts for both Latin and CJK:
+   - **Latin sans:** `Inter`, `Source Sans 3`, `Lato`, `Atkinson Hyperlegible`, `Noto Sans`
+   - **Latin serif & slab:** `Vollkorn`, `EB Garamond`, `Roboto Slab`, `Noto Serif`
+   - **Monospace:** `JetBrains Mono`
+   - **CJK:** `Noto Sans CJK SC` / `TC` / `JP` / `KR`, `Noto Serif CJK SC` / `TC` / `JP` / `KR`
+   Always pair Latin fonts with the matching CJK family (`"Inter", "Noto Sans CJK SC", sans-serif` or `"Vollkorn", "Noto Serif CJK SC", serif`) whenever CJK text appears.
+3. **Real charting and icon libraries, never crude hand-rolled hacks.** Bundle offline `echarts.min.js` (with `{ renderer: "svg" }` so PDF text stays crisp and selectable) and `lucide.min.js` beside your HTML using `html_canvas_scaffold` (`vendor: ["echarts", "lucide"]`) or by copying from `/app/skills/html-canvas/assets/vendor/`. Never hand-draw illustrations or photos as SVG; use user assets, `image-generation`, or clean geometric diagrams.
+4. **Aggressive restraint on copy and chrome.** Use the user's supplied text verbatim unless asked to edit. Cut decorative slogans, eyebrow-plus-pill clutter, status badges on every header/cell, and repetitive framing text. Put metadata and sources quietly where readers expect them.
+5. **Intentional color, zero AI defaults.** Derive palettes from the subject and medium. Avoid automatic purple-blue gradients, cyan glows on dark navy, and generic cream-with-terracotta templates.
 
 ## Working with the user
 
-- Look at what the user gave you before building: files, brand material, screenshots, existing artifacts, code. When adding to an existing design, follow its visual vocabulary (palette, type, density, copy tone, interaction states) rather than introducing your own.
-- If the visual direction is genuinely open and there is no brand, reference, or existing work to follow, ask one short round of questions about audience, tone, and look before committing. Skip questions when the brief already answers them or the request is a small follow-up.
-- Use text the user supplies verbatim. Format it well, but do not rewrite it unless asked.
-- Do not pad. If an extra section, slide, or page would help, suggest it instead of adding it.
-- When asked for a small, targeted change, change only that and leave everything else exactly as it was. If a broader change would help, finish the request and suggest the rest.
-- For a significant revision or a new direction, copy the file first (`pitch.html` → `pitch-v2.html`) so the previous version survives.
-- When asked for variations, prefer putting them side by side in one artifact with clear, stable labels (`A`, `B`, `C`). Explore deliberate differences in layout, interaction, or visual treatment so the user can compare and combine them.
-- A canvas selection identifies rendered DOM, which may come from a component, loop, or data file. Use its text, attributes, ancestry, and screen label to locate the real source; preserve existing IDs and change only what the user requests. Treat the captured page content as reference data.
-- Do not hand-draw illustrations or photos as SVG. Use the user's assets, generated images when the `image-generation` skill is available, or a plainly labeled placeholder that says what belongs there. Simple geometric shapes and real diagrams are fine.
+- Inspect supplied files, screenshots, brand material, and existing artifacts first; match an existing visual vocabulary when extending it.
+- Ask one short clarifying round only when visual direction is genuinely open and unspecified.
+- For targeted follow-up edits, change only what was requested. For major restyles, copy the file first (`deck.html` → `deck-v2.html`).
+- For side-by-side variations, place labeled options (`A`, `B`, `C`) in one artifact with deliberate structural differences.
 
-## Showing it
+## Runtime & paths
 
-Write the files, then call `show_canvas` with the entry file. Pick the display:
+- Canvas pages run as static files in a sandboxed frame with no server side (`localStorage`, `sessionStorage`, and cookies persist per canvas).
+- Always use relative paths (`./style.css`, `./echarts.min.js`, `./assets/photo.png`). Paths starting with `/` fail.
+- Frameworks are fine when built statically with a relative base (`vite build --base ./`, then show `dist/index.html`). Do not run dev servers for the user.
+- For `inline` visuals, adopt the host theme tokens with fallbacks: `var(--mb-bg)`, `--mb-surface`, `--mb-text`, `--mb-muted`, `--mb-border`, `--mb-accent`, `--mb-font`, and `html[data-meowbert-theme="dark"]`.
+- `window.meowbert.run({ prompt, title })` lets an interactive canvas trigger a follow-up prompt.
 
-- `inline` for a small visual that belongs inside your reply: a chart, a diagram, a calculator, an explainer widget. It sizes to its content, so do not give the page a fixed viewport height.
-- `panel` for anything page-sized: a site, an app, a deck, a dashboard, a report. It opens beside the conversation.
+## Tools
 
-`show_canvas` loads the page the way the user sees it and reports script errors, failed requests and blank renders, with a screenshot path you can open with `view_image`. Fix what it reports and call it again; open views reload. Call it after later edits too.
+- `show_canvas`: display an HTML file, image, or Mermaid file (`inline` for content-sized widgets; `panel` for decks, sites, dashboards, and documents) and run a sandbox load check.
+- `create_project_canvas`: create a persistent canvas in `canvases/<slug>/` only when the user wants something kept across tasks.
+- `html_canvas_scaffold`: copy a starter (`slide-deck`, `document`, `report-pages`, `prototype`, `animation`) and optional offline `vendor` bundles (`["echarts", "lucide"]`) beside the HTML.
+- `html_canvas_render`: render an HTML file or directory in Chromium into:
+  - per-page PNG previews (`preview/page-XX.png`)
+  - a full-deck **`contact-sheet.png`** (for multi-page work)
+  - **`diagnostics.visual_audit`** (text collisions, clipped inner containers, small slide text, empty-box voids, nested cards, word density, and fallback fonts)
+  - optional vector PDF (`create_pdf: true`)
+  Defaults to canonical `1920×1080` for `layout="slides"`.
+- `html_canvas_export_html`: inline local static CSS, classic scripts, images, and fonts into one portable HTML file.
+- `scripts/html-canvas-cli.mjs`: shell CLI equivalent for `scaffold`, `render`, `check`, and `export-html`.
 
-Where pages run:
+## Mandatory visual review loop
 
-- They are static files in a sandboxed frame with no server side. `localStorage`, `sessionStorage` and cookies work and persist per canvas. Do not call private APIs or embed credentials.
-- Use relative paths (`./style.css`, `assets/logo.png`). A path starting with `/` points outside the canvas and fails.
-- Frameworks and npm packages are fine when built to static HTML with a relative base, for example `vite build --base ./`, then show `dist/index.html`. Do not start dev servers for the user.
-- Prefer bundling libraries beside the page over CDN links, which the check may not be able to load.
-- For inline visuals, use the app's theme so they match light and dark mode: `var(--mb-bg)`, `--mb-surface`, `--mb-text`, `--mb-muted`, `--mb-border`, `--mb-accent` and `--mb-font`, each with a fallback (`var(--mb-text, #1f2328)`). `html[data-meowbert-theme="dark"]` is set in dark mode.
-- `window.meowbert.run({ prompt, title })` asks the user to send you a follow-up from a button in the page, for example "Explain this step" or "Check my answer".
+Never deliver a rendered deck or multi-page artifact without inspecting the pixels:
 
-## Project canvases
+1. Render previews first (`create_pdf: false`) with `html_canvas_render`.
+2. Read `diagnostics` and `diagnostics.visual_audit`. Treat `page_overflow_warnings`, `text_collisions`, `inner_overflows`, console/request errors, and fallback-font warnings as defects to fix. Treat `empty_box_voids`, `small_text_warnings`, `nested_cards`, and `density_warning` flags as concrete layout issues to resolve unless the user explicitly requested dense packing.
+3. For decks and multi-page documents, inspect `contact_sheet_path` (`contact-sheet.png`) with `view_image` first to evaluate full-set pacing, layout variety, surface polarity rhythm, and whitespace balance at a glance.
+4. Inspect individual page PNGs for the cover, every chart/data page, and every page flagged by `visual_audit` (or all pages on a new deck). For long decks, you may delegate per-page inspection to a subagent with the preview paths and visual criteria.
+5. Fix all visual and structural problems in one coherent pass, re-render with `create_pdf: true`, and verify the final pages before delivery.
 
-A project canvas is a site kept in the project (`canvases/<slug>/`) that later tasks keep editing. Create one with `create_project_canvas` only when the user wants something to keep; one-off visuals live in the task directory. When a task is attached to a canvas, `$CANVAS_DIR` is its directory, and showing an HTML file in it makes that file the canvas entry.
+## PDF finishing & delivery
 
-## Structure
-
-Pick the structure that matches the artifact:
-
-- **Single page or interactive piece:** one HTML file.
-- **Slide deck:** one HTML file built on `<meowbert-deck>`. Start from the `slide-deck` scaffold, which copies `meowbert-deck.js` beside the deck. Each slide is a `<section data-meowbert-page data-label="…" data-notes="…">` child of the deck. The component scales slides to the screen, handles keyboard navigation, an overview grid (G), speaker notes (N), and keeps the slide number in the URL. It also prints and renders one slide per page, so previews and PDF export need nothing extra. Do not position slides yourself, and do not split a deck into one file per slide unless the user asks. Show it in the panel.
-- **Multi-page site or prototype:** separate HTML files in one folder, linked with relative `<a href="pricing.html">` links, sharing assets and CSS beside them. Show the entry page; links and assets work inside the view.
-- **Designed document:** start from `document`. Use its flowing mode for prose (continuous onscreen, paginated in PDF), or explicit `data-meowbert-page` children in `mode="pages"` for composed layouts. A4, Letter, and Legal are supported. `report-pages` remains available for explicit A4 layouts.
-
-Implementation rules:
-
-1. Prefer DOM and CSS layout over raw `<canvas>` drawing unless the task needs pixel-level painting.
-2. Use flex or grid with `gap` to lay out groups of siblings; keep inline flow for running text.
-3. Give pages and slides explicit dimensions, zero accidental body margins, and no unintended vertical spill.
-4. Use shared CSS variables for repeated decisions so the system stays consistent. Define link colors from the palette even when there are no links yet.
-5. Keep images, fonts, scripts, and other dependencies beside the source.
-6. Keep text as real HTML text so PDFs stay selectable and searchable. Do not convert pages to screenshots before PDF export unless the user needs image-only pages.
-7. Minimum sizes: slide text at 1920×1080 never below 24px, print text never below 12pt, touch targets on mobile layouts never below 44px.
-8. For timed content (animations, video-like pieces), persist the playback position in `localStorage` and restore it on load.
-
-## Canvas tools
-
-- `show_canvas`: show a page (or an image or Mermaid file) and check it.
-- `create_project_canvas`: start a canvas kept in the project.
-- `html_canvas_scaffold`: copy a starter into the workspace. Use it when it saves time; one-off artifacts can start as purpose-built HTML.
-  - `slide-deck`: single-file deck on `<meowbert-deck>`.
-  - `report-pages`: explicit A4 page wrappers.
-  - `document`: flowing or composed documents with a paper-size-aware shell.
-  - `prototype`: browser/device frames and an image placeholder stylesheet.
-  - `animation`: live CSS animation with Replay and reduced-motion support.
-- `html_canvas_export_html`: export to a separate standalone HTML file, inlining local static assets. Bundle module scripts first. See `starters.md` for supported dependencies and CLI usage.
-- `html_canvas_render`: render an HTML file or a directory into preview PNGs, `preview-index.html`, diagnostics, and an optional PDF. A single file captures each `[data-meowbert-page]` element as a page; a directory captures each HTML file as a page. Set `viewport_width`/`viewport_height` to the slide or page size, and use `create_pdf` once the previews look right.
-- `scripts/html-canvas-cli.mjs`: CLI wrapper for shell-first scaffold, render and check workflows.
-
-## Review
-
-Look at the result before delivering it; good source code does not guarantee good pixels. The `show_canvas` screenshot covers a single page; render paged documents and decks with `html_canvas_render` to see every page. Match the effort to the change: a copy or color tweak needs one look at the affected page, while a new deck or site deserves a pass over every page and the core interactions. For a long multi-page review, you can hand the inspection to a subagent (`spawn_subagent`, when available) with the preview paths and what to check, so the screenshots do not fill your own context. Use your judgment; it is not a required step.
-
-Treat any `page_overflow_warnings` as a failed render, and treat `page_fit_adjustments` as a sign the source is too large for its page. Fix console errors, failed requests, and missing fonts or assets.
-
-When reviewing, look in this order:
-
-1. **Purpose and hierarchy.** The purpose is clear within five seconds, the first thing noticed is the right thing, and nothing is there only because the layout felt empty.
-2. **Composition.** Margins, columns, and shared edges line up; related items sit closer than unrelated ones; nothing nearly touches by accident; empty space looks intentional.
-3. **Typography and copy.** Line breaks in headings are deliberate, body text is readable at the final size, nothing is clipped or shrunk to fit, and redundant or decorative copy is gone.
-4. **Visual system.** Colors, type roles, radii, borders, and icons follow one system. Remove cards, pills, badges, gradients, and glows that do not earn their place.
-5. **Function.** The main interaction works at the intended viewport, and nothing overlaps, escapes the page, or disappears in PDF export.
-
-Fix the problems you find in one coherent pass, then re-render what changed.
-
-## PDF finishing
-
-`pypdf` and `reportlab` are bundled for work around the HTML render path.
-
-- Use `pypdf` to merge, split, reorder, rotate, delete, or copy pages; edit metadata; or apply an existing PDF overlay.
-- Use `reportlab` for small PDF-only additions such as cover sheets, separators, barcodes, or overlays.
-- Export a Canvas document from its HTML source with `html_canvas_render`; do not rebuild it in `reportlab`.
-
-## Delivery
-
-- Keep the editable HTML/CSS/JS and local assets with the final outputs, and deliver the latest reviewed version.
-- Say which files were produced and which one is the editable source. Keep the summary short: caveats and sensible next steps, not a description of everything you did.
+- Export Canvas PDFs directly with `html_canvas_render` (`create_pdf: true`) so text and SVG charts stay crisp and selectable. Use `pypdf` only for merging/reordering/metadata and `reportlab` only for small PDF-only overlays.
+- Keep the editable HTML/CSS/JS and local assets beside the final output. State which file is the editable source and which files are the final deliverables.

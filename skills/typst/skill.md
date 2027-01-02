@@ -49,9 +49,16 @@ Describe the proposal here.
 typst compile output/report/report.typ output/report/report.pdf
 ```
 
-Typst and fonts are bundled in the sandbox image. The starter uses the compiler's embedded Libertinus Serif font and requires no external packages. Use `typst fonts` to check other fonts before choosing them. Keep images and any additional fonts beside the source; `--font-path` adds a local font directory. Imports and assets must be within the compilation root (by default the input file's directory).
+Typst and modern system fonts are bundled in the sandbox image. The starter defaults to the compiler's embedded `Libertinus Serif` so it works everywhere without external packages, and you can switch to bundled system fonts for sharper editorial or CJK typography:
 
-The starter exposes paper size, margins, font families, font size, language, and accent color. Edit the copied function or write native Typst when more control is needed. For data-driven tables, load local JSON/CSV rather than repeating formatting for each row. There is no need to route Typst through Word, HTML, or a custom JSON document schema.
+- **Latin sans:** `Inter`, `Source Sans 3`, `Lato`, `Atkinson Hyperlegible`, `Noto Sans`
+- **Latin serif & slab:** `Vollkorn`, `EB Garamond`, `Roboto Slab`, `Noto Serif`
+- **Monospace:** `JetBrains Mono`
+- **CJK:** `Noto Sans CJK SC` / `TC` / `JP` / `KR`, `Noto Serif CJK SC` / `TC` / `JP` / `KR`
+
+For mixed Latin and CJK documents, pass a font fallback list such as `body-font: ("Source Sans 3", "Noto Sans CJK SC")` and `heading-font: ("Vollkorn", "Noto Serif CJK SC")`. Run `typst fonts` to verify available font family names. Keep images and any extra local fonts beside the source (`--font-path` adds a local directory). Imports and assets must be within the compilation root (by default the input file's directory).
+
+The starter exposes `title`, `subtitle`, `author`, `paper`, `margin`, `body-font`, `heading-font`, `font-size`, `lang`, and `accent`. Edit the copied function or write native Typst when more control is needed. Keep documents editorial: open white paper, horizontal-rule tables without vertical cell grids, and at most one light callout box where a summary or caveat genuinely needs separation. For data-driven tables, load local JSON/CSV rather than repeating formatting for each row. There is no need to route Typst through Word, HTML, or a custom JSON document schema.
 
 Use the installed compiler directly. If it is missing, report the sandbox image problem rather than installing an engine during the task. The starter works offline; avoid introducing downloadable packages when built-in features suffice.
 

@@ -178,7 +178,7 @@ function buildCanvasSection(options: SystemPromptRuntimeOptions): string {
   return [
     "## Canvas",
     "",
-    "You can show the user web pages: write HTML with its CSS, scripts and assets beside it, then call `show_canvas` on the entry file. It opens the page where the user sees it, checks it in the same sandbox, and tells you about errors, failed requests or a blank render, so fix those before you reply. Read the Canvas skill doc before building something substantial.",
+    "You can show the user web pages, slide decks, charts, and designed documents: write HTML with its CSS, scripts and assets beside it, then call `show_canvas` on the entry file. It opens the page where the user sees it, checks it in the same sandbox, and tells you about errors, failed requests or a blank render, so fix those before you reply. Enable the `html-canvas` skill and read its matching medium guide (`slides.md`, `charts-and-diagrams.md`, `documents.md`, or `web-and-apps.md`) before building something substantial, and for multi-page decks or documents render previews with `html_canvas_render` to inspect `contact-sheet.png` and `diagnostics.visual_audit` before delivering.",
     "",
     placement,
     "",

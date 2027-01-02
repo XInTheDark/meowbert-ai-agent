@@ -6,13 +6,22 @@
   <title>{{TITLE}}</title>
   <script src="./meowbert-document.js" defer></script>
   <style>
-    body { margin:0; background:#e8e9eb; font:12pt/1.6 Georgia, serif; }
-    h1, h2 { font-family:Arial, sans-serif; line-height:1.15; }
-    h1 { font-size:32pt; margin:0 0 12pt; }
-    h2 { font-size:20pt; margin:28pt 0 12pt; }
-    .subtitle { color:#555; font-size:15pt; }
-    table { width:100%; border-collapse:collapse; }
-    th, td { text-align:left; padding:8pt; border-bottom:1px solid #ddd; }
+    :root {
+      --ink: #14191f;
+      --muted: #4b5563;
+      --rule: #d5d9e0;
+      --accent: #184e77;
+      --font-heading: "Vollkorn", "Noto Serif CJK SC", "Noto Serif CJK TC", serif;
+      --font-body: "Source Sans 3", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif;
+    }
+    body { margin: 0; background: #e8eaed; color: var(--ink); font: 11pt/1.6 var(--font-body); }
+    h1, h2, h3 { font-family: var(--font-heading); line-height: 1.18; color: var(--ink); }
+    h1 { font-size: 28pt; margin: 0 0 10pt; }
+    h2 { font-size: 17pt; margin: 22pt 0 8pt; color: var(--accent); }
+    .subtitle { color: var(--muted); font-size: 13.5pt; margin: 0 0 18pt; }
+    table { width: 100%; border-collapse: collapse; margin: 14pt 0; font-variant-numeric: tabular-nums; }
+    th { text-align: left; padding: 7pt 8pt; border-bottom: 1.5pt solid var(--ink); font-weight: 700; }
+    td { text-align: left; padding: 7pt 8pt; border-bottom: 0.75pt solid var(--rule); }
   </style>
 </head>
 <body>
@@ -24,7 +33,7 @@
     </header>
     <section data-meowbert-id="document-body">
       <h2>Overview</h2>
-      <p>Replace this with the document’s content. Text flows naturally and remains selectable in the PDF.</p>
+      <p>Replace this with the document's content. Text flows naturally and remains selectable in the PDF.</p>
     </section>
   </meowbert-document>
 </body>

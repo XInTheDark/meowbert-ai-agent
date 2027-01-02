@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-meowbert-kind="slides">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,48 +7,159 @@
     <script src="./meowbert-deck.js"></script>
     <style>
       :root {
-        --paper: #f7f6f2;
-        --ink: #1b1c1e;
-        --muted: #5d6066;
-        --accent: oklch(0.55 0.13 250);
-        --margin: 120px;
+        --canvas: #ffffff;
+        --canvas-inverted: #111317;
+        --surface: #f4f5f7;
+        --ink: #111317;
+        --ink-inverted: #f5f7fa;
+        --muted: #525866;
+        --muted-inverted: #9aa3b2;
+        --rule: #dcdfe5;
+        --accent: #c9331b;
+        --margin-x: 96px;
+        --margin-y: 72px;
+        --font-display: "Inter", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif;
+        --font-body: "Inter", "Noto Sans CJK SC", "Noto Sans CJK TC", sans-serif;
+        --font-mono: "JetBrains Mono", "Noto Sans CJK SC", monospace;
       }
+
+      * { box-sizing: border-box; }
 
       body {
         margin: 0;
-        font-family: "Liberation Sans", "Noto Sans", sans-serif;
+        font-family: var(--font-body);
         color: var(--ink);
+        background: var(--canvas);
         text-wrap: pretty;
+        -webkit-font-smoothing: antialiased;
       }
 
-      a { color: var(--accent); }
-      a:hover { color: var(--ink); }
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
 
       .slide {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        padding: var(--margin-y) var(--margin-x);
+        background: var(--canvas);
+        color: var(--ink);
+      }
+
+      .slide--inverted {
+        background: var(--canvas-inverted);
+        color: var(--ink-inverted);
+      }
+
+      .slide--inverted .muted { color: var(--muted-inverted); }
+
+      .slide-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 18px;
+        color: var(--muted);
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .slide-num {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .slide-body {
         display: flex;
         flex-direction: column;
         justify-content: center;
         gap: 32px;
-        padding: var(--margin);
-        background: var(--paper);
+        min-height: 0;
       }
 
-      h1, h2, p { margin: 0; }
-      h1 { font-size: 112px; line-height: 1; letter-spacing: -0.02em; }
-      h2 { font-size: 72px; line-height: 1.05; }
-      p { max-width: 28ch; font-size: 40px; line-height: 1.35; color: var(--muted); }
+      .slide-foot {
+        font-size: 16px;
+        color: var(--muted);
+        padding-top: 16px;
+      }
+
+      .cols-2 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 64px;
+        align-items: start;
+      }
+
+      .split-40-60 {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 64px;
+        align-items: center;
+      }
+
+      h1, h2, h3, p { margin: 0; }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 88px;
+        line-height: 1.04;
+        letter-spacing: -0.025em;
+        font-weight: 700;
+        max-width: 18ch;
+      }
+      h2 {
+        font-family: var(--font-display);
+        font-size: 52px;
+        line-height: 1.12;
+        letter-spacing: -0.02em;
+        font-weight: 700;
+      }
+      p {
+        font-size: 26px;
+        line-height: 1.5;
+        color: var(--muted);
+        max-width: 48ch;
+      }
+      .metric {
+        font-family: var(--font-display);
+        font-size: 120px;
+        line-height: 1;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--accent);
+      }
+      .rule-top {
+        border-top: 2px solid var(--ink);
+        padding-top: 20px;
+      }
     </style>
   </head>
   <body>
-    <!-- One <section data-meowbert-page> per slide. Each is 1920x1080; the deck scales it on screen. -->
+    <!-- Canonical 1920x1080 deck. Put supporting prose in data-notes instead of crowding slides. -->
     <meowbert-deck width="1920" height="1080">
-      <section class="slide" data-meowbert-page data-label="Title" data-notes="">
-        <h1>{{TITLE}}</h1>
-        <p>{{SUBTITLE}}</p>
+      <section class="slide slide--inverted" data-meowbert-page data-label="Cover" data-notes="">
+        <div></div>
+        <div class="slide-body">
+          <h1>{{TITLE}}</h1>
+          <p class="muted">{{SUBTITLE}}</p>
+        </div>
+        <div class="slide-foot muted"></div>
       </section>
 
-      <section class="slide" data-meowbert-page data-label="Section" data-notes="">
-        <h2>Section heading</h2>
+      <section class="slide" data-meowbert-page data-label="Key Point" data-notes="">
+        <header class="slide-head">
+          <span>Section</span>
+          <span class="slide-num">02</span>
+        </header>
+        <div class="slide-body">
+          <h2>Replace with an action-oriented claim</h2>
+          <div class="cols-2">
+            <div class="rule-top">
+              <p>Keep slide copy brief and open on the canvas. Vary layout archetypes across consecutive slides.</p>
+            </div>
+            <div class="rule-top">
+              <p>Use bundled ECharts SVG figures, hairline tables, and whitespace instead of stretched card boxes.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="slide-foot"></footer>
       </section>
     </meowbert-deck>
   </body>

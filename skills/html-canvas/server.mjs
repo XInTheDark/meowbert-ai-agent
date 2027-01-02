@@ -5,6 +5,7 @@ import { exportHtmlCanvasDocument } from "../shared/html-canvas-export.mjs";
 import {
   HTML_CANVAS_PAGE_SELECTOR,
   listHtmlCanvasTemplates,
+  listHtmlCanvasVendorLibs,
   renderHtmlCanvasDocument,
   scaffoldHtmlCanvasTemplate
 } from "../shared/html-canvas-utils.mjs";
@@ -27,7 +28,7 @@ const server = new McpServer({
 
 server.tool(
   "html_canvas_scaffold",
-  "Copy a bundled starter: document for flowing or composed documents, slide-deck for presentations, report-pages for explicit A4 pages. Companion scripts are copied beside the HTML.",
+  "Copy a bundled starter: slide-deck for 1920x1080 presentations, document for flowing or composed documents, report-pages for explicit A4 pages. Optionally copies bundled offline vendor libs (echarts, lucide) beside the HTML.",
   {
     template: z.enum(["document", "slide-deck", "report-pages", "prototype", "animation"]).describe("Starter template to copy."),
     output_path: z
@@ -35,25 +36,32 @@ server.tool(
       .min(1)
       .describe("Destination path for the generated HTML file. Relative paths resolve from the agent's current working directory."),
     title: z.string().min(1).nullable().optional().describe("Optional title placeholder."),
-    subtitle: z.string().min(1).nullable().optional().describe("Optional subtitle placeholder.")
+    subtitle: z.string().min(1).nullable().optional().describe("Optional subtitle placeholder."),
+    vendor: z
+      .array(z.enum(["echarts", "lucide"]))
+      .nullable()
+      .optional()
+      .describe("Optional bundled offline libraries to copy beside the HTML (echarts for SVG charts, lucide for icons).")
   },
-  async ({ template, output_path, title, subtitle }) => {
+  async ({ template, output_path, title, subtitle, vendor }) => {
     const result = await scaffoldHtmlCanvasTemplate({
       template,
       outputPath: output_path,
       title,
-      subtitle
+      subtitle,
+      vendor: vendor ?? []
     });
     return asToolResult({
       ...result,
-      available_templates: listHtmlCanvasTemplates()
+      available_templates: listHtmlCanvasTemplates(),
+      available_vendor_libs: listHtmlCanvasVendorLibs()
     });
   }
 );
 
 server.tool(
   "html_canvas_render",
-  "Render an HTML document, or a directory of HTML files, to preview PNGs, a preview index, and an optional PDF using bundled Playwright Chromium. A single file captures each [data-meowbert-page] element as one page (including <meowbert-deck> slides); a directory captures each HTML file as one page. The result includes page-fit and overflow diagnostics so clipping is visible to the agent.",
+  "Render an HTML document, or a directory of HTML files, to preview PNGs, a multi-page contact-sheet.png, a preview index, visual/layout audit diagnostics (text collisions, clipped inner containers, small slide text, empty-box voids, density, fallback fonts), and an optional PDF using bundled Playwright Chromium.",
   {
     input_path: z
       .string()

@@ -5,25 +5,25 @@ const DEFAULT_BROWSER_NAME = "chromium";
 const DEFAULT_BROWSER_ROOT = "/ms-playwright";
 const require = createRequire(import.meta.url);
 
-function resolveRegistry() {
-  try {
-    return require("playwright-core/lib/server/registry/index").registry;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Unable to load Playwright browser registry: ${message}`);
-  }
-}
-
 export function ensurePlaywrightBrowsersPath() {
-  const browserRoot = process.env.PLAYWRIGHT_BROWSERS_PATH || DEFAULT_BROWSER_ROOT;
-  process.env.PLAYWRIGHT_BROWSERS_PATH = browserRoot;
-  return browserRoot;
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH) {
+    return process.env.PLAYWRIGHT_BROWSERS_PATH;
+  }
+  if (fs.existsSync(DEFAULT_BROWSER_ROOT)) {
+    process.env.PLAYWRIGHT_BROWSERS_PATH = DEFAULT_BROWSER_ROOT;
+    return DEFAULT_BROWSER_ROOT;
+  }
+  return DEFAULT_BROWSER_ROOT;
 }
 
 export function resolvePlaywrightBrowserExecutable(browserName = DEFAULT_BROWSER_NAME) {
-  const registry = resolveRegistry();
-  const executable = registry.findExecutable(browserName);
-  return executable?.executablePath?.() ?? null;
+  ensurePlaywrightBrowsersPath();
+  const playwright = require("playwright");
+  const browserType = playwright[browserName];
+  if (!browserType || typeof browserType.executablePath !== "function") {
+    throw new Error(`Unsupported Playwright browser "${browserName}".`);
+  }
+  return browserType.executablePath() ?? null;
 }
 
 export function ensurePlaywrightBrowserInstalled(browserName = DEFAULT_BROWSER_NAME) {

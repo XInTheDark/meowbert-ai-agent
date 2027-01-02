@@ -184,33 +184,9 @@ function addSlideBackdrop(slide, preset) {
     x: 0,
     y: 0,
     w: 13.33,
-    h: 0.18,
+    h: 0.08,
     fill: { color: preset.accentColor },
     line: { color: preset.accentColor, pt: 0 }
-  });
-  slide.addShape(PPTX_SHAPES.rect, {
-    x: 0,
-    y: 0.18,
-    w: 13.33,
-    h: 0.12,
-    fill: { color: preset.accentSoftColor, transparency: 55 },
-    line: { color: preset.accentSoftColor, pt: 0 }
-  });
-  slide.addShape(PPTX_SHAPES.ellipse, {
-    x: 10.2,
-    y: -0.65,
-    w: 3.4,
-    h: 2.55,
-    fill: { color: preset.accentSoftColor, transparency: 35 },
-    line: { color: preset.accentSoftColor, pt: 0 }
-  });
-  slide.addShape(PPTX_SHAPES.ellipse, {
-    x: -0.8,
-    y: 5.85,
-    w: 3.0,
-    h: 2.0,
-    fill: { color: preset.surfaceAltColor, transparency: 25 },
-    line: { color: preset.surfaceAltColor, pt: 0 }
   });
 }
 
@@ -388,81 +364,38 @@ function finalizeSlide(slide, preset, slideInput, slideNumber) {
 
 function addDeckTitleSlide(pptx, preset, title, subtitle) {
   const slide = pptx.addSlide();
-  addSlideBackdrop(slide, preset);
+  slide.background = { color: preset.accentDarkColor };
 
   slide.addShape(PPTX_SHAPES.rect, {
-    x: 0,
-    y: 0,
-    w: 2.05,
-    h: 7.5,
-    fill: { color: preset.accentDarkColor },
-    line: { color: preset.accentDarkColor, pt: 0 }
-  });
-  slide.addShape(PPTX_SHAPES.roundRect, {
-    x: 9.15,
-    y: 4.58,
-    w: 3.25,
-    h: 1.58,
-    rectRadius: 0.09,
-    fill: { color: preset.surfaceColor },
-    line: { color: preset.accentSoftColor, pt: 1 }
-  });
-  slide.addText("PRESENTATION", {
-    x: 0.52,
-    y: 0.78,
-    w: 1.05,
-    h: 2.8,
-    rotate: 90,
-    fontFace: preset.bodyFont,
-    fontSize: 14,
-    bold: true,
-    color: "FFFFFF",
-    charSpace: 2.4,
-    align: "center"
+    x: 0.9,
+    y: 1.55,
+    w: 0.85,
+    h: 0.08,
+    fill: { color: preset.accentColor },
+    line: { color: preset.accentColor, pt: 0 }
   });
   slide.addText(title, {
-    x: 2.55,
-    y: 1.45,
-    w: 8.45,
-    h: 1.3,
+    x: 0.9,
+    y: 1.9,
+    w: 10.6,
+    h: 1.8,
     fontFace: preset.headingFont,
-    fontSize: 33,
+    fontSize: 40,
     bold: true,
-    color: preset.titleColor,
-    valign: "middle"
+    color: "FFFFFF",
+    valign: "top"
   });
 
   if (subtitle) {
     addBodyText(slide, preset, subtitle, {
-      x: 2.62,
-      y: 2.74,
-      w: 7.2,
-      h: 1.1,
-      fontSize: 18,
-      color: preset.mutedColor
+      x: 0.9,
+      y: 3.9,
+      w: 8.6,
+      h: 1.4,
+      fontSize: 20,
+      color: "D1D5DB"
     });
   }
-
-  slide.addShape(PPTX_SHAPES.line, {
-    x: 2.58,
-    y: 5.9,
-    w: 3.65,
-    h: 0,
-    line: {
-      color: preset.accentColor,
-      pt: 2.2
-    }
-  });
-  slide.addText("Crafted with pptx-studio", {
-    x: 2.65,
-    y: 6.02,
-    w: 3.6,
-    h: 0.2,
-    fontFace: preset.bodyFont,
-    fontSize: 10,
-    color: preset.mutedColor,
-    charSpace: 0.8
-  });
 }
 
 function addBalancedSlide(pptx, preset, slideInput, slideNumber, slideVisual) {

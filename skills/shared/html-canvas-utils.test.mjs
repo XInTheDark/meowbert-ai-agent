@@ -132,6 +132,7 @@ describe("renderHtmlCanvasDocument", () => {
     });
 
     expect(result.pdf_path).toBe(path.join(outputDir, "slides.pdf"));
+    expect(result.viewport).toEqual({ width: 1920, height: 1080 });
     const mergedPdf = await PDFDocument.load(await fs.readFile(result.pdf_path));
     expect(mergedPdf.getPageCount()).toBe(2);
   });
@@ -225,6 +226,63 @@ describe("renderHtmlCanvasDocument", () => {
       })
     ]);
   });
+
+  it("marks render failed when visual audit detects text collisions", async () => {
+    const inputDir = await createTempDir("meowbert-html-canvas-collision-");
+    const outputDir = await createTempDir("meowbert-html-canvas-collision-output-");
+    const inputPath = path.join(inputDir, "deck.html");
+
+    await fs.writeFile(
+      inputPath,
+      "<!doctype html><html><body><section data-meowbert-page data-label=\"Chart\">Collision</section></body></html>"
+    );
+    let evalCount = 0;
+    fakePageFactoryQueue.push({
+      async evaluate() {
+        evalCount += 1;
+        // 1: waitForFonts, 2: freezeAnimations, 3: overflow check, 4: visual audit
+        if (evalCount === 3) return [];
+        if (evalCount === 4) {
+          return [
+            {
+              page_index: 0,
+              page_label: "Chart",
+              metrics: { latin_words: 12, cjk_chars: 0, effective_words: 12, card_count: 0, min_font_px: 24 },
+              text_collisions: [
+                {
+                  first_selector: "text.val",
+                  first_text: "86.0k",
+                  second_selector: "h3",
+                  second_text: "F-1 Issuances",
+                  overlap_x_px: 24,
+                  overlap_y_px: 10
+                }
+              ],
+              inner_overflows: [],
+              small_text_warnings: [],
+              empty_box_voids: [],
+              nested_cards: [],
+              density_warning: null,
+              card_clutter_warning: null,
+              fallback_fonts: []
+            }
+          ];
+        }
+        return null;
+      }
+    });
+
+    const result = await renderHtmlCanvasDocument({
+      inputPath,
+      outputDir,
+      layout: "slides",
+      timeoutMs: 5_000
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.needs_visual_revision).toBe(true);
+    expect(result.diagnostics.visual_audit.counts.text_collisions).toBe(1);
+  });
 });
 
 describe("scaffoldHtmlCanvasTemplate", () => {
@@ -245,5 +303,20 @@ describe("scaffoldHtmlCanvasTemplate", () => {
     const scriptSource = /<script src="\.\/([^"]+)"/.exec(html)?.[1];
     expect(scriptSource).toBeTruthy();
     await expect(fs.stat(path.join(taskDir, "deck", scriptSource))).resolves.toBeTruthy();
+  });
+
+  it("copies requested bundled vendor libraries beside a scaffolded deck", async () => {
+    const taskDir = await createTempDir("meowbert-deck-vendor-");
+    const outputPath = path.join(taskDir, "deck", "pitch.html");
+    const result = await scaffoldHtmlCanvasTemplate({
+      template: "slide-deck",
+      outputPath,
+      title: "Pitch",
+      vendor: ["echarts", "lucide"]
+    });
+
+    expect(result.vendor_paths).toHaveLength(2);
+    await expect(fs.stat(path.join(taskDir, "deck", "echarts.min.js"))).resolves.toBeTruthy();
+    await expect(fs.stat(path.join(taskDir, "deck", "lucide.min.js"))).resolves.toBeTruthy();
   });
 });

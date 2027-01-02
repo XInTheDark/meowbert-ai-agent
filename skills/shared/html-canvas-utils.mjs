@@ -6,6 +6,9 @@ import { PDFDocument } from "pdf-lib";
 import { ensurePlaywrightBrowserInstalled } from "./playwright-browser-utils.mjs";
 import { resolveTaskScopedUserPath } from "./task-path-utils.mjs";
 import { freezeHtmlCanvasAnimations } from "./html-canvas-animation.mjs";
+import { auditHtmlCanvasPage, summarizeVisualAudit } from "./html-canvas-audit.mjs";
+import { generateHtmlCanvasContactSheet } from "./html-canvas-contact-sheet.mjs";
+import { AVAILABLE_VENDOR_LIBS, copyVendorLibraries } from "./html-canvas-vendor.mjs";
 
 export const HTML_CANVAS_PAGE_SELECTOR = "[data-meowbert-page]";
 
@@ -51,7 +54,7 @@ function defaultViewport(layout, orientation = null) {
   } else if (layout === "pages") {
     viewport = { width: 1440, height: 1960 };
   } else {
-    viewport = { width: 1600, height: 900 };
+    viewport = { width: 1920, height: 1080 };
   }
   return applyViewportOrientation(viewport, orientation);
 }
@@ -68,7 +71,8 @@ function createDiagnostics() {
     pageErrors: [],
     requestFailures: [],
     pageFitAdjustments: [],
-    pageOverflowWarnings: []
+    pageOverflowWarnings: [],
+    visualAuditPages: []
   };
 }
 
@@ -561,17 +565,21 @@ function createRenderResult({
   previewPaths,
   sourceFiles,
   previewIndexPath,
+  contactSheetPath,
   pdfPath,
   diagnostics,
   runtime
 }) {
+  const visualAudit = summarizeVisualAudit(diagnostics.visualAuditPages);
   const hasHardFailures = diagnostics.pageErrors.length > 0
     || diagnostics.requestFailures.length > 0
     || diagnostics.consoleErrors.length > 0
-    || diagnostics.pageOverflowWarnings.length > 0;
+    || diagnostics.pageOverflowWarnings.length > 0
+    || visualAudit.counts.text_collisions > 0;
 
   return {
     ok: !hasHardFailures,
+    needs_visual_revision: visualAudit.needs_visual_revision || hasHardFailures,
     input_path: inputPath,
     input_mode: inputMode,
     output_dir: outputDir,
@@ -582,6 +590,7 @@ function createRenderResult({
     source_files: sourceFiles,
     preview_paths: previewPaths,
     preview_index_path: previewIndexPath,
+    contact_sheet_path: contactSheetPath,
     pdf_path: pdfPath,
     preview_count: previewPaths.length,
     runtime: {
@@ -595,7 +604,8 @@ function createRenderResult({
       page_errors: diagnostics.pageErrors,
       request_failures: diagnostics.requestFailures,
       page_fit_adjustments: diagnostics.pageFitAdjustments,
-      page_overflow_warnings: diagnostics.pageOverflowWarnings
+      page_overflow_warnings: diagnostics.pageOverflowWarnings,
+      visual_audit: visualAudit
     }
   };
 }
@@ -604,11 +614,16 @@ export function listHtmlCanvasTemplates() {
   return Object.keys(TEMPLATE_FILES);
 }
 
+export function listHtmlCanvasVendorLibs() {
+  return [...AVAILABLE_VENDOR_LIBS];
+}
+
 export async function scaffoldHtmlCanvasTemplate({
   template,
   outputPath,
   title,
-  subtitle
+  subtitle,
+  vendor = []
 }) {
   const fileName = TEMPLATE_FILES[template];
   if (!fileName) {
@@ -632,12 +647,14 @@ export async function scaffoldHtmlCanvasTemplate({
     await fs.copyFile(path.join(templateDir, companionFile), companionPath);
     companionPaths.push(companionPath);
   }
+  const vendorPaths = await copyVendorLibraries(vendor, outputDir);
 
   return {
     ok: true,
     template,
     output_path: absoluteOutputPath,
-    companion_paths: companionPaths
+    companion_paths: companionPaths,
+    vendor_paths: vendorPaths
   };
 }
 
@@ -702,6 +719,13 @@ export async function renderHtmlCanvasDocument({
             pageLabel: path.basename(htmlPath),
             layoutInfo
           });
+          const pageAudits = await auditHtmlCanvasPage(page, {
+            selector: null,
+            layout,
+            sourcePath: htmlPath,
+            pageLabel: path.basename(htmlPath)
+          });
+          diagnostics.visualAuditPages.push(...pageAudits);
           const previewPath = await screenshotViewportPage(
             page,
             previewDir,
@@ -747,6 +771,13 @@ export async function renderHtmlCanvasDocument({
           })));
         }
 
+        const pageAudits = await auditHtmlCanvasPage(page, {
+          selector: layout === "single" ? null : pageSelector,
+          layout,
+          sourcePath: absoluteInputPath
+        });
+        diagnostics.visualAuditPages.push(...pageAudits);
+
         const previewPaths = layout === "single"
           ? await screenshotSinglePage(page, previewDir)
           : await screenshotPageElements(page, pageSelector, previewDir);
@@ -765,6 +796,12 @@ export async function renderHtmlCanvasDocument({
 
     const previewPaths = previewItems.map((item) => item.previewPath);
     const previewIndexPath = await writePreviewIndex(absoluteOutputDir, previewItems);
+    const contactSheetPath = await generateHtmlCanvasContactSheet({
+      context,
+      previewItems,
+      outputDir: absoluteOutputDir,
+      timeoutMs
+    });
     const pdfPath = input.inputMode === "directory"
       ? await maybeWriteDirectoryPdf({
           context,
@@ -809,6 +846,7 @@ export async function renderHtmlCanvasDocument({
       previewPaths,
       sourceFiles,
       previewIndexPath,
+      contactSheetPath,
       pdfPath,
       diagnostics,
       runtime
